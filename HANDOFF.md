@@ -288,4 +288,9 @@ _Last updated: 2026-12-14 (v0.8.1 real Claude plan limits via the status line)_
   Claude bars (no "~").
 - Limits: memory only (after a Notchy restart, guesses until Claude's next reply). If the user
   deletes our statusLine, it comes back at next start (same "only add" rule as hooks).
+- Owner's PC result: Notchy wrote the statusLine into settings.json fine. BUT the owner has no
+  terminal `claude` (uses Claude Code only inside the Claude desktop app), and the desktop app
+  doesn't seem to run the status line → still guesses. Open choice for the owner: install terminal
+  Claude Code, or read the real % from the unofficial OAuth usage endpoint (undocumented, goes
+  online, reads the login token; breaks the tab's "nothing is sent" promise), or leave it.
 - Next: owner idea (2) more life/motion in the notch UI.
