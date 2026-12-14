@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.8: animation follows the Windows setting, owner decision)_
+_Last updated: 2026-12-14 (v0.9.8: notch always animates, Windows animation setting ignored)_
 
 ## Done
 ### v0.1
