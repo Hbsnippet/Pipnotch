@@ -130,6 +130,12 @@ _Last updated: 2026-12-14 (v0.7.1 usage tab buddies)_
   it bobs while that tool is active right now.
 - If none are installed: one card with a floating ghost, "No AI coding tools found".
 - Preview: `index.html?demo=usage` and `?demo=usage-empty`. Verified here in Chromium only.
+- Fix: Claude's "~100%" on a first session was fake (the guess compares this 5h block with your
+  busiest block, and with one session that's itself). Now the bar only shows once there are
+  3+ finished blocks (`MIN_PAST` in usage.rs); before that: "69K tokens this 5h · 4h left /
+  Learning your limit…". Test `usage_first_session_has_no_guess`. Preview `?demo=usage-new`.
+- Owner confirmed on Windows: Claude Code row shows once a LOCAL Code session has run
+  (cloud sessions leave no logs on the PC).
 
 ## Verified
 - `cargo check` for Windows: clean, no warnings.

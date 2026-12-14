@@ -66,7 +66,7 @@ black pill is drawn and clickable.
 - Linux run (headless): needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`,
   then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
   `curl http://127.0.0.1:47821/health`.
-- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-staged|tools-working|tools-done|timer|stopwatch|counting|clip|phone|phone-empty|usage|usage-empty`
+- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-staged|tools-working|tools-done|timer|stopwatch|counting|clip|phone|phone-empty|usage|usage-empty|usage-new`
   in Playwright/Chromium and screenshot it.
 - Installer: GitHub Actions `Build Windows` on push to `main`, which uploads the artifact
   `notchy-windows` (NSIS `.exe`).

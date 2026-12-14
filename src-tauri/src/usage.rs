@@ -42,7 +42,8 @@ pub struct Meter {
 pub struct Tool {
     pub id: String,
     pub name: String,
-    pub found: bool,               // its log folder exists on this PC
+    pub found: bool,
+    pub block_resets_in: Option<i64>, // seconds until the current 5h block ends (Claude)               // its log folder exists on this PC
     pub meters: Vec<Meter>,        // 0, 1 or 2 bars
     pub block_tokens: u64,         // tokens in the last 5 hours / current block
     pub week_tokens: u64,          // tokens in the last 7 days
@@ -128,16 +129,28 @@ fn claude(home: &Path, now: i64) -> Tool {
     }
     t.last_active = items.last().map(|x| x.0);
 
-    let busiest = blocks.iter().map(|b| b.2).max().unwrap_or(0);
-    let mut meter = Meter { label: "5h".into(), ..Default::default() };
-    if let Some(b) = blocks.last().filter(|b| now - b.0 < BLOCK) {
+    // Claude doesn't write its real limit to disk, so the bar is a guess:
+    // this block compared with the busiest FINISHED block. With too little
+    // history the guess is nonsense (your first session is "100%" of itself),
+    // so below MIN_PAST finished blocks we show no bar, only the token count
+    // (main.js then says "learning your limit").
+    const MIN_PAST: usize = 3;
+    let current = blocks.last().filter(|b| now - b.0 < BLOCK).copied();
+    let past = &blocks[..blocks.len() - current.is_some() as usize];
+    if let Some(b) = current {
         t.block_tokens = b.2;
-        meter.resets_in = Some(b.0 + BLOCK - now);
-        if busiest > 0 {
-            meter.pct = b.2 as f64 * 100.0 / busiest as f64;
-        }
+        t.block_resets_in = Some(b.0 + BLOCK - now);
     }
-    t.meters.push(meter);
+    let busiest = past.iter().map(|b| b.2).max().unwrap_or(0);
+    if past.len() >= MIN_PAST && busiest > 0 {
+        let mut meter = Meter { label: "5h".into(), ..Default::default() };
+        if let Some(b) = current {
+            meter.resets_in = t.block_resets_in;
+            // a new record block can go past the old busiest: cap at 100
+            meter.pct = (b.2 as f64 * 100.0 / busiest as f64).min(100.0);
+        }
+        t.meters.push(meter);
+    }
     t
 }
 
@@ -369,6 +382,8 @@ mod tests {
             format!(r#"{{"type":"assistant","timestamp":"{ts}","requestId":"r{id}","message":{{"id":"m{id}","usage":{{"input_tokens":{n},"output_tokens":0}}}}}}"#)
         };
         let claude = [
+            line(ago(4 * 86400), "a", 100),
+            line(ago(3 * 86400), "b", 100),
             line(ago(2 * 86400), "1", 2000),
             line(ago(1200), "2", 300),
             line(ago(1200), "2", 300),
@@ -402,7 +417,7 @@ mod tests {
 
         assert!(c.found && x.found && o.found);
         assert_eq!(c.block_tokens, 500);
-        assert_eq!(c.week_tokens, 2500);
+        assert_eq!(c.week_tokens, 2700);
         assert!((c.meters[0].pct - 25.0).abs() < 0.01); // 500 of the busiest 2000
         assert!(!c.meters[0].real);
 
@@ -414,4 +429,22 @@ mod tests {
 
         assert_eq!((o.block_tokens, o.week_tokens, o.week_cost), (160, 160, Some(0.25)));
     }
+    // Only one session ever: no bar (it used to say "~100%"), just tokens.
+    #[test]
+    fn usage_first_session_has_no_guess() {
+        let home = std::env::temp_dir().join(format!("notchy-usage1-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let dir = home.join(".claude/projects/p");
+        fs::create_dir_all(&dir).unwrap();
+        let now = now();
+        let ts = fmt(now - 600);
+        fs::write(dir.join("s.jsonl"), format!(
+            r#"{{"timestamp":"{ts}","requestId":"r","message":{{"id":"m","usage":{{"input_tokens":69000}}}}}}"#)).unwrap();
+        let c = &read_all(&home, now).tools[0];
+        let _ = fs::remove_dir_all(&home);
+        assert!(c.found && c.meters.is_empty());
+        assert_eq!(c.block_tokens, 69000);
+        assert!(c.block_resets_in.is_some());
+    }
 }
+

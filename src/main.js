@@ -824,8 +824,18 @@ function renderUsage(m) {
         .join("");
       if (!t.found) meters = "";
       else if (!meters) {
+        // No bar to show. Claude Code: too little history to guess the limit
+        // yet (usage.rs MIN_PAST), so show this block's tokens + reset time.
         // OpenCode: no limits on disk, show what was used recently instead.
-        meters = `<div class="us-none">${t.block_tokens ? shortNum(t.block_tokens) + " tokens in the last 5h" : "No limits reported"}</div>`;
+        let txt = t.block_tokens ? shortNum(t.block_tokens) + " tokens in the last 5h" : "No limits reported";
+        if (t.id === "claude") {
+          const left = t.block_resets_in != null ? t.block_resets_in - passed : 0;
+          txt = t.block_tokens
+            ? `${shortNum(t.block_tokens)} tokens this 5h` + (left > 0 ? ` · ${shortTime(left)} left` : "")
+            : "Idle";
+        }
+        const hint = t.id === "claude" ? `<div class="us-hint">Learning your limit after a few sessions…</div>` : "";
+        meters = `<div class="us-none" title="Claude doesn't save its real limit on your PC. After a few sessions Notchy can estimate it.">${escapeHtml(txt)}${hint}</div>`;
       }
       return `<div class="us-row${live ? " live" : ""}${t.found ? "" : " missing"}" data-id="${escapeHtml(t.id)}">
         <div class="us-who">${buddySvg(t.id)}<div class="us-txt"><div class="us-name"><span class="us-dot"></span>${escapeHtml(t.name)}</div>
@@ -983,6 +993,15 @@ if (!tauri && demo) {
       { id: "claude", name: "Claude Code", found: false, meters: [] },
       { id: "codex", name: "Codex", found: false, meters: [] },
       { id: "opencode", name: "OpenCode", found: false, meters: [] },
+    ] };
+  }
+  if (demo === "usage-new") {
+    state.hovering = true;
+    state.tab = "usage";
+    usage.at = Date.now();
+    usage.data = { now: Math.floor(Date.now() / 1000), tools: [
+      { id: "claude", name: "Claude Code", found: true, block_tokens: 69000, block_resets_in: 15660,
+        week_tokens: 69000, last_active: Math.floor(Date.now() / 1000) - 30, meters: [] },
     ] };
   }
   if (demo === "usage") {

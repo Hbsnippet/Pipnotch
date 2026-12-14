@@ -474,5 +474,6 @@ html, body {
 .us-val { text-align: right; white-space: nowrap; color: #cfcfd4; font-variant-numeric: tabular-nums; }
 .us-val b { color: #fff; font-weight: 700; }
 .us-none { font-size: 10.5px; color: var(--text-dim); }
+.us-hint { font-size: 9.5px; color: #66666c; margin-top: 1px; }
 .us-row.missing { opacity: 0.45; }
 .us-foot { font-size: 9.5px; color: #55555c; text-align: center; margin-top: auto; }
