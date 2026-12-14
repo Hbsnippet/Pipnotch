@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9 real Claude % from your login + subtle motion)_
+_Last updated: 2026-12-14 (v0.9.1 to-do list in Timer tab + Record button)_
 
 ## Done
 ### v0.1
@@ -335,3 +335,19 @@ _Last updated: 2026-12-14 (v0.9 real Claude % from your login + subtle motion)_
   usage tab → footer should say "Claude % live from your Claude login" and bars have no "~".
   If it says "failed": the endpoint may need other headers (check with curl by hand).
 - Ideas next: token refresh that saves back to the file safely; idle "breathing"; themes.
+
+## v0.9.1: to-do list in the Timer tab + screen Record button
+- Timer tab (now 460×270) has a to-do list under the timer: type + Enter to add, circle to tick
+  (done ones sink, struck through), × to remove. Max 50. Saved in WebView localStorage
+  (`notchy.tasks`, "Tasks" section in main.js), survives restarts.
+- Typing: the notch window has WS_EX_NOACTIVATE (never takes the keyboard). Clicking the box
+  calls `guard::set_typing(true)`: drops NOACTIVATE + focuses the window; blur/Esc gives it back.
+  Notch stays open + clickable while typing (`state.typing`).
+- Clip tab: third button **Record** → Windows' own Snipping Tool in video mode
+  (`ms-screenclip://capture/video?enabledModes=RecordVideo&user-agent=Notchy`, `screenshot_snip`
+  with `record: true`). Couldn't read Microsoft's docs from the cloud: URI from memory.
+- Verified here: Chromium (add 4 tasks, tick one, reload keeps them, no JS errors; Clip tab
+  shows Record), clippy clean (Windows + Linux).
+- NOT verified (owner's PC): typing really reaches the box (focus), focus returns properly
+  after clicking elsewhere, Record opens the recorder. If Record shows an error or the normal
+  snip overlay: use the video switch in the overlay toolbar, and tell Claude what you saw.

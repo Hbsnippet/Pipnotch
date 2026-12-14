@@ -50,6 +50,7 @@ pub fn run() {
             media::media_control,
             approvals::resolve_approval,
             guard::ready,
+            guard::set_typing,
             settings::get_settings,
             settings::set_settings,
             pdf::pdf_pick,

@@ -23,7 +23,7 @@ const SIZES = {
   alert: [320, 32],
   expanded: [460, 140],
   tools: [460, 164], // grows when "More" shows all tools (see toolLayout)
-  timer: [460, 164],
+  timer: [460, 270], // timer + to-do list
   clip: [460, 184],
   phone: [460, 196],
   usage: [460, 200],
@@ -57,6 +57,7 @@ const state = {
   clips: [], // clipboard history from Rust, newest first: { id, text }
   copiedId: null, // entry just clicked (flashes green)
   shotBusy: false, // full-screen screenshot being taken
+  typing: false, // typing in the Timer tab to-do box (notch takes the keyboard, stays open)
   shot: null, // { ok, message, detail, output } from the last screenshot
   phone: null, // { url, qr } once the phone receiver runs, or { error }
   received: [], // things from the phone, newest first (max 20): { kind, name, detail, output }
@@ -88,7 +89,7 @@ function stayOpen() {
 }
 function mode() {
   if (state.approvals.length) return "approval";
-  if (state.hovering || state.dragging || state.shotBusy || stayOpen()) {
+  if (state.hovering || state.dragging || state.shotBusy || state.typing || stayOpen()) {
     return state.tab === "media" ? "expanded" : state.tab;
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
@@ -120,7 +121,7 @@ function render() {
 
   // While asking for approval or a PDF choice (or working on one), stay
   // clickable even if the mouse is away.
-  const pinned = m === "approval" || (m === "tools" && stayOpen());
+  const pinned = m === "approval" || (m === "tools" && stayOpen()) || state.typing;
   // Convert tab: "More" closes again once the notch closes.
   if (m !== "tools") state.toolsMore = false;
   // Convert tab height: one row of big buttons, or a taller grid of all tools.
@@ -735,10 +736,14 @@ function stamp() {
 
 async function takeShot(kind) {
   if (state.shotBusy) return;
-  if (kind === "snip") {
+  if (kind === "snip" || kind === "record") {
+    const record = kind === "record";
     try {
-      await invoke("screenshot_snip");
-      state.shot = { ok: true, message: "Drag a box", detail: "the snip is copied to your clipboard" };
+      // Both open Windows' own Snipping Tool overlay (shot.rs); record = video mode.
+      await invoke("screenshot_snip", { record });
+      state.shot = record
+        ? { ok: true, message: "Drag a box, then Start", detail: "Snipping Tool saves the video" }
+        : { ok: true, message: "Drag a box", detail: "the snip is copied to your clipboard" };
     } catch (err) {
       state.shot = { ok: false, message: String(err) };
     }
@@ -762,6 +767,64 @@ async function takeShot(kind) {
 document.querySelectorAll("[data-shot]").forEach((b) =>
   b.addEventListener("click", () => takeShot(b.dataset.shot))
 );
+// ---------- Timer tab: to-do list ----------
+// Saved in localStorage (WebView2 keeps it between restarts). Newest on top,
+// finished ones sink to the bottom. Max 50 so it never grows forever.
+const TASKS_KEY = "notchy.tasks";
+let tasks = [];
+try { tasks = JSON.parse(localStorage.getItem(TASKS_KEY)) || []; } catch { tasks = []; }
+function saveTasks() {
+  try { localStorage.setItem(TASKS_KEY, JSON.stringify(tasks)); } catch {}
+  renderTasks();
+}
+function renderTasks() {
+  const list = $(".task-list");
+  if (!tasks.length) { list.innerHTML = '<div class="task-empty">Nothing to do. Nice.</div>'; return; }
+  const sorted = [...tasks.filter((t) => !t.done), ...tasks.filter((t) => t.done)];
+  list.innerHTML = sorted.map((t) => `<div class="task${t.done ? " done" : ""}" data-id="${t.id}">
+    <button class="task-check" title="${t.done ? "Not done" : "Done"}"><svg viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3"/></svg></button>
+    <span class="task-text">${escapeHtml(t.text)}</span>
+    <button class="task-del" title="Remove">×</button></div>`).join("");
+}
+// Typing: the notch window normally can't take the keyboard (so clicks never
+// steal focus from your app). Clicking the box asks Rust to allow it
+// (guard.rs set_typing); leaving the box (click elsewhere, Esc) gives it back.
+// The notch stays open while you type.
+const taskInput = $(".task-input");
+taskInput.addEventListener("pointerdown", () => {
+  if (state.typing) return;
+  state.typing = true;
+  invoke("set_typing", { on: true }).finally(() => taskInput.focus());
+  render();
+});
+taskInput.addEventListener("blur", () => {
+  if (!state.typing) return;
+  state.typing = false;
+  invoke("set_typing", { on: false });
+  render();
+});
+taskInput.addEventListener("keydown", (e) => { if (e.key === "Escape") taskInput.blur(); });
+
+$(".task-add").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $(".task-input").value.trim();
+  if (!text) return;
+  tasks.unshift({ id: Date.now(), text, done: false });
+  tasks = tasks.slice(0, 50);
+  $(".task-input").value = "";
+  saveTasks();
+});
+$(".task-list").addEventListener("click", (e) => {
+  const row = e.target.closest(".task");
+  if (!row) return;
+  const id = Number(row.dataset.id);
+  if (e.target.closest(".task-del")) tasks = tasks.filter((t) => t.id !== id);
+  else if (e.target.closest(".task-check")) tasks.forEach((t) => { if (t.id === id) t.done = !t.done; });
+  else return;
+  saveTasks();
+});
+renderTasks();
+
 $(".ss-show").addEventListener("click", () => {
   if (state.shot?.output) invoke("pdf_reveal", { path: state.shot.output });
 });

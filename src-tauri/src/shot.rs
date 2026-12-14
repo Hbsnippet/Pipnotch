@@ -69,12 +69,13 @@ pub async fn screenshot_full(stamp: String, app: AppHandle) -> Result<ShotResult
     })
 }
 
-/// Open Windows' "drag a box" snipping overlay.
+/// Open Windows' "drag a box" snipping overlay. `record` = open it in screen
+/// recording mode instead (Snipping Tool records, then lets you save the video).
 #[tauri::command]
-pub fn screenshot_snip(app: AppHandle) -> Result<(), String> {
+pub fn screenshot_snip(app: AppHandle, record: Option<bool>) -> Result<(), String> {
     let window = app.get_webview_window("notch").ok_or("no notch window")?;
     sys::hide_from_capture(&window, true);
-    let started = sys::open_snip();
+    let started = sys::open_snip(record.unwrap_or(false));
     // The overlay freezes the screen as it opens; after that the notch
     // may appear in captures again.
     std::thread::spawn(move || {
@@ -157,9 +158,17 @@ mod sys {
         }
     }
 
-    pub fn open_snip() -> Result<(), String> {
+    pub fn open_snip(record: bool) -> Result<(), String> {
+        // Video: Snipping Tool's "capture/video" link (Windows 11 Snipping Tool).
+        // NOT tested on a PC yet; if an old Snipping Tool ignores it, the normal
+        // overlay opens and its toolbar has a video switch.
+        let uri = if record {
+            "ms-screenclip://capture/video?enabledModes=RecordVideo&user-agent=Notchy"
+        } else {
+            "ms-screenclip:"
+        };
         std::process::Command::new("explorer")
-            .arg("ms-screenclip:")
+            .arg(uri)
             .spawn()
             .map(|_| ())
             .map_err(|e| e.to_string())
@@ -176,7 +185,7 @@ mod sys {
         Err("Screenshots only work on Windows".into())
     }
 
-    pub fn open_snip() -> Result<(), String> {
+    pub fn open_snip(_record: bool) -> Result<(), String> {
         Err("Snipping only works on Windows".into())
     }
 }

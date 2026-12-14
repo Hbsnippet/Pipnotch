@@ -28,11 +28,27 @@ pub fn ready(app: AppHandle) {
     }
 }
 
+/// True while the user types in the notch (Timer tab to-do box). Normally the
+/// notch never takes keyboard focus (WS_EX_NOACTIVATE, so clicks don't steal it
+/// from your app); while typing we drop that so the keys reach the text box.
+static TYPING: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+pub fn set_typing(on: bool, app: AppHandle) {
+    TYPING.store(on, Ordering::Relaxed);
+    if let Some(w) = app.get_webview_window("notch") {
+        setup_window(&w);
+        if on {
+            let _ = w.set_focus();
+        }
+    }
+}
+
 /// Window styles that can only be set with the Win32 API.
 pub fn setup_window(window: &WebviewWindow) {
     #[cfg(windows)]
     if let Ok(hwnd) = window.hwnd() {
-        win::set_styles(hwnd.0 as _);
+        win::set_styles(hwnd.0 as _, TYPING.load(Ordering::Relaxed));
     }
     #[cfg(not(windows))]
     let _ = window;
@@ -142,12 +158,14 @@ mod win {
     type Raw = *mut core::ffi::c_void;
 
     /// TOOLWINDOW = not in Alt+Tab. NOACTIVATE = clicking doesn't take focus.
-    pub fn set_styles(hwnd: Raw) {
+    /// `typing` = leave NOACTIVATE off so the window can take the keyboard.
+    pub fn set_styles(hwnd: Raw, typing: bool) {
         let hwnd = HWND(hwnd);
         unsafe {
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            let add = (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) as isize;
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | add);
+            let noact = WS_EX_NOACTIVATE.0 as isize;
+            let ex = if typing { ex & !noact } else { ex | noact };
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW.0 as isize);
         }
     }
 
