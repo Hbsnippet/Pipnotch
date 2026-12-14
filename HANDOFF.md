@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.6.2 auto-hide line, drop zone, full-screen fix)_
+_Last updated: 2026-12-14 (v0.6.3 icon tabs, new Phone tab look)_
 
 ## Done
 ### v0.1
@@ -95,6 +95,16 @@ _Last updated: 2026-12-14 (v0.6.2 auto-hide line, drop zone, full-screen fix)_
   full screen if it has no title bar (WS_CAPTION) and covers the monitor (`guard.rs`).
 - Verified here: Windows `cargo check` clean; browser screenshots `?demo=line|tools-picking`.
   NOT verified (owner's PC): real drag from Explorer, YouTube full screen hides it, line hover feel.
+
+## v0.6.3: icon tabs + nicer Phone tab (frontend only)
+- Tabs are small icons (music, timer, clipboard, phone, document). The name shows in a little
+  tip under the icon after 0.25 s hover (`data-tip` + `.tabs button::after` in styles.css).
+- Phone tab is two cards: left = QR + "Scan to send" with a breathing dot; right = a tray.
+  Empty tray says "Phone drop / Scan the code…". Each received file/text becomes a row
+  (badge JPG/PDF/Aa, name, size); click a file row → Explorer. Keeps the last 20 (memory only).
+  URL text and the old "✓ Got …" line are gone. Phone notch is now 460×196.
+- Verified here: browser screenshots `?demo=phone`, `?demo=phone-empty`, tab tip hover, no JS errors.
+  NOT verified: real look/hover on the owner's PC.
 
 ## Verified
 - `cargo check` for Windows: clean, no warnings.

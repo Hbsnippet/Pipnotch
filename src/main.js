@@ -24,7 +24,7 @@ const SIZES = {
   tools: [460, 164],
   timer: [460, 164],
   clip: [460, 184],
-  phone: [460, 184],
+  phone: [460, 196],
   counting: [210, 32],
   approval: [480, 124],
 };
@@ -56,7 +56,7 @@ const state = {
   shotBusy: false, // full-screen screenshot being taken
   shot: null, // { ok, message, detail, output } from the last screenshot
   phone: null, // { url, qr } once the phone receiver runs, or { error }
-  received: null, // last thing from the phone: { kind, name, detail, output }
+  received: [], // things from the phone, newest first (max 20): { kind, name, detail, output }
   // Defaults until Rust sends the saved settings.
   settings: { auto_hide: true, hover_delay_ms: 150, show_music: true, claude_alerts: true, clipboard_history: true },
 };
@@ -715,7 +715,7 @@ async function startPhone() {
 }
 
 listen("phone-received", (r) => {
-  state.received = r;
+  state.received = [r, ...state.received].slice(0, 20);
   const text = r.kind === "text" ? "Text from phone copied" : `Got ${r.name}`;
   state.alert = { text, until: Date.now() + 5000, icon: "📱" };
   render();
@@ -732,16 +732,31 @@ function renderPhone() {
     else if (p.error) qr.textContent = p.error;
     else qr.innerHTML = p.qr; // an <svg> made by Rust from our own address
   }
-  $(".ph-url").textContent = p?.url || "";
-  const got = $(".ph-got");
-  const r = state.received;
-  got.querySelector(".pg-text").innerHTML = r
-    ? `<i>✓</i><b>${escapeHtml(r.name || "Text")}</b> · ${escapeHtml(r.detail)}`
-    : "Files go to Downloads › Notchy";
-  got.classList.toggle("can-show", !!r?.output);
+  // The tray: one row per thing received. Rebuilt only when the list changes.
+  const tray = $(".ph-tray");
+  tray.classList.toggle("has-items", state.received.length > 0);
+  if (renderedList !== state.received) {
+    renderedList = state.received;
+    $(".ph-list").innerHTML = state.received
+      .map((r, i) => {
+        const isText = r.kind === "text";
+        // Badge: file extension (JPG, PDF…) or "Aa" for text.
+        const ext = isText ? "Aa" : (r.name?.split(".").pop() || "").slice(0, 4).toUpperCase() || "FILE";
+        const open = r.output ? " can-open" : "";
+        return `<button class="ph-item${open}" data-i="${i}">
+          <span class="pi-ic">${escapeHtml(ext)}</span>
+          <span class="pi-txt"><div class="pi-name">${escapeHtml(isText ? "Text from phone" : r.name || "File")}</div>
+          <div class="pi-sub">${escapeHtml(r.detail || "")}</div></span>
+          ${open ? '<span class="pi-open">Show</span>' : ""}</button>`;
+      })
+      .join("");
+  }
 }
-$(".pg-show").addEventListener("click", () => {
-  if (state.received?.output) invoke("pdf_reveal", { path: state.received.output });
+let renderedList = null;
+// Click a row → open Explorer with that file selected.
+$(".ph-list").addEventListener("click", (e) => {
+  const r = state.received[e.target.closest(".ph-item")?.dataset.i];
+  if (r?.output) invoke("pdf_reveal", { path: r.output });
 });
 
 // ---------- Helpers ----------
@@ -803,14 +818,19 @@ if (!tauri && demo) {
     ];
     state.shot = { ok: true, message: "Screenshot saved", detail: "2560×1440 · 1.8 MB · copied", output: "x" };
   }
-  if (demo === "phone") {
+  if (demo === "phone" || demo === "phone-empty") {
     state.hovering = true;
     state.tab = "phone";
     state.phone = {
       url: "http://192.168.1.23:47822/3f9a…/",
       qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M1 1h3v3H1zM6 1h3v3H6zM1 6h3v3H1zM5 5h1v1H5zM7 6h1v2H7z"/></svg>',
     };
-    state.received = { kind: "file", name: "IMG_2041.jpg", detail: "3.2 MB", output: "x" };
+    if (demo === "phone") // ?demo=phone-empty shows the empty tray
+      state.received = [
+        { kind: "file", name: "IMG_2041.jpg", detail: "3.2 MB · Downloads › Notchy", output: "x" },
+        { kind: "text", detail: "copied to clipboard" },
+        { kind: "file", name: "Lecture notes week 4.pdf", detail: "880 KB · Downloads › Notchy", output: "y" },
+      ];
   }
   if (demo === "counting") {
     clocks.timer = { running: true, setMs: 1500000, leftMs: 0, endAt: Date.now() + 754000 };
