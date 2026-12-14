@@ -1,0 +1,47 @@
+# Notchy: notes for Claude
+
+## Who you're working with
+- The owner is learning while building ("vibe coding"). Explain important changes in plain,
+  simple words. Keep chat replies short; put details in code comments.
+- They test on a real **Windows 11** PC. Cloud sessions run Linux and can't run the real app,
+  so say clearly what was verified here and what they must test on their PC.
+
+## Always do
+- **Keep `HANDOFF.md` current.** Update it at the end of every task (what's done, what's
+  half-done, what's next, open bugs) and commit it. A new session starts by reading it.
+- When context use gets high (around 100k tokens) or a feature is finished, update
+  `HANDOFF.md`, push, and suggest starting a fresh session.
+- One feature per session. Small commits that work.
+- Don't use real product names or branding (Perch, NotchBar, Apple, etc.) in the app.
+
+## What it is
+A notch for Windows 11 built with **Tauri 2** (Rust backend + plain HTML/CSS/JS frontend,
+no framework, no bundler). A transparent always-on-top window sits top-center; only the
+black pill is drawn and clickable.
+
+## Layout
+- `src/`: frontend. `main.js` picks the notch state: `idle`, `playing`, `alert`, `expanded`
+  or `approval` (CSS classes on `#notch`). The sizes in `SIZES` (main.js) must match
+  styles.css.
+- `src-tauri/src/lib.rs`: window placement, tray icon (Quit), starts the threads below.
+  `WIN_W`/`WIN_H` must match `tauri.conf.json` and `WIN_W` in main.js.
+- `hover.rs`: polls the cursor every 40 ms. The window ignores the mouse except inside the
+  rect the frontend sends (`set_hit_rect`). It emits `hover`. `set_pinned` keeps it clickable.
+- `media.rs`: Windows GSMTC "now playing" (via the `windows` crate 0.61, same version as
+  Tauri). Polls every 1 s and emits `media`. Album art is sent only when the track changes.
+  Non-Windows builds have a stub.
+- `approvals.rs`: tiny_http server on `127.0.0.1:47821`. Claude Code **http hooks** POST to
+  `/permission` (held open until a click; the reply is `hookSpecificOutput.decision`),
+  `/notify` and `/stop` (emit `claude-alert`). An empty reply sends the prompt back to the
+  terminal. User config: `hooks/claude-settings.json`.
+
+## Build and check
+- Windows type-check from Linux: `cd src-tauri && cargo check --target x86_64-pc-windows-gnu`
+  (needs `rustup target add x86_64-pc-windows-gnu` and `mingw-w64`).
+- Linux run (headless): needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`,
+  then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
+  `curl http://127.0.0.1:47821/health`.
+- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval`
+  in Playwright/Chromium and screenshot it.
+- Installer: GitHub Actions `Build Windows` on push to `main`, which uploads the artifact
+  `notchy-windows` (NSIS `.exe`).
