@@ -19,14 +19,22 @@ _Last updated: 2026-12-14_
 - Single instance (tauri-plugin-single-instance).
 - Window shown only after the page has drawn (`ready` command): no white flash.
 
+## v0.3: settings + start with Windows (`src-tauri/src/settings.rs`, `src/settings.*`)
+- Tray menu: Settings… / Quit. Launching Notchy again also opens Settings.
+- Options: Start with Windows (default on, tauri-plugin-autostart), Hide in full screen,
+  Hover delay (0/150/350/600 ms), Music on/off, Claude alerts on/off.
+- Saved to %APPDATA%\dev.notchy.app\settings.json; changes apply instantly (`settings` event).
+
 ## Verified
 - `cargo check` for Windows: clean, no warnings.
 - Browser screenshots of all 5 states look right.
 - Hook server on Linux: `/health` ok, `/notify` 200, `/permission` waits for a decision.
 - GitHub Actions Windows build: v0.1 passed.
+- v0.3 Windows `cargo check` clean; settings page screenshot ok, no JS errors.
 - v0.2 Windows `cargo check` clean; Linux run ok. Single instance NOT testable here (no D-Bus).
 
 ## Not verified yet (needs the owner's Windows PC)
+- v0.3: Start with Windows survives a reboot; settings persist; toggles apply live.
 - v0.2: full-screen hiding (games, F11 browser, YouTube full screen), no focus steal on click,
   absent from Alt+Tab, second launch does nothing, re-center after changing resolution.
 - Real music reading/controls, hover + click-through feel, DPI/multi-monitor placement.
@@ -34,10 +42,11 @@ _Last updated: 2026-12-14_
 
 ## Ideas for next
 1. Timer / stopwatch / alarm (like the reference screenshots).
-2. Start with Windows (autostart) + a small settings panel.
-3. File shelf (drop files on the notch, drag them back out).
-4. Keyboard shortcuts for approvals (careful: the notch window isn't focused).
-5. AI usage meter (Claude/Codex limits).
+2. File shelf (drop files on the notch, drag them back out).
+3. Keyboard shortcuts for approvals (careful: the notch window isn't focused).
+4. AI usage meter (Claude/Codex limits).
+5. Auto-update.
+6. Volume/brightness display, battery + Bluetooth levels, clipboard history, themes.
 
 ## Known quirks
 - Approvals wait up to 590 s, then fall back to the terminal prompt.

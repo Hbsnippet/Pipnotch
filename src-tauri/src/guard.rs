@@ -68,7 +68,13 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
                 }
             }
 
-            let fullscreen = is_fullscreen_app_in_front(&window);
+            let hide_in_fs = app
+                .state::<crate::settings::SettingsState>()
+                .0
+                .lock()
+                .unwrap()
+                .hide_in_fullscreen;
+            let fullscreen = hide_in_fs && is_fullscreen_app_in_front(&window);
             let pending = app.state::<Approvals>().pending() > 0;
             let want_shown = !fullscreen || pending;
 

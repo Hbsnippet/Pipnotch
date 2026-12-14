@@ -2,6 +2,7 @@ mod approvals;
 mod guard;
 mod hover;
 mod media;
+mod settings;
 
 use std::sync::Arc;
 
@@ -16,9 +17,18 @@ pub const WIN_H: f64 = 260.0;
 
 pub fn run() {
     tauri::Builder::default()
-        // Starting Notchy again while it runs does nothing (no second notch).
-        .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
+        // Only one Notchy at a time (no second notch).
+        // Starting it again opens Settings instead, so you can find it.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            settings::open_window(app);
+        }))
+        // Adds/removes Notchy from the Windows startup list.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .manage(guard::Ready::default())
+        .manage(settings::SettingsState::default())
         .manage(Arc::new(hover::HoverState::default()))
         .manage(media::MediaCache::default())
         .manage(approvals::Approvals::default())
@@ -29,8 +39,11 @@ pub fn run() {
             media::media_control,
             approvals::resolve_approval,
             guard::ready,
+            settings::get_settings,
+            settings::set_settings,
         ])
         .setup(|app| {
+            settings::load(app.handle());
             let window = app.get_webview_window("notch").expect("notch window");
 
             // Top-center of the main screen. The page calls `ready` to show it.
@@ -39,17 +52,18 @@ pub fn run() {
             }
             guard::setup_window(&window);
 
-            // Tray icon, so you can quit (the notch has no taskbar button).
+            // Tray icon (the notch has no taskbar button): Settings and Quit.
+            let open_settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Notchy", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&quit])?;
+            let menu = Menu::with_items(app, &[&open_settings, &quit])?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Notchy")
                 .menu(&menu)
-                .on_menu_event(|app, event| {
-                    if event.id() == "quit" {
-                        app.exit(0);
-                    }
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "settings" => settings::open_window(app),
+                    "quit" => app.exit(0),
+                    _ => {}
                 })
                 .build(app)?;
 

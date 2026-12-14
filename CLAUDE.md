@@ -35,6 +35,10 @@ black pill is drawn and clickable.
   `/notify` and `/stop` (emit `claude-alert`). An empty reply sends the prompt back to the
   terminal. User config: `hooks/claude-settings.json`.
 
+- `settings.rs` + `src/settings.html/.css/.js`: settings window (opened from the tray). Add new
+  options to the `Settings` struct (with a default), the settings page, and `applySettings` in main.js.
+- `guard.rs`: full-screen hiding, re-centering, always-on-top, Win32 window styles, `ready`.
+
 ## Build and check
 - Windows type-check from Linux: `cd src-tauri && cargo check --target x86_64-pc-windows-gnu`
   (needs `rustup target add x86_64-pc-windows-gnu` and `mingw-w64`).

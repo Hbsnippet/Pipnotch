@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "What the notch page is allowed to do",
-  "windows": ["notch"],
+  "windows": ["notch", "settings"],
   "permissions": ["core:default"]
 }

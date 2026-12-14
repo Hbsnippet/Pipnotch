@@ -34,7 +34,20 @@ const state = {
   art: {}, // track_id -> data URL
   approvals: [], // queue of cards; first one is shown
   alert: null, // { text, until }
+  // Defaults until Rust sends the saved settings.
+  settings: { hover_delay_ms: 150, show_music: true, claude_alerts: true },
 };
+
+// The music to show, or null if there's none or Music is turned off.
+const music = () => (state.settings.show_music ? state.media : null);
+
+function applySettings(s) {
+  if (!s) return;
+  state.settings = s;
+  render();
+}
+listen("settings", applySettings);
+invoke("get_settings").then(applySettings);
 
 // Decide which look the notch should have right now. Priority order:
 // an approval beats everything, then hover, then alerts, then music.
@@ -42,7 +55,7 @@ function mode() {
   if (state.approvals.length) return "approval";
   if (state.hovering) return "expanded";
   if (state.alert && Date.now() < state.alert.until) return "alert";
-  if (state.media) return "playing";
+  if (music()) return "playing";
   return "idle";
 }
 
@@ -50,8 +63,8 @@ let lastMode = null;
 function render() {
   const m = mode();
   notch.className = m;
-  notch.classList.toggle("is-playing", !!state.media?.playing);
-  notch.classList.toggle("no-media", !state.media);
+  notch.classList.toggle("is-playing", !!music()?.playing);
+  notch.classList.toggle("no-media", !music());
 
   if (m !== lastMode) {
     lastMode = m;
@@ -99,7 +112,7 @@ listen("hover", (inside) => {
     expandTimer = setTimeout(() => {
       state.hovering = true;
       render();
-    }, 150);
+    }, state.settings.hover_delay_ms);
   } else {
     // Small delay so a mouse wiggle at the edge doesn't flicker.
     collapseTimer = setTimeout(() => {
@@ -119,7 +132,7 @@ listen("media", setMedia);
 invoke("get_media").then((m) => m && setMedia(m));
 
 function renderMedia() {
-  const m = state.media;
+  const m = music();
   if (!m) return;
   const art = state.art[m.track_id] || NO_ART;
   for (const img of [$(".art"), $(".mini-art")]) {
@@ -188,6 +201,7 @@ document.querySelectorAll("[data-decision]").forEach((btn) =>
 
 // "Claude finished" / "Claude needs you" pops up for a few seconds.
 listen("claude-alert", (a) => {
+  if (!state.settings.claude_alerts) return;
   const text = a.kind === "done" ? `${a.project} · Finished` : `${a.project} · ${a.message}`;
   state.alert = { text, until: Date.now() + 5000 };
   render();
