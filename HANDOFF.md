@@ -68,8 +68,12 @@ _Last updated: 2026-12-14 (PDF tab + Timer on branch `claude/epic-bohr-6a7ejv`, 
 4. AI usage meter (Claude/Codex limits).
 5. Auto-update.
 6. Volume/brightness display, battery + Bluetooth levels, clipboard history, themes.
+7. More PDF tools: PDF → images (needs a renderer, e.g. pdfium), page numbers,
+   extract/delete pages, password protect/unlock, reorder files before merging.
 
 ## Known quirks
+- PDF: password-protected PDFs are refused; merge drops bookmarks; a mixed drop
+  (pictures + PDFs) keeps only the kind of the first file.
 - Approvals wait up to 590 s, then fall back to the terminal prompt.
 - Port 47821 is fixed; if something else uses it, approvals won't work (logged to stderr).
 - Password-protected PDFs are refused with a message.
