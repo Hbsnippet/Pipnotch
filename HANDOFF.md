@@ -304,4 +304,11 @@ _Last updated: 2026-12-14 (v0.8.1 real Claude plan limits via the status line)_
   to status line / guesses. Change the tab's "nothing is sent anywhere" footer.
 - VERIFIED on owner's PC (terminal Claude Code 2.1.346, Pro): status line shows
   "Opus 5.5 · 5h 26% · week 11%". So the curl command + /statusline work on Windows.
+- Owner's PC: usage tab week bar became real (11%), but 5h stayed the "time" bar. Guess: the
+  5h `resets_at` wasn't a whole number. Now `reset_time()` accepts decimals, ms, text dates,
+  or none. The last `rate_limits` JSON is saved to `%TEMP%\notchy-limits.json` for checking.
+  NOT yet re-tested on the PC.
+- Pop-ups: desktop-app chat folders "scratch-2026-…" and the home folder now show as "Claude"
+  (`project_name` in approvals.rs). Finished pop-up confirmed working on the PC. Allow/Deny card
+  NOT yet seen: the desktop app's auto mode allowed the file creation without asking.
 - Next: owner idea (2) more life/motion in the notch UI.

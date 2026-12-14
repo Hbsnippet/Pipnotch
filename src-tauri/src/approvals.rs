@@ -123,6 +123,12 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
             // Claude Code's status line command (set up in claude_hooks.rs) sends its
             // JSON here. We keep the real plan limits for the AI usage tab, tell the
             // notch, and reply with the short text Claude Code shows under its prompt.
+            // For bug hunting: the last limits Claude sent (no personal data), in
+            // %TEMP%\notchy-limits.json.
+            let _ = std::fs::write(
+                std::env::temp_dir().join("notchy-limits.json"),
+                input["rate_limits"].to_string(),
+            );
             if let Some(live) = crate::usage::parse_live(&input) {
                 crate::usage::set_live(live);
                 let _ = app.emit("claude-limits", ());
@@ -197,12 +203,17 @@ fn status_text(input: &Value) -> String {
 
 fn project_name(input: &Value) -> String {
     let cwd = input["cwd"].as_str().unwrap_or("");
-    cwd.trim_end_matches(['/', '\\'])
-        .rsplit(['/', '\\'])
-        .next()
-        .filter(|s| !s.is_empty())
-        .unwrap_or("Claude")
-        .to_string()
+    let name = cwd.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or("");
+    // The desktop app runs plain chats in throwaway folders named like
+    // "scratch-2026-12-14-0ac972": that's noise in a pop-up, so just say "Claude".
+    // Same for the home folder (terminal Claude started in C:\Users\<name>).
+    let home = crate::usage::home_dir();
+    let is_home = !cwd.is_empty() && std::path::Path::new(cwd) == home;
+    if name.is_empty() || name.starts_with("scratch-") || is_home {
+        "Claude".into()
+    } else {
+        name.to_string()
+    }
 }
 
 /// Turn the tool call into one readable line.

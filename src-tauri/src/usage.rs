@@ -284,11 +284,23 @@ fn put_real(t: &mut Tool, label: String, pct: f64, reset_at: Option<i64>, now: i
 // approvals.rs passes it here. Memory only: after a Notchy restart the bars are
 // guesses again until Claude Code redraws its status line (after its next reply).
 
-/// Newest real numbers: (5h window, week window), each (used %, resets at unix secs).
+/// Newest real numbers: (5h window, week window), each (used %, resets at unix secs
+/// if Claude said when).
 #[derive(Default, Clone, Copy, Debug)]
 pub struct ClaudeLive {
-    pub five: Option<(f64, i64)>,
-    pub week: Option<(f64, i64)>,
+    pub five: Option<(f64, Option<i64>)>,
+    pub week: Option<(f64, Option<i64>)>,
+}
+
+/// resets_at should be whole unix seconds, but accept a decimal number, milliseconds,
+/// or a date text too: on the owner's PC the week bar worked but the 5h one didn't.
+fn reset_time(v: &Value) -> Option<i64> {
+    let n = match v {
+        Value::Number(n) => n.as_f64()? as i64,
+        Value::String(s) => return s.parse::<f64>().ok().map(|f| f as i64).or_else(|| parse_time(s)),
+        _ => return None,
+    };
+    Some(if n > 100_000_000_000 { n / 1000 } else { n }) // milliseconds → seconds
 }
 
 static CLAUDE_LIVE: std::sync::Mutex<ClaudeLive> =
@@ -298,7 +310,7 @@ static CLAUDE_LIVE: std::sync::Mutex<ClaudeLive> =
 /// (API-key users, or before the first reply of a session).
 pub fn parse_live(v: &Value) -> Option<ClaudeLive> {
     let rl = &v["rate_limits"];
-    let win = |k: &str| Some((rl[k]["used_percentage"].as_f64()?, rl[k]["resets_at"].as_i64()?));
+    let win = |k: &str| Some((rl[k]["used_percentage"].as_f64()?, reset_time(&rl[k]["resets_at"])));
     let live = ClaudeLive { five: win("five_hour"), week: win("seven_day") };
     (live.five.is_some() || live.week.is_some()).then_some(live)
 }
@@ -318,16 +330,18 @@ fn apply_live(t: &mut Tool, live: ClaudeLive, now: i64) {
     t.found = true; // status line updates prove Claude Code is here
     // A window that has reset since is stale: keep our guess for it instead.
     let live = ClaudeLive {
-        five: live.five.filter(|w| w.1 > now),
-        week: live.week.filter(|w| w.1 > now),
+        five: live.five.filter(|w| w.1.is_none_or(|at| at > now)),
+        week: live.week.filter(|w| w.1.is_none_or(|at| at > now)),
     };
     if let Some((pct, at)) = live.five {
-        put_real(t, "5h".into(), pct, Some(at), now);
+        put_real(t, "5h".into(), pct, at, now);
         // The real 5h window also tells when the block resets.
-        t.block_resets_in = Some(at - now);
+        if let Some(at) = at {
+            t.block_resets_in = Some(at - now);
+        }
     }
     if let Some((pct, at)) = live.week {
-        put_real(t, "week".into(), pct, Some(at), now);
+        put_real(t, "week".into(), pct, at, now);
     }
 }
 
@@ -586,7 +600,7 @@ mod tests {
     #[test]
     fn usage_claude_live_limits() {
         let v: Value = serde_json::from_str(r#"{"model":{"display_name":"Opus"},
-            "rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":2000},
+            "rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":2000.7},
                            "seven_day":{"used_percentage":41.2,"resets_at":900}}}"#).unwrap();
         let live = parse_live(&v).unwrap();
         assert!(parse_live(&serde_json::json!({"model":{}})).is_none());
@@ -599,5 +613,9 @@ mod tests {
         assert!(five.real && five.pct == 23.5 && five.resets_in == Some(1000));
         // week reset at 900 < now: stale, so it stays a guess (not a fake "real 0%").
         assert!(c.meters.iter().all(|m| m.label != "week" || !m.real));
+        // Other ways Claude might write the reset time.
+        assert_eq!(reset_time(&serde_json::json!(2_000_000_000_000i64)), Some(2_000_000_000));
+        assert_eq!(reset_time(&serde_json::json!("1500")), Some(1500));
+        assert!(reset_time(&serde_json::json!("2026-12-14T18:00:00Z")).is_some());
     }
 }
