@@ -55,6 +55,7 @@ black pill is drawn and clickable.
 
 - `clip.rs`: clipboard history thread (text, memory only) + `write_text`/`write_image` (arboard).
 - `shot.rs`: screenshots (GDI full screen → Pictures\Screenshots, or Windows snip overlay).
+- `rec.rs`: instant screen recording (GDI → NV12 → Media Foundation H.264 MP4 in Videos\Screen Recordings).
 - `phone.rs` + `phone.html`: LAN server on `0.0.0.0:47822` (random secret in the URL), QR code;
   the phone uploads files (→ Downloads\Notchy) or text (→ clipboard). `cargo test phone`.
 - `pdf::allow_reveal` lets `pdf_reveal` open any file Notchy made (screenshots, uploads too).
@@ -69,7 +70,7 @@ black pill is drawn and clickable.
 - Linux run (headless): needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`,
   then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
   `curl http://127.0.0.1:47821/health`.
-- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new`
+- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|clip|clip-full|clip-rec|recording|phone|phone-empty|usage|usage-empty|usage-new`
   in Playwright/Chromium and screenshot it.
 - Installer: GitHub Actions `Build Windows` on push to `main`, which uploads the artifact
   `notchy-windows` (NSIS `.exe`).

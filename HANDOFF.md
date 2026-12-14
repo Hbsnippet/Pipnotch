@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.1 to-do list in Timer tab + Record button)_
+_Last updated: 2026-12-14 (v0.9.2 instant screen recorder + smoother open/close)_
 
 ## Done
 ### v0.1
@@ -353,3 +353,21 @@ _Last updated: 2026-12-14 (v0.9.1 to-do list in Timer tab + Record button)_
 - NOT verified (owner's PC): typing really reaches the box (focus), focus returns properly
   after clicking elsewhere, Record opens the recorder. If Record shows an error or the normal
   snip overlay: use the video switch in the overlay toolbar, and tell Claude what you saw.
+
+## v0.9.2: instant screen recorder + smoother open/close
+- Owner: Record opened Snipping Tool ("drag a box, then Start") = not instant; open/close laggy.
+- New `src-tauri/src/rec.rs`: Record starts AT ONCE (main screen, 30 fps, mouse pointer drawn),
+  button becomes red "Stop 0:12"; closed notch shows a red dot + time pill (mode `recording`,
+  beats auto-hide). Stop → MP4 in `Videos\Screen Recordings\Recording <date>.mp4`, "Show" opens it.
+  How: GDI grab → our own BGRA→NV12 loop → Windows Media Foundation sink writer (H.264, uses the
+  GPU encoder when it can). Real-clock timestamps (slow PC = held frames, not fast-forward).
+  Notch hidden from capture while recording. Auto-stops after 2 h. NO SOUND yet.
+- Smoothness: removed blur filter on tab views (very slow on the see-through window), hidden
+  tabs use `content-visibility: hidden` (skips their layout/paint/loop animations), smaller
+  shadow, `contain` on #notch, 0.5s → 0.34s, music progress bar no longer touches the page
+  every frame while the Media tab is closed (and uses scaleX instead of width).
+- Verified here: Windows `cargo check`/clippy clean, NV12 colour test, Chromium demos
+  (`recording`, `clip-rec`, all tabs) look right.
+- NOT verified (owner's PC): recording actually works + plays, colours/orientation right,
+  CPU use while recording, whether the animation now feels smooth.
+- Next ideas: record sound (WASAPI loopback), pick a monitor/area, a hotkey to start/stop.

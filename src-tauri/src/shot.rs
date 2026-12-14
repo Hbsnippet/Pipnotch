@@ -85,6 +85,11 @@ pub fn screenshot_snip(app: AppHandle, record: Option<bool>) -> Result<(), Strin
     started
 }
 
+/// Keep the notch out of screen captures (screenshots, recordings) or let it back in.
+pub fn hide_from_capture(window: &tauri::WebviewWindow, hide: bool) {
+    sys::hide_from_capture(window, hide)
+}
+
 #[cfg(windows)]
 mod sys {
     use tauri::WebviewWindow;

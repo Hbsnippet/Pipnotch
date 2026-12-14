@@ -9,6 +9,7 @@ mod pdf;
 mod phone;
 mod settings;
 mod shot;
+mod rec;
 mod usage;
 
 use std::sync::Arc;
@@ -61,6 +62,8 @@ pub fn run() {
             clip::clip_forget,
             shot::screenshot_full,
             shot::screenshot_snip,
+            rec::record_start,
+            rec::record_stop,
             phone::phone_start,
             usage::usage_read,
         ])

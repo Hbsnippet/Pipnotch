@@ -28,6 +28,7 @@ const SIZES = {
   phone: [460, 196],
   usage: [460, 200],
   counting: [210, 32],
+  recording: [190, 32], // red dot + time while the screen recorder runs
   approval: [480, 124],
 };
 
@@ -59,6 +60,7 @@ const state = {
   shotBusy: false, // full-screen screenshot being taken
   typing: false, // typing in the Timer tab to-do box (notch takes the keyboard, stays open)
   shot: null, // { ok, message, detail, output } from the last screenshot
+  rec: null, // { start } while the screen recorder runs (rec.rs), "starting"/"stopping" in between
   phone: null, // { url, qr } once the phone receiver runs, or { error }
   received: [], // things from the phone, newest first (max 20): { kind, name, detail, output }
   // Defaults until Rust sends the saved settings.
@@ -95,6 +97,8 @@ function mode() {
   if (state.alert && Date.now() < state.alert.until) return "alert";
   // Auto-hide: shrink to a thin line so the notch never covers browser tabs
   // or close buttons. Hover it to open. Plain black, no colors.
+  // Recording beats auto-hide: you should always see that the screen is being recorded.
+  if (state.rec) return "recording";
   if (state.settings.auto_hide) return "line";
   if (activeClock()) return "counting";
   if (music()) return "playing";
@@ -236,13 +240,17 @@ function renderMedia() {
 // The progress bar moves smoothly between the once-a-second updates.
 function tickProgress() {
   const m = state.media;
-  if (m && m.duration_ms > 0) {
+  // Only while the Media tab is open: this runs every frame, and touching the
+  // page 60x a second while it's hidden made the open/close animation stutter.
+  if (lastMode === "expanded" && m && m.duration_ms > 0) {
     let pos = m.position_ms;
     if (m.playing && m.updated_at_ms > 0) pos += Date.now() - m.updated_at_ms;
     pos = Math.min(Math.max(pos, 0), m.duration_ms);
-    $(".fill").style.width = `${(pos / m.duration_ms) * 100}%`;
-    $(".pos").textContent = fmt(pos);
-    $(".dur").textContent = fmt(m.duration_ms);
+    // scaleX instead of width: moved by the graphics card, no page relayout.
+    $(".fill").style.transform = `scaleX(${pos / m.duration_ms})`;
+    const p = fmt(pos), d = fmt(m.duration_ms);
+    if (tickProgress.p !== p) $(".pos").textContent = tickProgress.p = p;
+    if (tickProgress.d !== d) $(".dur").textContent = tickProgress.d = d;
   }
   requestAnimationFrame(tickProgress);
 }
@@ -734,16 +742,63 @@ function stamp() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`;
 }
 
-async function takeShot(kind) {
-  if (state.shotBusy) return;
-  if (kind === "snip" || kind === "record") {
-    const record = kind === "record";
+// ---------- Screen recording (rec.rs) ----------
+// One click starts recording the whole main screen at once; click again (the
+// button now says "Stop 0:12") to save an MP4 in Videos\Screen Recordings.
+const recTime = () => {
+  const s = state.rec && state.rec.start ? Math.floor((Date.now() - state.rec.start) / 1000) : 0;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+function renderRec() {
+  const b = document.querySelector('[data-shot="record"]');
+  const recording = !!(state.rec && state.rec.start);
+  b.classList.toggle("rec-on", recording);
+  b.querySelector("span").textContent = recording ? `Stop ${recTime()}` : state.rec ? "…" : "Record";
+  $(".rec-time").textContent = recTime();
+  notch.classList.toggle("is-recording", recording);
+}
+// Only this small part updates every second (not the whole notch).
+setInterval(() => state.rec && renderRec(), 500);
+
+async function toggleRecord() {
+  if (state.rec === "starting" || state.rec === "stopping") return;
+  if (!state.rec) {
+    state.rec = "starting";
+    state.shot = null;
+    renderRec();
     try {
-      // Both open Windows' own Snipping Tool overlay (shot.rs); record = video mode.
-      await invoke("screenshot_snip", { record });
-      state.shot = record
-        ? { ok: true, message: "Drag a box, then Start", detail: "Snipping Tool saves the video" }
-        : { ok: true, message: "Drag a box", detail: "the snip is copied to your clipboard" };
+      await invoke("record_start", { stamp: stamp() });
+      state.rec = { start: Date.now() };
+      state.tab = "clip"; // hovering the notch shows the Stop button
+      state.shot = { ok: true, message: "Recording", detail: "click Stop to save" };
+    } catch (err) {
+      state.rec = null;
+      state.shot = { ok: false, message: String(err) };
+    }
+  } else {
+    state.rec = "stopping";
+    renderRec();
+    try {
+      const r = await invoke("record_stop");
+      state.shot = { ok: true, ...r };
+      if (!state.hovering) state.alert = { text: r.message, until: Date.now() + 4000, icon: "✓" };
+    } catch (err) {
+      state.shot = { ok: false, message: String(err) };
+    }
+    state.rec = null;
+  }
+  renderRec();
+  render();
+}
+
+async function takeShot(kind) {
+  if (kind === "record") return toggleRecord();
+  if (state.shotBusy) return;
+  if (kind === "snip") {
+    try {
+      // Opens Windows' own Snipping Tool overlay (shot.rs).
+      await invoke("screenshot_snip", { record: false });
+      state.shot = { ok: true, message: "Drag a box", detail: "the snip is copied to your clipboard" };
     } catch (err) {
       state.shot = { ok: false, message: String(err) };
     }
@@ -1171,6 +1226,11 @@ if (!tauri && demo) {
           { label: "5h", kind: "time", tokens: 69000, resets_in: 15660 },
           { label: "week", kind: "learning", tokens: 69000 }] },
     ] };
+  }
+  if (demo === "recording" || demo === "clip-rec") {
+    state.rec = { start: Date.now() - 12000 };
+    if (demo === "clip-rec") { state.hovering = true; state.tab = "clip"; }
+    renderRec();
   }
   if (demo === "usage") {
     state.hovering = true;
