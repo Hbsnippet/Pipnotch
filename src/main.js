@@ -114,7 +114,10 @@ let shape = null; // { w, h, r } = the layout size #notch has right now
 let shapeTimer = 0;
 let sizeAnim = ""; // "growing" / "shrinking" while the shape animates (CSS uses it)
 const RESIZE_MS = 420; // same as the 0.42s in the transition below
-function resizeNotch(w, h, r) {
+let shapeToken = 0;
+// `ready` = promise that resolves once Rust has made room for the new size (window
+// region, hover.rs). The grow animation starts only then, so it's never cut off.
+function resizeNotch(w, h, r, ready) {
   const bg = notch.querySelector(".bg");
   const set = (sw, sh, sr) => {
     notch.style.width = sw + "px";
@@ -137,19 +140,33 @@ function resizeNotch(w, h, r) {
   notch.classList.remove("growing", "shrinking");
   sizeAnim = grows ? "growing" : h <= 40 ? "shrinking" : "";
   if (sizeAnim) notch.classList.add(sizeAnim);
+  // Start: looks exactly like the old size (no visible change yet).
   bg.style.transition = "none";
   bg.style.transform = `scale(${vw / shape.w}, ${vh / shape.h})`;
-  bg.getBoundingClientRect(); // apply the start size before animating
-  bg.style.transition = `transform ${RESIZE_MS}ms var(--ease)`;
-  bg.style.transform = `scale(${w / shape.w}, ${h / shape.h})`;
-  shapeTimer = setTimeout(() => {
+  const token = ++shapeToken;
+  const lw2 = shape.w, lh2 = shape.h;
+  const go = () => {
+    if (token !== shapeToken) return; // a newer resize took over
+    bg.getBoundingClientRect(); // apply the start size before animating
+    bg.style.transition = `transform ${RESIZE_MS}ms var(--ease)`;
+    bg.style.transform = `scale(${w / lw2}, ${h / lh2})`;
+    shapeTimer = setTimeout(finish, RESIZE_MS + 20);
+  };
+  // Growing: wait for Rust (a few ms; give up waiting after 60 ms). Shrinking: go now.
+  if (grows && ready) {
+    let started = false;
+    const once = () => { if (!started) { started = true; go(); } };
+    ready.then(once, once);
+    setTimeout(once, 60);
+  } else go();
+  function finish() {
     // Animation done: real size = target size, no scale.
     bg.style.transition = "none";
     bg.style.transform = "none";
     set(w, h, r);
     sizeAnim = "";
     notch.classList.remove("growing", "shrinking");
-  }, RESIZE_MS + 20);
+  }
 }
 
 let lastMode = null;
@@ -189,9 +206,10 @@ function render() {
     lastMode = m;
     lastRect = SIZES[m].join();
     const [w, h] = SIZES[m];
-    resizeNotch(w, h, m === "line" ? 6 : h <= 40 ? 14 : 26);
-    // Tell Rust which rectangle is "the notch" (for hover + click-through).
-    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: 0, w, h } });
+    // Tell Rust which rectangle is "the notch" (hover + the window's clickable/drawn
+    // area), then animate to the new size (waits for Rust when growing).
+    const ready = invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: 0, w, h } });
+    resizeNotch(w, h, m === "line" ? 6 : h <= 40 ? 14 : 26, ready);
   }
   {
     // Only tell Rust when it actually changes (not on every tab switch).

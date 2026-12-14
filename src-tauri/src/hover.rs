@@ -38,6 +38,17 @@ pub struct HoverState {
     /// When true, the window stays clickable even if the cursor is outside
     /// the rect (used while an approval card is open).
     pub pinned: Mutex<bool>,
+    /// Windows: the window region we set last (see update_region).
+    #[cfg(windows)]
+    region: Mutex<RegionState>,
+}
+
+#[cfg(windows)]
+#[derive(Default)]
+struct RegionState {
+    shown: Option<Rect>,       // region set last
+    want: Rect,                // rect asked for last
+    changed_at: Option<std::time::Instant>, // when `want` last changed
 }
 
 /// Extra pixels around the pill that still count as "on the notch", so it's
@@ -65,10 +76,6 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
         let mut clickable = false;
         #[cfg(not(windows))]
         set_clickable(&window, false);
-        // Windows: the region we set last, the last wanted rect and when it changed.
-        #[cfg(windows)]
-        let (mut region, mut last_want, mut changed_at) =
-            (None::<Rect>, Rect::default(), std::time::Instant::now());
 
         loop {
             thread::sleep(Duration::from_millis(30));
@@ -117,20 +124,7 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
                     let zone = Rect { x: (crate::WIN_W - DROP_ZONE_W) / 2.0, y: 0.0, w: DROP_ZONE_W, h: DROP_ZONE_H };
                     want = union(want, zone);
                 }
-                if want != last_want {
-                    last_want = want;
-                    changed_at = std::time::Instant::now();
-                }
-                // Growing (or first time): use the new rect now. Shrinking: keep the
-                // old one too until the shrink animation is over.
-                let apply = match region {
-                    Some(old) if !contains(want, old) && changed_at.elapsed() < SHRINK_KEEP => union(old, want),
-                    _ => want,
-                };
-                if region != Some(apply) {
-                    region = Some(apply);
-                    set_region(&window, apply, scale);
-                }
+                update_region(&window, &state, want, scale);
             }
 
             // Non-Windows: this thread is the ONLY place that switches
@@ -146,6 +140,28 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
             }
         }
     });
+}
+
+/// Windows: make the region match `want`. Growing (or first time): at once.
+/// Shrinking: keep the old area too until the shrink animation is over.
+/// Called by the hover thread every 30 ms (handles the delayed shrink + file drags)
+/// and by `set_hit_rect` (so a GROWING notch gets its room before the animation starts).
+#[cfg(windows)]
+fn update_region(window: &WebviewWindow, state: &HoverState, want: Rect, scale: f64) {
+    let mut st = state.region.lock().unwrap();
+    if want != st.want || st.changed_at.is_none() {
+        st.want = want;
+        st.changed_at = Some(std::time::Instant::now());
+    }
+    let recent = st.changed_at.is_some_and(|t| t.elapsed() < SHRINK_KEEP);
+    let apply = match st.shown {
+        Some(old) if !contains(want, old) && recent => union(old, want),
+        _ => want,
+    };
+    if st.shown != Some(apply) {
+        st.shown = Some(apply);
+        set_region(window, apply, scale);
+    }
 }
 
 #[cfg(windows)]
@@ -191,6 +207,15 @@ fn set_clickable(window: &WebviewWindow, on: bool) {
 pub fn set_hit_rect(rect: Rect, app: AppHandle) {
     if let Some(state) = app.try_state::<Arc<HoverState>>() {
         *state.rect.lock().unwrap() = rect;
+        // Windows: set the region NOW (not at the next 30 ms tick). The frontend waits
+        // for this call to return before it starts the grow animation, so the growing
+        // pill is never cut off at the old size.
+        #[cfg(windows)]
+        if let Some(w) = app.get_webview_window("notch") {
+            if let Ok(scale) = w.scale_factor() {
+                update_region(&w, &state, rect, scale);
+            }
+        }
     }
 }
 

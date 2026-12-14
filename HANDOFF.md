@@ -420,3 +420,8 @@ _Last updated: 2026-12-14 (v0.9.5 no more click-through toggling on Windows)_
 - Verified here: Windows + Linux clippy clean, 18 tests pass, Linux app starts.
   NOT verified (owner's PC): smoothness, clicks pass through outside the pill, file drop.
   If clicks outside the notch are blocked or the notch is invisible → region bug in hover.rs.
+- v0.9.5b: `set_hit_rect` sets the region at once on Windows (`update_region`, shared with the
+  hover thread), and `resizeNotch` waits for that call (max 60 ms) before starting a GROW, so
+  the growing pill is never clipped by the old region. Closing: old content fades in 0.12 s.
+  Chromium test: open → close at 200 ms → reopen at 330 ms → close: size changes every frame,
+  no snapping, no JS errors.

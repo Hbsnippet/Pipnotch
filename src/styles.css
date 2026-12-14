@@ -63,7 +63,7 @@ html, body {
 #notch .view { overflow: hidden; border-radius: 0 0 var(--r) var(--r); }
 /* Shrinking to a small pill: the new small content waits until the shape has shrunk
    (it's laid out in the big box until then). */
-#notch.shrinking .view { opacity: 0 !important; transition: none; }
+#notch.shrinking .view { opacity: 0 !important; transition: opacity 0.12s ease; }
 #notch.growing .view { transition-delay: 0.17s !important; }
 
 /* Each "view" is stacked on top of the others; only the active one shows. */
