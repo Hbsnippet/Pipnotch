@@ -156,7 +156,55 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
     let _ = req.respond(Response::from_string(text).with_header(header));
 }
 
+/// Tools whose real question isn't "yes or no", so a notch click can't answer it:
+/// - computer use's `request_access` ("Claude wants to use File Explorer"): the Claude app
+///   shows its own picker (which apps, which access level). Our "Allow" only let the tool
+///   *run*; the app's picker still waited, so the owner had to click there anyway.
+/// - `AskUserQuestion`: the answer is one of Claude's options, picked in the app/terminal.
+/// For these we skip the Allow/Deny card and just show a "go answer in Claude" pop-up.
+fn needs_own_dialog(tool: &str) -> bool {
+    tool.ends_with("request_access") || tool == "AskUserQuestion"
+}
+
+/// Pop-up text for `needs_own_dialog` tools, e.g. "Wants File Explorer · answer in Claude".
+fn own_dialog_message(input: &Value, agent: &str) -> String {
+    let tool = input["tool_name"].as_str().unwrap_or("");
+    if tool == "AskUserQuestion" {
+        return format!("Has a question · answer in {agent}");
+    }
+    // request_access lists the apps; each entry may be a plain name or {"name": ...}.
+    let apps: Vec<String> = input["tool_input"]["apps"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| {
+                    v.as_str()
+                        .or_else(|| v["displayName"].as_str())
+                        .or_else(|| v["name"].as_str())
+                        .map(String::from)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if apps.is_empty() {
+        format!("Wants your computer · answer in {agent}")
+    } else {
+        format!("Wants {} · answer in {agent}", apps.join(", "))
+    }
+}
+
 fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
+    let tool = input["tool_name"].as_str().unwrap_or("");
+    if needs_own_dialog(tool) {
+        // Empty reply = "no decision": the Claude app shows its own dialog as usual.
+        let _ = app.emit("claude-alert", json!({
+            "kind": "waiting",
+            "project": project_name(input, agent),
+            "message": own_dialog_message(input, agent),
+        }));
+        return None;
+    }
+
     let approvals = app.state::<Approvals>();
     let id = approvals.next_id.fetch_add(1, Ordering::Relaxed);
 
@@ -271,4 +319,23 @@ fn patch_file(patch: &str) -> String {
         }
     }
     "Edit files".into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn approvals_own_dialog_tools() {
+        assert!(needs_own_dialog("mcp__computer-use__request_access"));
+        assert!(needs_own_dialog("AskUserQuestion"));
+        assert!(!needs_own_dialog("Bash"));
+        let input = json!({
+            "tool_name": "mcp__computer-use__request_access",
+            "tool_input": { "apps": ["File Explorer", { "name": "Cap" }] }
+        });
+        assert_eq!(own_dialog_message(&input, "Claude"), "Wants File Explorer, Cap · answer in Claude");
+        let none = json!({ "tool_name": "mcp__computer-use__request_access" });
+        assert_eq!(own_dialog_message(&none, "Claude"), "Wants your computer · answer in Claude");
+    }
 }

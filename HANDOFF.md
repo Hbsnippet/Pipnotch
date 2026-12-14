@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.9: Convert tab icon micro-animations + Geist Mono labels)_
+_Last updated: 2026-12-14 (v0.9.10: computer-use access requests go to the Claude app)_
 
 ## Done
 ### v0.1
@@ -484,3 +484,14 @@ _Last updated: 2026-12-14 (v0.9.9: Convert tab icon micro-animations + Geist Mon
   list icons still look right).
 - Known nit: Shrink image's little arrow sits on top of the picture (same colour), so it's
   barely visible; was already like that before.
+
+## v0.9.10: "Allow" on computer-use requests did nothing (`approvals.rs` `needs_own_dialog`)
+- Owner's bug: Claude desktop app asked "Claude wants to use File Explorer" (tool
+  `mcp__computer-use__request_access`); notch showed Allow, but clicking it didn't help, the
+  app's own picker still waited. Reason: that tool's real answer is *which apps + access level*,
+  picked in the app's own dialog; a hook can only say "the tool may run".
+- Now: `request_access` tools and `AskUserQuestion` get no Allow/Deny card. The hook answers
+  "no decision" at once and the notch shows a pop-up "Wants File Explorer · answer in Claude".
+- Verified here: `cargo test --release approvals` passes, Windows `cargo check` clean.
+- NOT verified (owner's PC): the exact `tool_input` shape of request_access (app names guessed
+  from `apps`; falls back to "Wants your computer"). Test: ask Claude to use an app.
