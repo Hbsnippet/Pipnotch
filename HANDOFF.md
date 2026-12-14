@@ -311,4 +311,7 @@ _Last updated: 2026-12-14 (v0.8.1 real Claude plan limits via the status line)_
 - Pop-ups: desktop-app chat folders "scratch-2026-…" and the home folder now show as "Claude"
   (`project_name` in approvals.rs). Finished pop-up confirmed working on the PC. Allow/Deny card
   NOT yet seen: the desktop app's auto mode allowed the file creation without asking.
+- Clip tab fix: a long clipboard list grew below the notch (cut off, no scrollbar). Grid row is
+  now `minmax(0,1fr)` + `.clips{min-height:0}`, so the list scrolls; visible 6px scrollbar.
+  Preview `?demo=clip-full` (12 items). Verified in Chromium (list 70px tall, scrolls).
 - Next: owner idea (2) more life/motion in the notch UI.

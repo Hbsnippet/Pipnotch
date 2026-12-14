@@ -332,7 +332,9 @@ html, body {
 #notch.tm-running .tm-go .i-play { display: none; }
 
 /* ---------- Expanded: Clip tab (screenshots + clipboard history) ---------- */
-.clip { padding: 42px 14px 12px; display: grid; grid-template-columns: 112px 1fr; grid-template-rows: 1fr auto; gap: 8px 10px; }
+.clip { padding: 42px 14px 12px; display: grid; grid-template-columns: 112px 1fr; grid-template-rows: minmax(0, 1fr) auto; gap: 8px 10px; }
+/* minmax(0, …) + min-height: 0 = the row may NOT grow to fit a long list; the list
+   scrolls inside instead (before, 12 copies pushed it far below the notch). */
 .shots { display: flex; flex-direction: column; gap: 6px; }
 .shots button {
   flex: 1; border: 0; border-radius: 14px; cursor: pointer; background: #17171a; color: #fff;
@@ -342,11 +344,16 @@ html, body {
 .shots button:hover { background: #242428; }
 .shots svg { width: 20px; height: 20px; fill: #64d2ff; flex: none; }
 .shots button.busy svg { animation: pulse 0.9s ease-in-out infinite; }
-.clips { min-width: 0; display: flex; flex-direction: column; background: #111113; border-radius: 14px; padding: 6px 6px 4px; }
+.clips { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #111113; border-radius: 14px; padding: 6px 6px 4px; }
 .clips-head { display: flex; justify-content: space-between; align-items: center; padding: 0 6px 4px; font-size: 11px; color: var(--text-dim); font-weight: 600; }
 .clips-clear { border: 0; background: none; color: var(--text-dim); cursor: pointer; font: 600 11px inherit; font-family: inherit; }
 .clips-clear:hover { color: #fff; }
-.clip-list { flex: 1; overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+.clip-list { flex: 1; overflow-y: auto; min-height: 0; padding-right: 2px; }
+/* A visible scrollbar (thin, rounded) so it's clear there's more below. */
+.clip-list::-webkit-scrollbar { width: 6px; }
+.clip-list::-webkit-scrollbar-thumb { background: #4a4a50; border-radius: 3px; }
+.clip-list::-webkit-scrollbar-thumb:hover { background: #6a6a72; }
+.clip-list::-webkit-scrollbar-track { background: transparent; }
 .clip-list button {
   display: block; width: 100%; text-align: left; border: 0; cursor: pointer;
   background: transparent; color: #e6e6ea; border-radius: 8px; padding: 4px 8px;

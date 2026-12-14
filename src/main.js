@@ -1054,7 +1054,7 @@ if (!tauri && demo) {
       clocks.stopwatch = { running: true, elapsedMs: 0, startAt: Date.now() - 83000 };
     }
   }
-  if (demo === "clip") {
+  if (demo === "clip" || demo === "clip-full") {
     state.hovering = true;
     state.tab = "clip";
     state.clips = [
@@ -1062,6 +1062,8 @@ if (!tauri && demo) {
       { id: 2, text: "cargo check --target x86_64-pc-windows-gnu" },
       { id: 1, text: "Meeting moved to 3:30 tomorrow, same room" },
     ];
+    // ?demo=clip-full: enough items that the list must scroll.
+    if (demo === "clip-full") for (let i = 4; i <= 12; i++) state.clips.unshift({ id: i, text: "Copied line number " + i });
     state.shot = { ok: true, message: "Screenshot saved", detail: "2560×1440 · 1.8 MB · copied", output: "x" };
   }
   if (demo === "phone" || demo === "phone-empty") {
