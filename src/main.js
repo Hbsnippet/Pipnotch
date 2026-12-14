@@ -6,6 +6,7 @@
 //   "approval"         -> Claude Code wants permission
 //   "approval-closed"  -> that request was answered/expired
 //   "claude-alert"     -> Claude is waiting / finished
+//   "tauri://drag-*"   -> files dragged onto the notch (PDF tab)
 // and we call Rust "commands" with invoke().
 
 const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
@@ -17,6 +18,7 @@ const SIZES = {
   playing: [250, 32],
   alert: [320, 32],
   expanded: [460, 140],
+  tools: [460, 164],
   approval: [480, 124],
 };
 
@@ -34,13 +36,22 @@ const state = {
   art: {}, // track_id -> data URL
   approvals: [], // queue of cards; first one is shown
   alert: null, // { text, until }
+  tab: "media", // which expanded tab: "media" or "tools"
+  dragging: false, // files are being dragged over the notch
+  staged: [], // dropped file paths waiting for a tool
+  busy: null, // tool name while picking/working
+  result: null, // { ok, message, detail, output } from the last job
 };
 
 // Decide which look the notch should have right now. Priority order:
 // an approval beats everything, then hover, then alerts, then music.
+// While a PDF job runs (or its file picker is open) the notch stays open,
+// even though the mouse has moved away to the picker.
 function mode() {
   if (state.approvals.length) return "approval";
-  if (state.hovering) return "expanded";
+  if (state.hovering || state.dragging || state.busy) {
+    return state.tab === "tools" ? "tools" : "expanded";
+  }
   if (state.alert && Date.now() < state.alert.until) return "alert";
   if (state.media) return "playing";
   return "idle";
@@ -52,6 +63,7 @@ function render() {
   notch.className = m;
   notch.classList.toggle("is-playing", !!state.media?.playing);
   notch.classList.toggle("no-media", !state.media);
+  notch.classList.toggle("dragging", state.dragging);
 
   if (m !== lastMode) {
     lastMode = m;
@@ -64,8 +76,10 @@ function render() {
 
   renderMedia();
   renderApproval();
+  renderTools();
   if (state.alert) {
-    $(".alert-text").innerHTML = `<b>✳</b>${escapeHtml(state.alert.text)}`;
+    const icon = state.alert.icon || "✳";
+    $(".alert-text").innerHTML = `<b>${icon}</b>${escapeHtml(state.alert.text)}`;
   }
 }
 
@@ -187,6 +201,138 @@ listen("claude-alert", (a) => {
   render();
 });
 
+// ---------- PDF tools ----------
+// Rust does the work (src-tauri/src/pdf.rs). Here we only pick files,
+// show progress and show the result.
+const IMAGE_RE = /\.(jpe?g|png|webp|bmp|gif|tiff?)$/i;
+const PDF_RE = /\.pdf$/i;
+const BUSY_TEXT = {
+  images: "Making PDF…", merge: "Merging…", split: "Splitting…",
+  compress: "Compressing…", rotate: "Rotating…",
+};
+
+// Can this tool use these files as they are?
+function fits(tool, paths) {
+  if (!paths.length) return false;
+  const pdfs = paths.every((p) => PDF_RE.test(p));
+  if (tool === "images") return paths.every((p) => IMAGE_RE.test(p));
+  if (tool === "merge") return pdfs && paths.length >= 2;
+  return pdfs && paths.length === 1;
+}
+
+document.querySelectorAll("[data-tab]").forEach((btn) =>
+  btn.addEventListener("click", () => {
+    state.tab = btn.dataset.tab;
+    render();
+  })
+);
+
+document.querySelectorAll("[data-tool]").forEach((btn) =>
+  btn.addEventListener("click", () => runTool(btn.dataset.tool))
+);
+
+async function runTool(tool) {
+  if (state.busy) return;
+  state.busy = tool;
+  state.result = null;
+  render();
+  try {
+    // Use the dropped files if they fit this tool, otherwise ask for files.
+    let paths = fits(tool, state.staged) ? state.staged : null;
+    if (!paths) {
+      paths = (await invoke("pdf_pick", { tool })) || [];
+      if (!paths.length) return; // cancelled
+    }
+    const r = await invoke("pdf_run", { tool, paths });
+    state.staged = [];
+    state.result = { ok: true, ...r };
+    // Mouse is away (it went to the file picker): say it in the small pill too.
+    if (!state.hovering) {
+      state.alert = { text: r.message, until: Date.now() + 5000, icon: "✓" };
+    }
+  } catch (err) {
+    state.result = { ok: false, message: String(err) };
+  } finally {
+    state.busy = null;
+    render();
+  }
+}
+
+$(".ts-show").addEventListener("click", () => {
+  if (state.result?.output) invoke("pdf_reveal", { path: state.result.output });
+});
+$(".ts-clear").addEventListener("click", () => {
+  state.staged = [];
+  state.result = null;
+  render();
+});
+
+function renderTools() {
+  const staged = state.staged;
+  document.querySelectorAll("[data-tool]").forEach((btn) => {
+    const t = btn.dataset.tool;
+    const ok = fits(t, staged);
+    btn.classList.toggle("fits", staged.length > 0 && ok);
+    btn.classList.toggle("dim", staged.length > 0 && !ok);
+    btn.classList.toggle("busy", state.busy === t);
+  });
+
+  const box = $(".tool-status");
+  const r = state.result;
+  let icon = "", html, canShow = false, canClear = false;
+  if (state.busy) {
+    html = escapeHtml(BUSY_TEXT[state.busy] || "Working…");
+  } else if (state.dragging) {
+    html = "Drop to add";
+  } else if (staged.length) {
+    const what = staged.length === 1 ? baseName(staged[0]) : `${staged.length} files`;
+    html = `<b>${escapeHtml(what)}</b> ready · pick a tool`;
+    canClear = true;
+  } else if (r && r.ok) {
+    icon = "✓";
+    html = `<b>${escapeHtml(r.message)}</b>${r.detail ? " · " + escapeHtml(r.detail) : ""}`;
+    canShow = !!r.output;
+    canClear = true;
+  } else if (r) {
+    icon = "!";
+    html = escapeHtml(r.message);
+    canClear = true;
+  } else {
+    html = "Drop PDFs or pictures here, or pick a tool";
+  }
+  box.querySelector(".ts-icon").textContent = icon;
+  box.querySelector(".ts-text").innerHTML = html;
+  box.classList.toggle("ok", !!(r && r.ok) && !staged.length && !state.busy);
+  box.classList.toggle("err", !!(r && !r.ok) && !staged.length && !state.busy);
+  box.classList.toggle("can-show", canShow);
+  box.classList.toggle("can-clear", canClear);
+}
+
+// Files dragged from Explorer. Tauri sends these window events with the paths.
+listen("tauri://drag-enter", () => {
+  state.dragging = true;
+  state.tab = "tools";
+  render();
+});
+listen("tauri://drag-leave", () => {
+  state.dragging = false;
+  render();
+});
+listen("tauri://drag-drop", (p) => {
+  state.dragging = false;
+  state.tab = "tools";
+  const paths = (p?.paths || []).filter((f) => PDF_RE.test(f) || IMAGE_RE.test(f));
+  state.result = null;
+  if (paths.length) {
+    // A mix of pictures and PDFs fits no tool; keep whichever kind came first.
+    const pdfFirst = PDF_RE.test(paths[0]);
+    state.staged = paths.filter((f) => PDF_RE.test(f) === pdfFirst);
+  } else {
+    state.result = { ok: false, message: "Only PDFs and pictures work here" };
+  }
+  render();
+});
+
 // ---------- Helpers ----------
 // Shown when the app gives no album art: a music note on dark grey.
 const NO_ART =
@@ -202,12 +348,16 @@ function fmt(ms) {
 function prettyApp(id = "") {
   return id.replace(/\.exe$/i, "").split(/[\\/!]/).pop();
 }
+function baseName(p) {
+  return p.split(/[\\/]/).pop();
+}
 function escapeHtml(s) {
   return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 
 // ---------- Browser preview ----------
-// Open src/index.html in a normal browser with ?demo=idle|playing|expanded|approval|alert
+// Open src/index.html in a normal browser with
+// ?demo=idle|playing|expanded|approval|alert|tools|tools-staged|tools-done
 // to see each state without running the app.
 const demo = new URLSearchParams(location.search).get("demo");
 if (!tauri && demo) {
@@ -219,6 +369,17 @@ if (!tauri && demo) {
     };
   }
   if (demo === "expanded") state.hovering = true;
+  if (demo.startsWith("tools")) {
+    state.hovering = true;
+    state.tab = "tools";
+  }
+  if (demo === "tools-staged") state.staged = ["C:\\Users\\me\\Downloads\\invoice.pdf"];
+  if (demo === "tools-done") {
+    state.result = {
+      ok: true, message: "Saved invoice-compressed.pdf",
+      detail: "2.4 MB → 610 KB (−75%)", output: "x",
+    };
+  }
   if (demo === "alert") state.alert = { text: "api-server · Finished", until: Date.now() + 9e9 };
   if (demo === "approval") {
     state.approvals.push({

@@ -1,6 +1,7 @@
 mod approvals;
 mod hover;
 mod media;
+mod pdf;
 
 use std::sync::Arc;
 
@@ -18,12 +19,17 @@ pub fn run() {
         .manage(Arc::new(hover::HoverState::default()))
         .manage(media::MediaCache::default())
         .manage(approvals::Approvals::default())
+        .manage(pdf::Outputs::default())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             hover::set_hit_rect,
             hover::set_pinned,
             media::get_media,
             media::media_control,
             approvals::resolve_approval,
+            pdf::pdf_pick,
+            pdf::pdf_run,
+            pdf::pdf_reveal,
         ])
         .setup(|app| {
             let window = app.get_webview_window("notch").expect("notch window");
