@@ -23,7 +23,7 @@ const SIZES = {
   alert: [320, 32],
   expanded: [460, 140],
   tools: [460, 164], // grows when "More" shows all tools (see toolLayout)
-  timer: [460, 270], // timer + to-do list
+  timer: [460, 200], // timer left + to-do list right
   clip: [460, 184],
   phone: [460, 196],
   usage: [460, 200],

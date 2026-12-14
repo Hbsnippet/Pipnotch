@@ -337,7 +337,9 @@ _Last updated: 2026-12-14 (v0.9.1 to-do list in Timer tab + Record button)_
 - Ideas next: token refresh that saves back to the file safely; idle "breathing"; themes.
 
 ## v0.9.1: to-do list in the Timer tab + screen Record button
-- Timer tab (now 460×270) has a to-do list under the timer: type + Enter to add, circle to tick
+- Timer tab (460×200): timer on the LEFT (214px grid: kinds / time + buttons / presets),
+  to-do list on the RIGHT (owner wanted side by side, not stacked; 270px tall was also taller
+  than the 260px window). To-do list: type + Enter to add, circle to tick
   (done ones sink, struck through), × to remove. Max 50. Saved in WebView localStorage
   (`notchy.tasks`, "Tasks" section in main.js), survives restarts.
 - Typing: the notch window has WS_EX_NOACTIVATE (never takes the keyboard). Clicking the box
