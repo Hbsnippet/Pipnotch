@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.10: computer-use access requests go to the Claude app)_
+_Last updated: 2026-12-14 (v0.9.11: new approval button style)_
 
 ## Done
 ### v0.1
@@ -495,3 +495,9 @@ _Last updated: 2026-12-14 (v0.9.10: computer-use access requests go to the Claud
 - Verified here: `cargo test --release approvals` passes, Windows `cargo check` clean.
 - NOT verified (owner's PC): the exact `tool_input` shape of request_access (app names guessed
   from `apps`; falls back to "Wants your computer"). Test: ask Claude to use an app.
+
+## v0.9.11: approval buttons restyled (`styles.css` "Owner's pick")
+- Owner picked from a 16-style gallery: "developer mono" look. Lowercase Geist Mono labels,
+  6 px corners, white `allow`, outlined `terminal`/`always`, `deny` in a frosted pinkish-red.
+  One card for Claude and Codex, so both get it. Old "calmer colours" override removed.
+- Verified here: `?demo=approval` screenshot in Chromium, no JS errors. NOT verified: real PC look.
