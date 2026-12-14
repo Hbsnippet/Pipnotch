@@ -12,7 +12,21 @@ _Last updated: 2026-12-14_
   Terminal. Queue with "+N more". Notification + Stop hooks show a 5 s alert.
 - GitHub Actions builds the Windows installer (first two runs on `main` succeeded).
 
-### PDF tools (this session, branch `claude/epic-bohr-6a7ejv`)
+## v0.2: fixes for common notch-app annoyances (`src-tauri/src/guard.rs`)
+- Hides while a full-screen app/game/video is in front (unless an approval is waiting).
+- 150 ms hover delay so the notch doesn't pop open by accident.
+- Clicks don't steal focus (WS_EX_NOACTIVATE); not in Alt+Tab (WS_EX_TOOLWINDOW).
+- Re-centers on resolution/scaling/monitor changes; re-asserts always-on-top every 2 s.
+- Single instance (tauri-plugin-single-instance).
+- Window shown only after the page has drawn (`ready` command): no white flash.
+
+## v0.3: settings + start with Windows (`src-tauri/src/settings.rs`, `src/settings.*`)
+- Tray menu: Settings… / Quit. Launching Notchy again also opens Settings.
+- Options: Start with Windows (default on, tauri-plugin-autostart), Hide in full screen,
+  Hover delay (0/150/350/600 ms), Music on/off, Claude alerts on/off.
+- Saved to %APPDATA%\dev.notchy.app\settings.json; changes apply instantly (`settings` event).
+
+## v0.4: PDF tab (`src-tauri/src/pdf.rs`)
 - Expanded notch now has tabs: **Media | PDF**.
 - PDF tab: Images → PDF, Merge, Split, Compress, Rotate. All offline (`src-tauri/src/pdf.rs`).
 - Click a tool → Windows file picker → result saved next to the input
@@ -20,31 +34,28 @@ _Last updated: 2026-12-14_
 - Or drag files from Explorer onto the notch: matching tools light up, click one.
 - "Show" opens Explorer at the result. If the mouse is away, a small "✓ Saved ..." pill shows.
 
-## Verified (in the Linux cloud)
-- `cargo check --target x86_64-pc-windows-gnu`: clean, no warnings.
-- `cargo test --release pdf`: all 5 tools run on generated files; outputs open in an
-  independent PDF reader (pdfinfo/pdftoppm) and render correctly. Compress: 992 KB → 163 KB.
-- App starts on Linux with the dialog plugin; hook server `/health` ok.
-- Browser screenshots of the Media/PDF tabs, staged files, and result line look right.
+## Verified
+- `cargo check` for Windows: clean, no warnings.
+- Browser screenshots of all 5 states look right.
+- Hook server on Linux: `/health` ok, `/notify` 200, `/permission` waits for a decision.
+- GitHub Actions Windows build: v0.1 passed.
+- v0.3 Windows `cargo check` clean; settings page screenshot ok, no JS errors.
+- v0.2 Windows `cargo check` clean; Linux run ok. Single instance NOT testable here (no D-Bus).
 
 ## Not verified yet (needs the owner's Windows PC)
-- Dragging files from Explorer onto the notch (window is click-through until hovered;
-  should work because hovering turns clicks on, but must be tried).
-- File picker opening/closing while the notch stays open.
-- "Show" button opening Explorer with the file selected.
-- Compress on real-world PDFs (scans, phone photos). Only RGB/gray pictures are shrunk;
-  CMYK pictures and text-only PDFs may say "Already as small as it gets".
-- From v0.1: music controls, hover feel, DPI/multi-monitor, real Claude approvals.
+- v0.3: Start with Windows survives a reboot; settings persist; toggles apply live.
+- v0.2: full-screen hiding (games, F11 browser, YouTube full screen), no focus steal on click,
+  absent from Alt+Tab, second launch does nothing, re-center after changing resolution.
+- Real music reading/controls, hover + click-through feel, DPI/multi-monitor placement.
+- Clicking Allow/Deny/Always in a real Claude Code session.
 
-## Ideas for next (one per session)
-1. Timer / stopwatch / alarm.
-2. Hide the notch when a full-screen app or game is running.
-3. Start with Windows (autostart) + a small settings panel.
-4. File shelf (drop files on the notch, drag them back out).
-5. Keyboard shortcuts for approvals (careful: the notch window isn't focused).
-6. AI usage meter (Claude/Codex limits).
-7. More PDF tools: PDF → images (needs a renderer, e.g. pdfium), page numbers,
-   pick pages to extract/delete, unlock/protect with password, reorder merge files.
+## Ideas for next
+1. Timer / stopwatch / alarm (like the reference screenshots).
+2. File shelf (drop files on the notch, drag them back out).
+3. Keyboard shortcuts for approvals (careful: the notch window isn't focused).
+4. AI usage meter (Claude/Codex limits).
+5. Auto-update.
+6. Volume/brightness display, battery + Bluetooth levels, clipboard history, themes.
 
 ## Known quirks
 - Approvals wait up to 590 s, then fall back to the terminal prompt.

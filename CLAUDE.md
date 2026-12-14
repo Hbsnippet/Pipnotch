@@ -39,6 +39,10 @@ black pill is drawn and clickable.
   `pdf_reveal`. Output goes next to the input with a suffix, never overwrites.
   Test: `cargo test --release pdf` (set `NOTCHY_TEST_OUT=dir` to keep the files).
 
+- `settings.rs` + `src/settings.html/.css/.js`: settings window (opened from the tray). Add new
+  options to the `Settings` struct (with a default), the settings page, and `applySettings` in main.js.
+- `guard.rs`: full-screen hiding, re-centering, always-on-top, Win32 window styles, `ready`.
+
 ## Build and check
 - Windows type-check from Linux: `cd src-tauri && cargo check --target x86_64-pc-windows-gnu`
   (needs `rustup target add x86_64-pc-windows-gnu` and `mingw-w64`).

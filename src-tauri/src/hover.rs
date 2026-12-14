@@ -45,6 +45,10 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
 
         loop {
             thread::sleep(Duration::from_millis(40));
+            // Hidden (e.g. a full-screen game is in front): nothing to hover.
+            if !window.is_visible().unwrap_or(false) {
+                continue;
+            }
 
             let (Ok(cursor), Ok(win_pos), Ok(scale)) = (
                 app.cursor_position(),

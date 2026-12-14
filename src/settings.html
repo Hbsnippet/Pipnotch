@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Notchy Settings</title>
+  <link rel="stylesheet" href="settings.css" />
+</head>
+<body>
+  <h1>Notchy</h1>
+
+  <section>
+    <h2>General</h2>
+    <label class="row">
+      <span><b>Start with Windows</b><small>Open Notchy when you sign in</small></span>
+      <input type="checkbox" data-key="launch_at_startup" />
+    </label>
+    <label class="row">
+      <span><b>Hide in full screen</b><small>Get out of the way of games and videos</small></span>
+      <input type="checkbox" data-key="hide_in_fullscreen" />
+    </label>
+    <label class="row">
+      <span><b>Hover delay</b><small>How long to rest on the notch before it opens</small></span>
+      <select data-key="hover_delay_ms" data-number>
+        <option value="0">Instant</option>
+        <option value="150">Short</option>
+        <option value="350">Medium</option>
+        <option value="600">Long</option>
+      </select>
+    </label>
+  </section>
+
+  <section>
+    <h2>Widgets</h2>
+    <label class="row">
+      <span><b>Music</b><small>Show what's playing</small></span>
+      <input type="checkbox" data-key="show_music" />
+    </label>
+    <label class="row">
+      <span><b>Claude alerts</b><small>"Finished" and "needs you" pop-ups</small></span>
+      <input type="checkbox" data-key="claude_alerts" />
+    </label>
+  </section>
+
+  <p class="saved" id="saved">Saved</p>
+  <script src="settings.js"></script>
+</body>
+</html>

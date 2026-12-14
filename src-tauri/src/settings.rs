@@ -1,0 +1,104 @@
+//! User settings, saved as JSON in the app's config folder
+//! (on Windows: %APPDATA%\dev.notchy.app\settings.json).
+//!
+//! The settings window calls `set_settings`; we save the file, apply what
+//! needs Rust (start with Windows), and broadcast a `settings` event so the
+//! notch page updates right away.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_autostart::ManagerExt;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)] // missing fields (from older versions) get the defaults below
+pub struct Settings {
+    pub launch_at_startup: bool,
+    pub hide_in_fullscreen: bool,
+    /// How long the mouse has to rest on the notch before it opens.
+    pub hover_delay_ms: u32,
+    pub show_music: bool,
+    /// "Claude finished" / "Claude needs you" pop-ups.
+    pub claude_alerts: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            launch_at_startup: true,
+            hide_in_fullscreen: true,
+            hover_delay_ms: 150,
+            show_music: true,
+            claude_alerts: true,
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct SettingsState(pub Mutex<Settings>);
+
+fn file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("settings.json"))
+}
+
+/// Read settings from disk (or defaults) and apply them. Called at startup.
+pub fn load(app: &AppHandle) {
+    let settings: Settings = file(app)
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    apply_autostart(app, settings.launch_at_startup);
+    *app.state::<SettingsState>().0.lock().unwrap() = settings;
+}
+
+fn apply_autostart(app: &AppHandle, on: bool) {
+    let autolaunch = app.autolaunch();
+    let is_on = autolaunch.is_enabled().unwrap_or(false);
+    let result = match (on, is_on) {
+        (true, false) => autolaunch.enable(),
+        (false, true) => autolaunch.disable(),
+        _ => Ok(()),
+    };
+    if let Err(e) = result {
+        eprintln!("notchy: couldn't change start-with-Windows: {e}");
+    }
+}
+
+#[tauri::command]
+pub fn get_settings(app: AppHandle) -> Settings {
+    app.state::<SettingsState>().0.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub fn set_settings(settings: Settings, app: AppHandle) -> Result<(), String> {
+    apply_autostart(&app, settings.launch_at_startup);
+    if let Some(path) = file(&app) {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+        std::fs::write(path, json).map_err(|e| e.to_string())?;
+    }
+    *app.state::<SettingsState>().0.lock().unwrap() = settings.clone();
+    let _ = app.emit("settings", settings);
+    Ok(())
+}
+
+/// Open the settings window (or bring it to the front if it's already open).
+pub fn open_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        return;
+    }
+    let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+        .title("Notchy Settings")
+        .inner_size(420.0, 450.0)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .center()
+        .build();
+}

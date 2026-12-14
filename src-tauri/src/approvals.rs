@@ -58,6 +58,13 @@ pub struct Approvals {
     waiting: Mutex<HashMap<u64, Sender<Decision>>>,
 }
 
+impl Approvals {
+    /// How many requests are waiting for a click.
+    pub fn pending(&self) -> usize {
+        self.waiting.lock().unwrap().len()
+    }
+}
+
 #[tauri::command]
 pub fn resolve_approval(id: u64, decision: Decision, app: AppHandle) {
     let approvals = app.state::<Approvals>();

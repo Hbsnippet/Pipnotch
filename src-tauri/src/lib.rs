@@ -1,13 +1,15 @@
 mod approvals;
+mod guard;
 mod hover;
 mod media;
 mod pdf;
+mod settings;
 
 use std::sync::Arc;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{LogicalPosition, Manager};
+use tauri::Manager;
 
 /// Size of the (mostly invisible) notch window, in logical pixels.
 /// It has to fit the biggest expanded panel.
@@ -16,6 +18,18 @@ pub const WIN_H: f64 = 260.0;
 
 pub fn run() {
     tauri::Builder::default()
+        // Only one Notchy at a time (no second notch).
+        // Starting it again opens Settings instead, so you can find it.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            settings::open_window(app);
+        }))
+        // Adds/removes Notchy from the Windows startup list.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .manage(guard::Ready::default())
+        .manage(settings::SettingsState::default())
         .manage(Arc::new(hover::HoverState::default()))
         .manage(media::MediaCache::default())
         .manage(approvals::Approvals::default())
@@ -27,40 +41,42 @@ pub fn run() {
             media::get_media,
             media::media_control,
             approvals::resolve_approval,
+            guard::ready,
+            settings::get_settings,
+            settings::set_settings,
             pdf::pdf_pick,
             pdf::pdf_run,
             pdf::pdf_reveal,
         ])
         .setup(|app| {
+            settings::load(app.handle());
             let window = app.get_webview_window("notch").expect("notch window");
 
-            // Put the window at the top-center of the main screen.
-            if let Some(monitor) = window.primary_monitor()? {
-                let scale = monitor.scale_factor();
-                let pos = monitor.position().to_logical::<f64>(scale);
-                let size = monitor.size().to_logical::<f64>(scale);
-                let x = pos.x + (size.width - WIN_W) / 2.0;
-                window.set_position(LogicalPosition::new(x, pos.y))?;
+            // Top-center of the main screen. The page calls `ready` to show it.
+            if let Some(pos) = guard::target_position(&window) {
+                window.set_position(pos)?;
             }
-            window.show()?;
+            guard::setup_window(&window);
 
-            // Tray icon, so you can quit (the notch has no taskbar button).
+            // Tray icon (the notch has no taskbar button): Settings and Quit.
+            let open_settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Notchy", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&quit])?;
+            let menu = Menu::with_items(app, &[&open_settings, &quit])?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Notchy")
                 .menu(&menu)
-                .on_menu_event(|app, event| {
-                    if event.id() == "quit" {
-                        app.exit(0);
-                    }
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "settings" => settings::open_window(app),
+                    "quit" => app.exit(0),
+                    _ => {}
                 })
                 .build(app)?;
 
             let handle = app.handle().clone();
             let hover_state = app.state::<Arc<hover::HoverState>>().inner().clone();
-            hover::start(handle.clone(), window, hover_state);
+            hover::start(handle.clone(), window.clone(), hover_state);
+            guard::start(handle.clone(), window);
             media::start(handle.clone());
             approvals::start(handle);
             Ok(())

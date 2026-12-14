@@ -41,7 +41,20 @@ const state = {
   staged: [], // dropped file paths waiting for a tool
   busy: null, // tool name while picking/working
   result: null, // { ok, message, detail, output } from the last job
+  // Defaults until Rust sends the saved settings.
+  settings: { hover_delay_ms: 150, show_music: true, claude_alerts: true },
 };
+
+// The music to show, or null if there's none or Music is turned off.
+const music = () => (state.settings.show_music ? state.media : null);
+
+function applySettings(s) {
+  if (!s) return;
+  state.settings = s;
+  render();
+}
+listen("settings", applySettings);
+invoke("get_settings").then(applySettings);
 
 // Decide which look the notch should have right now. Priority order:
 // an approval beats everything, then hover, then alerts, then music.
@@ -53,7 +66,7 @@ function mode() {
     return state.tab === "tools" ? "tools" : "expanded";
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
-  if (state.media) return "playing";
+  if (music()) return "playing";
   return "idle";
 }
 
@@ -61,8 +74,8 @@ let lastMode = null;
 function render() {
   const m = mode();
   notch.className = m;
-  notch.classList.toggle("is-playing", !!state.media?.playing);
-  notch.classList.toggle("no-media", !state.media);
+  notch.classList.toggle("is-playing", !!music()?.playing);
+  notch.classList.toggle("no-media", !music());
   notch.classList.toggle("dragging", state.dragging);
 
   if (m !== lastMode) {
@@ -103,11 +116,17 @@ tickClock();
 
 // ---------- Hover ----------
 let collapseTimer = null;
+let expandTimer = null;
 listen("hover", (inside) => {
   clearTimeout(collapseTimer);
+  clearTimeout(expandTimer);
   if (inside) {
-    state.hovering = true;
-    render();
+    // Wait a moment before opening, so flicking the mouse up to a browser
+    // tab or a close button doesn't pop the notch open by accident.
+    expandTimer = setTimeout(() => {
+      state.hovering = true;
+      render();
+    }, state.settings.hover_delay_ms);
   } else {
     // Small delay so a mouse wiggle at the edge doesn't flicker.
     collapseTimer = setTimeout(() => {
@@ -127,7 +146,7 @@ listen("media", setMedia);
 invoke("get_media").then((m) => m && setMedia(m));
 
 function renderMedia() {
-  const m = state.media;
+  const m = music();
   if (!m) return;
   const art = state.art[m.track_id] || NO_ART;
   for (const img of [$(".art"), $(".mini-art")]) {
@@ -196,6 +215,7 @@ document.querySelectorAll("[data-decision]").forEach((btn) =>
 
 // "Claude finished" / "Claude needs you" pops up for a few seconds.
 listen("claude-alert", (a) => {
+  if (!state.settings.claude_alerts) return;
   const text = a.kind === "done" ? `${a.project} · Finished` : `${a.project} · ${a.message}`;
   state.alert = { text, until: Date.now() + 5000 };
   render();
@@ -390,3 +410,6 @@ if (!tauri && demo) {
   render();
 }
 render();
+
+// Everything is drawn: now Rust can show the window (no white flash).
+requestAnimationFrame(() => invoke("ready"));
