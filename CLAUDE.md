@@ -14,6 +14,16 @@
 - One feature per session. Small commits that work.
 - Don't use real product names or branding (Perch, NotchBar, Apple, etc.) in the app.
 
+## Work cheaply (context = cost)
+- Start by reading `HANDOFF.md`; don't explore the whole repo. Open only files the task needs.
+- Don't re-read a file you just wrote or already read this session.
+- Short chat replies; no long summaries of code. Explain in code comments instead.
+- Send big research or log reading to a subagent and keep only its short answer.
+- Pipe long command output through `tail`/`grep`; never dump huge logs.
+- One feature per session. At the end: update `HANDOFF.md`, commit, push, and tell the owner
+  to start a fresh session for the next feature.
+- Remind the owner (once) if they ask unrelated side questions mid-task: a separate chat is cheaper.
+
 ## What it is
 A notch for Windows 11 built with **Tauri 2** (Rust backend + plain HTML/CSS/JS frontend,
 no framework, no bundler). A transparent always-on-top window sits top-center; only the
