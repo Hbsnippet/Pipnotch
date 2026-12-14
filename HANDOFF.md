@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.2 Codex approvals + "finished" pop-ups)_
+_Last updated: 2026-12-14 (v0.9.3 fixes: Record, lag, slow usage tab)_
 
 ## Done
 ### v0.1
@@ -372,3 +372,20 @@ _Last updated: 2026-12-14 (v0.9.2 Codex approvals + "finished" pop-ups)_
   Notchy's 2 hooks in Codex's "review hooks" screen (Codex requires this once), ask it to run a
   command. Risk: Codex on Windows runs the hook via PowerShell; stdin forwarding to curl.exe
   there is untested (same open question as Claude's status line under PowerShell).
+
+## v0.9.3: fixes for the owner's report on the v0.9.2 installer (first install with v0.9–0.9.2)
+- **Record opened the Documents folder**: Microsoft's docs (launch-snipping-tool.md) say
+  `ms-screenclip://capture/video` needs a Store-packaged app + `redirect-uri`; explorer didn't
+  understand it and opened Documents. Now Record presses **Win+Shift+R** (Snipping Tool's own
+  record shortcut) with SendInput (`shot.rs` `press_win_shift_r`). Notch is kept out of
+  captures for 30 min after Record (3 s after Snip).
+- **Laggy animations**: v0.9 "motion polish" put `filter: blur(3px)` on every view (costly in
+  the transparent WebView2 window) + a forever-spinning ✳ + box-shadow transition. Removed;
+  notch size easing/timing back to the old 0.42 s springy feel. Hidden views (opacity 0) kept
+  running infinite animations (phone dot, buddies) → now paused unless that view shows.
+- **Usage tab slow to load**: `usage_read` waited for the online Claude % check (curl, up to
+  10 s). Now it returns the log numbers at once; the check runs on a thread and emits
+  `claude-limits` when done (tab re-reads). `claude_login::last()/due()`.
+- Verified here: tests 18 pass, Windows clippy clean, Chromium: hidden animations paused,
+  no JS errors. NOT verified (owner's PC): smoothness, Win+Shift+R starts recording (needs an
+  up-to-date Windows 11 Snipping Tool), usage tab speed.

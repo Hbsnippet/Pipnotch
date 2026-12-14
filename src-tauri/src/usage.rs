@@ -72,13 +72,20 @@ pub struct Usage {
 }
 
 #[tauri::command]
-pub async fn usage_read() -> Usage {
+pub async fn usage_read(app: tauri::AppHandle) -> Usage {
+    // The online Claude % check (claude_login.rs) can take up to 10 s, so it must NOT
+    // hold up the tab (v0.9 bug: the tab sat "loading" until it finished). Show the log
+    // numbers now; when the check is done, "claude-limits" makes the tab read again.
+    if crate::claude_login::due(now()) {
+        std::thread::spawn(move || {
+            crate::claude_login::refresh(&claude_dir(&home_dir()), now());
+            let _ = tauri::Emitter::emit(&app, "claude-limits", ());
+        });
+    }
     // File reading can take a moment: keep it off the UI thread.
     tauri::async_runtime::spawn_blocking(|| {
-        let home = home_dir();
-        // Ask Anthropic for the real % first (throttled), so read_all sees it.
-        let login = crate::claude_login::refresh(&claude_dir(&home), now());
-        Usage { login: login.as_str(), ..read_all(&home, now()) }
+        let login = crate::claude_login::last();
+        Usage { login: login.as_str(), ..read_all(&home_dir(), now()) }
     })
     .await
     .unwrap_or(Usage { now: now(), tools: vec![], login: "" })

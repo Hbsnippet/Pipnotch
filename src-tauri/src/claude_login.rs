@@ -55,14 +55,26 @@ struct State {
 }
 static STATE: Mutex<State> = Mutex::new(State { next_try: 0, last: Login::Unknown });
 
-/// Called by usage_read (off the UI thread). Asks Anthropic if it's time to, then
+/// The latest status, without asking anyone (instant).
+pub fn last() -> Login {
+    STATE.lock().unwrap_or_else(|e| e.into_inner()).last
+}
+
+/// True if `refresh` would really ask Anthropic now (not throttled).
+pub fn due(now: i64) -> bool {
+    now >= STATE.lock().unwrap_or_else(|e| e.into_inner()).next_try
+}
+
+/// Called by usage_read on a background thread (off the UI thread). Asks Anthropic if it's time to, then
 /// returns the latest status. Real numbers go through `set_live`, same as the status line.
 pub fn refresh(claude_dir: &Path, now: i64) -> Login {
     {
-        let s = STATE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
         if now < s.next_try {
             return s.last;
         }
+        // Claim this try, so a second tab-open while curl runs doesn't start another one.
+        s.next_try = now + 30;
     }
     let (result, wait) = match ask(claude_dir, now) {
         Ok(live) => {

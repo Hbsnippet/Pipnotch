@@ -78,8 +78,10 @@ pub fn screenshot_snip(app: AppHandle, record: Option<bool>) -> Result<(), Strin
     let started = sys::open_snip(record.unwrap_or(false));
     // The overlay freezes the screen as it opens; after that the notch
     // may appear in captures again.
+    // A recording runs much longer, so keep the notch out of it for 30 minutes.
+    let hide_for = if record.unwrap_or(false) { 30 * 60 } else { 3 };
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(3));
+        std::thread::sleep(Duration::from_secs(hide_for));
         sys::hide_from_capture(&window, false);
     });
     started
@@ -159,19 +161,43 @@ mod sys {
     }
 
     pub fn open_snip(record: bool) -> Result<(), String> {
-        // Video: Snipping Tool's "capture/video" link (Windows 11 Snipping Tool).
-        // NOT tested on a PC yet; if an old Snipping Tool ignores it, the normal
-        // overlay opens and its toolbar has a video switch.
-        let uri = if record {
-            "ms-screenclip://capture/video?enabledModes=RecordVideo&user-agent=Notchy"
-        } else {
-            "ms-screenclip:"
-        };
+        if record {
+            // Screen recording = press Win+Shift+R for the user: that's Windows 11 Snipping
+            // Tool's own "record screen" shortcut. (v0.9.1 used the link
+            // "ms-screenclip://capture/video?...", but Microsoft's docs say that link only
+            // works for Store-packaged apps with a reply address; for Notchy, explorer
+            // didn't understand it and opened the Documents folder instead.)
+            return press_win_shift_r();
+        }
         std::process::Command::new("explorer")
-            .arg(uri)
+            .arg("ms-screenclip:")
             .spawn()
             .map(|_| ())
             .map_err(|e| e.to_string())
+    }
+
+    fn press_win_shift_r() -> Result<(), String> {
+        use windows::Win32::UI::Input::KeyboardAndMouse::*;
+        let key = |vk: VIRTUAL_KEY, up: bool| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: vk,
+                    dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
+                    ..Default::default()
+                },
+            },
+        };
+        let keys = [
+            key(VK_LWIN, false), key(VK_SHIFT, false), key(VK_R, false),
+            key(VK_R, true), key(VK_SHIFT, true), key(VK_LWIN, true),
+        ];
+        let sent = unsafe { SendInput(&keys, std::mem::size_of::<INPUT>() as i32) };
+        if sent as usize == keys.len() {
+            Ok(())
+        } else {
+            Err("Couldn't start recording. Press Win+Shift+R yourself.".into())
+        }
     }
 }
 
