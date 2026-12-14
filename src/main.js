@@ -16,7 +16,7 @@ const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
 // Same sizes as styles.css, so we can tell Rust where the notch is
 // without waiting for the animation to finish.
 const SIZES = {
-  line: [140, 6], // "auto-hide": just a thin line until you hover
+  line: [120, 8], // "auto-hide": just a thin line until you hover
   idle: [190, 32],
   playing: [250, 32],
   alert: [320, 32],
@@ -89,8 +89,7 @@ function mode() {
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
   // Auto-hide: shrink to a thin line so the notch never covers browser tabs
-  // or close buttons. Hover the line to open it. (The line is tinted green
-  // while music plays and orange while a timer runs, see styles.css.)
+  // or close buttons. Hover it to open. Plain black, no colors.
   if (state.settings.auto_hide) return "line";
   if (activeClock()) return "counting";
   if (music()) return "playing";

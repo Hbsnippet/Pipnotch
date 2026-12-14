@@ -88,7 +88,7 @@ _Last updated: 2026-12-14 (v0.6.2 auto-hide line, drop zone, full-screen fix)_
 - **Progress bar while the file picker was still open**: new `state.picking`; the bar
   ("working") shows only after files are chosen. Picker open = "Pick files for Compress…".
 - **Notch covered browser tabs/close buttons**: new setting **Auto-hide** (default on). When
-  nothing urgent, the notch is a thin 140×6 line (green tint = music, orange = timer running);
+  nothing urgent, the notch is a small plain black 120×8 notch (no colored line, owner's wish);
   hover it to open. Alerts and approvals still show full. Mode `line` in main.js/styles.css.
 - **Notch over full-screen YouTube**: Chrome/Edge/Brave stay "maximized" in video full screen
   and only drop the title bar; we skipped all maximized windows. Now maximized counts as
