@@ -19,6 +19,10 @@ tiny_http = "0.12"
 base64 = "0.22"
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
+# PDF tools (src/pdf.rs). Pure Rust, nothing to install on the PC.
+lopdf = { version = "0.48", default-features = false }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff"] }
+tauri-plugin-dialog = "2"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [

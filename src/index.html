@@ -7,23 +7,31 @@
 </head>
 <body>
   <!-- The black notch. Its class says which state it's in:
-       idle / playing / alert / expanded / approval -->
+       idle / playing / alert / counting / expanded / timer / tools / approval -->
   <div id="notch" class="idle">
 
     <!-- Collapsed: just the time, or art + bars when music plays -->
     <div class="view compact">
       <img class="mini-art" alt="" />
       <span class="compact-time"></span>
+      <span class="count-chip"><svg viewBox="0 0 24 24"><path d="M9 1h6v2H9zM12 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm-1 2v5.4l3.8 2.3 1-1.7-2.8-1.6V8z"/></svg><span class="count-time"></span></span>
       <span class="alert-text"></span>
       <div class="bars"><i></i><i></i><i></i><i></i><i></i></div>
     </div>
 
-    <!-- Expanded on hover -->
-    <div class="view big">
-      <div class="top-row">
-        <span class="date"></span>
-        <span class="big-time"></span>
+    <!-- Header shared by the two expanded tabs: date, tab switch, time -->
+    <div class="header">
+      <span class="date"></span>
+      <div class="tabs">
+        <button data-tab="media">Media</button>
+        <button data-tab="timer">Timer</button>
+        <button data-tab="tools">PDF</button>
       </div>
+      <span class="big-time"></span>
+    </div>
+
+    <!-- Expanded on hover: "Media" tab -->
+    <div class="view big">
       <div class="player">
         <img class="art" alt="" />
         <div class="meta">
@@ -46,6 +54,67 @@
         </div>
       </div>
       <div class="nothing">Nothing playing</div>
+    </div>
+
+    <!-- Expanded on hover: "Timer" tab (countdown + stopwatch) -->
+    <div class="view timer">
+      <div class="tm-left">
+        <div class="tm-kinds">
+          <button data-kind="timer">Timer</button>
+          <button data-kind="stopwatch">Stopwatch</button>
+        </div>
+        <div class="tm-display">05:00</div>
+      </div>
+      <div class="tm-right">
+        <div class="tm-presets">
+          <button data-preset="1">1m</button>
+          <button data-preset="5">5m</button>
+          <button data-preset="10">10m</button>
+          <button data-preset="25">25m</button>
+          <button data-add="1" title="Add a minute">+1m</button>
+        </div>
+        <div class="tm-controls">
+          <button class="tm-reset" title="Reset">
+            <svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-8 8h2a6 6 0 1 0 6-6v3L7.5 5 12 1z"/></svg>
+          </button>
+          <button class="tm-go" title="Start / pause">
+            <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>
+            <svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Expanded on hover: "PDF" tab. Drop files on the notch or click a tool. -->
+    <div class="view tools">
+      <div class="tool-grid">
+        <button data-tool="images" title="Turn pictures into one PDF">
+          <svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM6 17l4-5 3 3 2-2 3 4z" fill-rule="evenodd"/><circle cx="16" cy="9" r="1.6"/></svg>
+          <span>Images → PDF</span>
+        </button>
+        <button data-tool="merge" title="Join several PDFs into one">
+          <svg viewBox="0 0 24 24"><path d="M4 3h8v8H4zM12 13h8v8h-8zM15 4h5v5h-2V7.4l-3.3 3.3-1.4-1.4L16.6 6H15zM9 20H4v-5h2v1.6l3.3-3.3 1.4 1.4L7.4 18H9z"/></svg>
+          <span>Merge</span>
+        </button>
+        <button data-tool="split" title="One PDF per page">
+          <svg viewBox="0 0 24 24"><path d="M3 4h7v16H3zM14 4h7v16h-7zM11.2 2h1.6v20h-1.6z"/></svg>
+          <span>Split</span>
+        </button>
+        <button data-tool="compress" title="Make a PDF smaller">
+          <svg viewBox="0 0 24 24"><path d="M11 2h2v6l2.3-2.3 1.4 1.4L12 11.8 7.3 7.1l1.4-1.4L11 8zM11 22v-6l-2.3 2.3-1.4-1.4L12 12.2l4.7 4.7-1.4 1.4L13 16v6zM3 11.3h18v1.4H3z"/></svg>
+          <span>Compress</span>
+        </button>
+        <button data-tool="rotate" title="Turn every page 90° clockwise">
+          <svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-6-6v3l4.5-4L12 1z"/></svg>
+          <span>Rotate</span>
+        </button>
+      </div>
+      <div class="tool-status">
+        <span class="ts-icon"></span>
+        <span class="ts-text"></span>
+        <button class="ts-show">Show</button>
+        <button class="ts-clear" title="Clear">✕</button>
+      </div>
     </div>
 
     <!-- Claude Code wants permission -->

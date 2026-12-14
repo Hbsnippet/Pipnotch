@@ -2,6 +2,7 @@ mod approvals;
 mod guard;
 mod hover;
 mod media;
+mod pdf;
 mod settings;
 
 use std::sync::Arc;
@@ -32,6 +33,8 @@ pub fn run() {
         .manage(Arc::new(hover::HoverState::default()))
         .manage(media::MediaCache::default())
         .manage(approvals::Approvals::default())
+        .manage(pdf::Outputs::default())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             hover::set_hit_rect,
             hover::set_pinned,
@@ -41,6 +44,9 @@ pub fn run() {
             guard::ready,
             settings::get_settings,
             settings::set_settings,
+            pdf::pdf_pick,
+            pdf::pdf_run,
+            pdf::pdf_reveal,
         ])
         .setup(|app| {
             settings::load(app.handle());
