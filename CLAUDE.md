@@ -32,7 +32,7 @@ black pill is drawn and clickable.
 ## Layout
 - `src/`: frontend. `main.js` picks the notch state: `idle`, `playing`, `alert`,
   `counting` (timer running, collapsed), `expanded` (Media tab), `timer` (Timer tab), `clip`
-  (Clip tab), `phone` (Phone tab), `tools` (PDF tab) or `approval` (CSS classes on `#notch`). The sizes in `SIZES` (main.js) must match
+  (Clip tab), `phone` (Phone tab), `tools` (PDF tab), `usage` (AI usage tab) or `approval` (CSS classes on `#notch`). The sizes in `SIZES` (main.js) must match
   styles.css.
 - `src-tauri/src/lib.rs`: window placement, tray icon (Quit), starts the threads below.
   `WIN_W`/`WIN_H` must match `tauri.conf.json` and `WIN_W` in main.js.
@@ -57,6 +57,7 @@ black pill is drawn and clickable.
 - `pdf::allow_reveal` lets `pdf_reveal` open any file Notchy made (screenshots, uploads too).
 - `settings.rs` + `src/settings.html/.css/.js`: settings window (opened from the tray). Add new
   options to the `Settings` struct (with a default), the settings page, and `applySettings` in main.js.
+- `usage.rs`: AI usage tab (`usage_read`): reads Claude Code/Codex/OpenCode log files. `cargo test usage`.
 - `guard.rs`: full-screen hiding, re-centering, always-on-top, Win32 window styles, `ready`.
 
 ## Build and check

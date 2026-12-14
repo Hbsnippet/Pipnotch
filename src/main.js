@@ -9,6 +9,7 @@
 //   "tauri://drag-*"   -> files dragged onto the notch (PDF tab)
 //   "clipboard"        -> clipboard history changed (Clip tab)
 //   "phone-received"   -> a file/text arrived from the phone (Phone tab)
+// The AI usage tab asks Rust ("usage_read") instead of listening.
 // and we call Rust "commands" with invoke().
 
 const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
@@ -25,6 +26,7 @@ const SIZES = {
   timer: [460, 164],
   clip: [460, 184],
   phone: [460, 196],
+  usage: [460, 200],
   counting: [210, 32],
   approval: [480, 124],
 };
@@ -43,7 +45,7 @@ const state = {
   art: {}, // track_id -> data URL
   approvals: [], // queue of cards; first one is shown
   alert: null, // { text, until }
-  tab: "media", // which expanded tab: "media", "timer", "clip", "phone" or "tools"
+  tab: "media", // which expanded tab: "media", "timer", "clip", "phone", "usage" or "tools"
   dragging: false, // files are being dragged over the notch
   staged: [], // dropped file paths waiting for a tool
   busy: null, // tool name while picking/working
@@ -136,6 +138,7 @@ function render() {
   renderClocks();
   renderClip();
   renderPhone();
+  renderUsage(m);
   if (state.alert) {
     const icon = state.alert.icon || "✳";
     $(".alert-text").innerHTML = `<b>${icon}</b>${escapeHtml(state.alert.text)}`;
@@ -698,6 +701,104 @@ $(".ss-show").addEventListener("click", () => {
   if (state.shot?.output) invoke("pdf_reveal", { path: state.shot.output });
 });
 
+// ---------- AI usage tab ----------
+// Rust (src-tauri/src/usage.rs) reads the Claude Code / Codex / OpenCode log
+// files and returns { now, tools: [{ id, name, found, meters, block_tokens,
+// week_tokens, week_cost, last_active }] }. We ask when the tab is showing
+// and the numbers are more than a minute old.
+const usage = { data: null, at: 0, loading: false, drawnAt: -1, drewAt: 0 };
+setInterval(() => lastMode === "usage" && render(), 30000); // keep "resets in" fresh
+
+function loadUsage() {
+  if (usage.loading) return;
+  usage.loading = true;
+  invoke("usage_read")
+    .then((d) => { if (d) usage.data = d; })
+    .finally(() => { usage.loading = false; usage.at = Date.now(); render(); });
+}
+
+// 1234567 -> "1.2M", 45200 -> "45K"
+function shortNum(n) {
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + "B";
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+  if (n >= 1e3) return Math.round(n / 1e3) + "K";
+  return String(n);
+}
+// seconds -> "2h 10m" / "3d 4h" / "12m"
+function shortTime(s) {
+  s = Math.max(0, Math.round(s));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  return `${Math.max(m, 1)}m`;
+}
+
+let wasUsage = false;
+function renderUsage(m) {
+  const showing = m === "usage";
+  if (showing && !usage.loading && Date.now() - usage.at > 60000) loadUsage();
+  // Bars grow from 0 each time the tab opens (the "fill up" animation).
+  const opened = showing && !wasUsage;
+  wasUsage = showing;
+  if (!showing || !usage.data) {
+    if (!usage.data) $(".us-list").innerHTML = '<div class="us-none">Reading logs…</div>';
+    return;
+  }
+  // render() runs often (clock ticks, hover); only redraw the rows when the
+  // tab just opened, new numbers came in, or every 30 s for the countdowns.
+  const fresh = usage.drawnAt !== usage.at;
+  if (!opened && !fresh && Date.now() - usage.drewAt < 30000) return;
+  usage.drewAt = Date.now();
+  $(".us-list").classList.toggle("anim", opened);
+  const d = usage.data;
+  const passed = (Date.now() - usage.at) / 1000; // time since Rust measured
+  const nowSec = d.now + passed;
+  $(".us-list").innerHTML = d.tools
+    .map((t) => {
+      const live = t.last_active && nowSec - t.last_active < 180;
+      let sub;
+      if (!t.found) sub = "Not found on this PC";
+      else if (!t.week_tokens) sub = "No use in the last 7 days";
+      else {
+        sub = `${shortNum(t.week_tokens)} tokens · 7d`;
+        if (t.week_cost) sub += ` · $${t.week_cost.toFixed(2)}`;
+      }
+      let meters = t.meters
+        .map((mt) => {
+          const pct = Math.max(0, Math.min(100, mt.pct));
+          const left = mt.resets_in != null ? mt.resets_in - passed : null;
+          // Our own estimate (Claude) is marked with "~" and a tip.
+          const val = mt.real ? `<b>${Math.round(pct)}%</b>` : `<b>~${Math.round(pct)}%</b>`;
+          const when = left != null && left > 0 ? ` · ${shortTime(left)}` : "";
+          const cls = (mt.real ? "" : " guess") + (mt.real && pct >= 90 ? " full" : mt.real && pct >= 75 ? " warn" : "");
+          const tip = mt.real
+            ? `Used ${pct.toFixed(1)}% of the ${mt.label} limit` + (when ? `, resets in ${shortTime(left)}` : "")
+            : "Estimate: this 5-hour block compared with your busiest block in the last 8 days";
+          return `<div class="us-meter${cls}" title="${escapeHtml(tip)}">
+            <span class="us-lbl">${escapeHtml(mt.label)}</span>
+            <div class="us-bar"><i data-w="${pct}"></i></div>
+            <span class="us-val">${val}${when}</span></div>`;
+        })
+        .join("");
+      if (!t.found) meters = "";
+      else if (!meters) {
+        // OpenCode: no limits on disk, show what was used recently instead.
+        meters = `<div class="us-none">${t.block_tokens ? shortNum(t.block_tokens) + " tokens in the last 5h" : "No limits reported"}</div>`;
+      }
+      return `<div class="us-row${live ? " live" : ""}${t.found ? "" : " missing"}" data-id="${escapeHtml(t.id)}">
+        <div class="us-who"><div class="us-name"><span class="us-dot"></span>${escapeHtml(t.name)}</div>
+        <div class="us-sub">${escapeHtml(sub)}</div></div>
+        <div class="us-meters">${meters}</div></div>`;
+    })
+    .join("");
+  // Set bar widths after the rows exist so the width transition plays.
+  const bars = document.querySelectorAll(".us-bar i");
+  const fill = () => bars.forEach((b) => (b.style.width = b.dataset.w + "%"));
+  if (opened || fresh) requestAnimationFrame(() => requestAnimationFrame(fill));
+  else bars.forEach((b) => { b.style.transition = "none"; fill(); });
+  usage.drawnAt = usage.at;
+}
+
 // ---------- Phone tab: send files/text from a phone ----------
 // The receiver (src-tauri/src/phone.rs) starts the first time this tab opens.
 let phoneStarting = false;
@@ -784,7 +885,7 @@ function escapeHtml(s) {
 // ---------- Browser preview ----------
 // Open src/index.html in a normal browser with
 // ?demo=idle|playing|expanded|approval|alert|tools|tools-staged|tools-done|
-//       tools-working|timer|stopwatch|counting|clip|phone
+//       tools-working|timer|stopwatch|counting|clip|phone|usage
 // to see each state without running the app.
 const demo = new URLSearchParams(location.search).get("demo");
 if (!tauri && demo) {
@@ -831,6 +932,19 @@ if (!tauri && demo) {
         { kind: "text", detail: "copied to clipboard" },
         { kind: "file", name: "Lecture notes week 4.pdf", detail: "880 KB · Downloads › Notchy", output: "y" },
       ];
+  }
+  if (demo === "usage") {
+    state.hovering = true;
+    state.tab = "usage";
+    const now = Math.floor(Date.now() / 1000);
+    usage.at = Date.now();
+    usage.data = { now, tools: [
+      { id: "claude", name: "Claude Code", found: true, block_tokens: 2.1e6, week_tokens: 48.3e6, last_active: now - 20,
+        meters: [{ label: "5h", pct: 62, real: false, resets_in: 7800 }] },
+      { id: "codex", name: "Codex", found: true, block_tokens: 3.2e5, week_tokens: 4.1e6, last_active: now - 4000,
+        meters: [{ label: "5h", pct: 81, real: true, resets_in: 2700 }, { label: "week", pct: 34, real: true, resets_in: 302400 }] },
+      { id: "opencode", name: "OpenCode", found: true, block_tokens: 0, week_tokens: 6.5e5, week_cost: 1.84, last_active: now - 90000, meters: [] },
+    ] };
   }
   if (demo === "counting") {
     clocks.timer = { running: true, setMs: 1500000, leftMs: 0, endAt: Date.now() + 754000 };

@@ -44,6 +44,7 @@ html, body {
 #notch.timer    { width: 460px; height: 164px; --r: 26px; }
 #notch.clip     { width: 460px; height: 184px; --r: 26px; }
 #notch.phone    { width: 460px; height: 196px; --r: 26px; }
+#notch.usage    { width: 460px; height: 200px; --r: 26px; }
 #notch.counting { width: 210px; }
 #notch.approval { width: 480px; height: 124px; --r: 26px; }
 /* Auto-hide: just a small plain black notch at the top. Hover it to open. */
@@ -66,6 +67,8 @@ html, body {
 #notch.timer .timer,
 #notch.clip .clip,
 #notch.phone .phone,
+#notch.usage .usage,
+#notch.usage .header,
 #notch.expanded .header,
 #notch.clip .header,
 #notch.phone .header,
@@ -150,7 +153,8 @@ html, body {
 #notch.tools .tabs [data-tab="tools"],
 #notch.timer .tabs [data-tab="timer"],
 #notch.clip .tabs [data-tab="clip"],
-#notch.phone .tabs [data-tab="phone"] { background: #2e2e33; color: #fff; }
+#notch.phone .tabs [data-tab="phone"],
+#notch.usage .tabs [data-tab="usage"] { background: #2e2e33; color: #fff; }
 
 /* ---------- Expanded: Media tab ---------- */
 .big { padding: 28px 22px 16px; }
@@ -410,3 +414,52 @@ html, body {
 .pi-sub { font-size: 10.5px; color: var(--text-dim); }
 .pi-open { font-size: 10.5px; color: var(--text-dim); opacity: 0; transition: opacity 0.12s; }
 .ph-item.can-open:hover .pi-open { opacity: 1; }
+
+/* ---------- Expanded: AI usage tab ---------- */
+/* One card per tool: name on the left, one or two thin bars on the right.
+   Subtle motion only: bars grow in when the tab opens, a soft light sweeps
+   across them, and the dot breathes while that tool is working right now. */
+.usage { padding: 42px 14px 10px; display: flex; flex-direction: column; gap: 6px; }
+.us-list { display: flex; flex-direction: column; gap: 6px; }
+.us-row {
+  --accent: #fff;
+  display: grid; grid-template-columns: 136px 1fr; align-items: center; gap: 10px;
+  height: 40px; padding: 0 12px; border-radius: 13px;
+  background: #141416; border: 1px solid #222226;
+}
+/* rows slide in one after another, only when the tab opens */
+.us-list.anim .us-row { animation: us-in 0.35s var(--ease) both; }
+.us-row:nth-child(2) { animation-delay: 0.05s; }
+.us-row:nth-child(3) { animation-delay: 0.1s; }
+@keyframes us-in { from { opacity: 0; transform: translateY(-5px); } }
+.us-row[data-id="claude"] { --accent: #f0a884; }
+.us-row[data-id="codex"] { --accent: #8fb8ff; }
+.us-row[data-id="opencode"] { --accent: #a6e3a1; }
+.us-who { min-width: 0; }
+.us-name { font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.us-sub { font-size: 10px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.us-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0.35; flex: none; }
+.us-row.live .us-dot { opacity: 1; animation: ph-pulse 1.6s ease-in-out infinite; box-shadow: 0 0 6px var(--accent); }
+.us-meters { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.us-meter { display: grid; grid-template-columns: 30px 1fr 92px; align-items: center; gap: 8px; font-size: 10.5px; }
+.us-lbl { color: var(--text-dim); font-weight: 600; }
+.us-bar { height: 5px; border-radius: 3px; background: #26262a; overflow: hidden; position: relative; }
+.us-bar i {
+  display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent);
+  transition: width 0.9s var(--ease), background 0.3s; position: relative; overflow: hidden;
+}
+/* soft light sweeping across the filled part */
+.us-bar i::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: us-sweep 3.2s ease-in-out infinite;
+}
+@keyframes us-sweep { 60%, 100% { transform: translateX(100%); } }
+.us-meter.warn .us-bar i { background: #ffb340; }
+.us-meter.full .us-bar i { background: #ff5f57; }
+.us-meter.guess .us-bar i { opacity: 0.6; }
+.us-val { text-align: right; white-space: nowrap; color: #cfcfd4; font-variant-numeric: tabular-nums; }
+.us-val b { color: #fff; font-weight: 700; }
+.us-none { font-size: 10.5px; color: var(--text-dim); }
+.us-row.missing { opacity: 0.45; }
+.us-foot { font-size: 9.5px; color: #55555c; text-align: center; margin-top: auto; }

@@ -1,0 +1,417 @@
+// AI usage tab: how much of your coding-assistant limits you've used.
+//
+// Everything here is OFFLINE: we only read the log files that each tool
+// already writes on your PC. No logins, no internet, nothing is sent anywhere.
+//
+//   Claude Code: %USERPROFILE%\.claude\projects\**\*.jsonl
+//                Every reply line has "usage" (token counts). Claude Code doesn't
+//                write your plan's "% used" to disk, so we show the current
+//                5-hour block compared with your busiest block of the last 8 days.
+//   Codex CLI:   %USERPROFILE%\.codex\sessions\YYYY\MM\DD\rollout-*.jsonl
+//                "token_count" lines carry the REAL rate-limit % and reset time.
+//   OpenCode:    %USERPROFILE%\.local\share\opencode\storage\message\<session>\*.json
+//                One file per message with tokens + cost. No plan limits on disk.
+//
+// The page calls `usage_read` when the Usage tab opens and once a minute while
+// it stays open. Only files changed in the last 8 days are read, so it's quick.
+
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::HashSet;
+use std::fs;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const HOUR: i64 = 3600;
+const BLOCK: i64 = 5 * HOUR; // Claude/Codex short window = 5 hours
+const WEEK: i64 = 7 * 24 * HOUR;
+const LOOK_BACK: i64 = 8 * 24 * HOUR; // read files changed in the last 8 days
+
+/// One bar in the tab.
+#[derive(Serialize, Default, Debug, Clone)]
+pub struct Meter {
+    pub label: String,          // "5h" or "week"
+    pub pct: f64,               // 0..100 (how full the bar is)
+    pub real: bool,             // true = the tool's own limit %, false = our estimate
+    pub resets_in: Option<i64>, // seconds until this window resets
+}
+
+/// One row (one tool) in the tab.
+#[derive(Serialize, Default, Debug, Clone)]
+pub struct Tool {
+    pub id: String,
+    pub name: String,
+    pub found: bool,               // its log folder exists on this PC
+    pub meters: Vec<Meter>,        // 0, 1 or 2 bars
+    pub block_tokens: u64,         // tokens in the last 5 hours / current block
+    pub week_tokens: u64,          // tokens in the last 7 days
+    pub week_cost: Option<f64>,    // USD, only when the tool logs it (OpenCode)
+    pub last_active: Option<i64>,  // unix seconds of the newest message
+}
+
+#[derive(Serialize, Debug)]
+pub struct Usage {
+    pub now: i64,
+    pub tools: Vec<Tool>,
+}
+
+#[tauri::command]
+pub async fn usage_read() -> Usage {
+    // File reading can take a moment: keep it off the UI thread.
+    tauri::async_runtime::spawn_blocking(|| read_all(&home_dir(), now()))
+        .await
+        .unwrap_or(Usage { now: now(), tools: vec![] })
+}
+
+pub fn read_all(home: &Path, now: i64) -> Usage {
+    Usage {
+        now,
+        tools: vec![claude(home, now), codex(home, now), opencode(home, now)],
+    }
+}
+
+// ---------- Claude Code ----------
+
+fn claude(home: &Path, now: i64) -> Tool {
+    let mut t = Tool { id: "claude".into(), name: "Claude Code".into(), ..Default::default() };
+    // CLAUDE_CONFIG_DIR moves the whole ~/.claude folder.
+    let root = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".claude"))
+        .join("projects");
+    if !root.is_dir() {
+        return t;
+    }
+    t.found = true;
+
+    // (time, tokens) for every reply. Claude Code can write the same reply
+    // several times while streaming, so skip repeats (message id + request id).
+    let mut seen = HashSet::new();
+    let mut items: Vec<(i64, u64)> = Vec::new();
+    for file in recent_files(&root, "jsonl", now) {
+        for_each_line(&file, "\"usage\"", |v| {
+            let msg = &v["message"];
+            let u = &msg["usage"];
+            if !u.is_object() {
+                return;
+            }
+            let key = format!("{}:{}", msg["id"].as_str().unwrap_or(""), v["requestId"].as_str().unwrap_or(""));
+            if key != ":" && !seen.insert(key) {
+                return;
+            }
+            let Some(ts) = v["timestamp"].as_str().and_then(parse_time) else { return };
+            let n = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]
+                .iter()
+                .map(|k| u[*k].as_u64().unwrap_or(0))
+                .sum();
+            items.push((ts, n));
+        });
+    }
+    items.sort_unstable();
+
+    // 5-hour blocks, the same way Claude's limits count them: a block starts at
+    // the first message (rounded down to the hour) and lasts 5 hours. A message
+    // after that starts a new block.
+    let mut blocks: Vec<(i64, i64, u64)> = Vec::new(); // (start, last message, tokens)
+    for &(ts, n) in &items {
+        match blocks.last_mut() {
+            Some(b) if ts - b.0 < BLOCK => {
+                b.1 = ts;
+                b.2 += n;
+            }
+            _ => blocks.push((ts - ts.rem_euclid(HOUR), ts, n)),
+        }
+        if now - ts < WEEK {
+            t.week_tokens += n;
+        }
+    }
+    t.last_active = items.last().map(|x| x.0);
+
+    let busiest = blocks.iter().map(|b| b.2).max().unwrap_or(0);
+    let mut meter = Meter { label: "5h".into(), ..Default::default() };
+    if let Some(b) = blocks.last().filter(|b| now - b.0 < BLOCK) {
+        t.block_tokens = b.2;
+        meter.resets_in = Some(b.0 + BLOCK - now);
+        if busiest > 0 {
+            meter.pct = b.2 as f64 * 100.0 / busiest as f64;
+        }
+    }
+    t.meters.push(meter);
+    t
+}
+
+// ---------- Codex CLI ----------
+
+fn codex(home: &Path, now: i64) -> Tool {
+    let mut t = Tool { id: "codex".into(), name: "Codex".into(), ..Default::default() };
+    let root = std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".codex"))
+        .join("sessions");
+    if !root.is_dir() {
+        return t;
+    }
+    t.found = true;
+
+    // Newest rate-limit snapshot over all sessions: (time, rate_limits).
+    let mut newest: Option<(i64, Value)> = None;
+    for file in recent_files(&root, "jsonl", now) {
+        // Per session file: keep its last running total and the last 5 h use.
+        let mut total: u64 = 0;
+        let mut recent: u64 = 0;
+        for_each_line(&file, "token_count", |v| {
+            let p = &v["payload"];
+            if p["type"] != "token_count" {
+                return;
+            }
+            let Some(ts) = v["timestamp"].as_str().and_then(parse_time) else { return };
+            if let Some(n) = p["info"]["total_token_usage"]["total_tokens"].as_u64() {
+                total = n;
+            }
+            if now - ts < BLOCK {
+                recent += p["info"]["last_token_usage"]["total_tokens"].as_u64().unwrap_or(0);
+            }
+            if p["rate_limits"].is_object() && newest.as_ref().map_or(true, |(t0, _)| ts >= *t0) {
+                newest = Some((ts, p["rate_limits"].clone()));
+            }
+            t.last_active = Some(t.last_active.map_or(ts, |a| a.max(ts)));
+        });
+        if modified(&file).map_or(false, |m| now - m < WEEK) {
+            t.week_tokens += total;
+        }
+        t.block_tokens += recent;
+    }
+
+    if let Some((ts, rl)) = newest {
+        for key in ["primary", "secondary"] {
+            let w = &rl[key];
+            let Some(pct) = w["used_percent"].as_f64() else { continue };
+            let mins = w["window_minutes"].as_i64().unwrap_or(0);
+            // Older versions write "resets_in_seconds" (from that line's time),
+            // newer ones "resets_at" (unix seconds).
+            let reset_at = w["resets_at"].as_i64().or_else(|| w["resets_in_seconds"].as_i64().map(|s| ts + s));
+            let mut m = Meter {
+                label: if mins >= 24 * 60 { "week".into() } else { format!("{}h", (mins / 60).max(1)) },
+                pct,
+                real: true,
+                resets_in: reset_at.map(|r| r - now),
+            };
+            // The window already reset since that line was written: it's empty now.
+            if m.resets_in.map_or(false, |s| s <= 0) {
+                m.pct = 0.0;
+                m.resets_in = None;
+            }
+            t.meters.push(m);
+        }
+    }
+    t
+}
+
+// ---------- OpenCode ----------
+
+fn opencode(home: &Path, now: i64) -> Tool {
+    let mut t = Tool { id: "opencode".into(), name: "OpenCode".into(), ..Default::default() };
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".local").join("share"));
+    let root = data.join("opencode").join("storage").join("message");
+    if !root.is_dir() {
+        return t;
+    }
+    t.found = true;
+    let mut cost = 0.0;
+    for file in recent_files(&root, "json", now) {
+        let Ok(text) = fs::read_to_string(&file) else { continue };
+        let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+        if v["role"] != "assistant" {
+            continue;
+        }
+        let Some(ms) = v["time"]["created"].as_i64() else { continue };
+        let ts = ms / 1000;
+        if now - ts >= WEEK {
+            continue;
+        }
+        let k = &v["tokens"];
+        let n: u64 = [&k["input"], &k["output"], &k["reasoning"], &k["cache"]["read"], &k["cache"]["write"]]
+            .iter()
+            .map(|x| x.as_u64().unwrap_or(0))
+            .sum();
+        t.week_tokens += n;
+        if now - ts < BLOCK {
+            t.block_tokens += n;
+        }
+        cost += v["cost"].as_f64().unwrap_or(0.0);
+        t.last_active = Some(t.last_active.map_or(ts, |a| a.max(ts)));
+    }
+    t.week_cost = Some(cost);
+    t
+}
+
+// ---------- helpers ----------
+
+fn home_dir() -> PathBuf {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_default()
+}
+
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+fn modified(p: &Path) -> Option<i64> {
+    let m = fs::metadata(p).ok()?.modified().ok()?;
+    Some(m.duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO).as_secs() as i64)
+}
+
+/// All files with this extension under `root` (any depth) changed in the last 8 days.
+fn recent_files(root: &Path, ext: &str, now: i64) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().map_or(false, |x| x == ext) && modified(&p).map_or(false, |m| now - m < LOOK_BACK) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+/// Calls `f` with every JSON line of the file that contains `needle`
+/// (cheap text check first, so we don't parse every line).
+fn for_each_line(path: &Path, needle: &str, mut f: impl FnMut(&Value)) {
+    let Ok(file) = fs::File::open(path) else { return };
+    for line in BufReader::new(file).lines().map_while(Result::ok) {
+        if line.contains(needle) {
+            if let Ok(v) = serde_json::from_str::<Value>(&line) {
+                f(&v);
+            }
+        }
+    }
+}
+
+/// "2026-12-14T09:07:57.123Z" (or with +hh:mm) -> unix seconds.
+pub fn parse_time(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    let num = |a: usize, z: usize| s.get(a..z)?.parse::<i64>().ok();
+    if b.len() < 19 {
+        return None;
+    }
+    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let (h, mi, se) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
+    // Days since 1970-01-01 (Howard Hinnant's civil-date formula).
+    let yy = if mo <= 2 { y - 1 } else { y };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let mp = (mo + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    let mut t = days * 86400 + h * 3600 + mi * 60 + se;
+    // Time-zone offset at the end, like "+05:30".
+    if let Some(pos) = s[19..].find(|c| c == '+' || c == '-') {
+        let o = &s[19 + pos..];
+        if let (Some(oh), Some(om)) = (o.get(1..3).and_then(|x| x.parse::<i64>().ok()), o.get(4..6).and_then(|x| x.parse::<i64>().ok())) {
+            let off = oh * 3600 + om * 60;
+            t -= if o.starts_with('+') { off } else { -off };
+        }
+    }
+    Some(t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn usage_parse_time() {
+        assert_eq!(parse_time("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(parse_time("2026-12-14T09:07:57.123Z"), Some(1_797_239_277));
+        assert_eq!(parse_time("2026-12-14T14:37:57+05:30"), Some(1_797_239_277));
+    }
+
+    /// unix seconds -> "YYYY-MM-DDTHH:MM:SSZ" (test helper, inverse of parse_time).
+    fn fmt(t: i64) -> String {
+        let (days, secs) = (t.div_euclid(86400), t.rem_euclid(86400));
+        let z = days + 719468;
+        let era = z.div_euclid(146097);
+        let doe = z - era * 146097;
+        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+        format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", secs / 3600, secs / 60 % 60, secs % 60)
+    }
+
+    #[test]
+    fn usage_reads_fake_logs() {
+        let home = std::env::temp_dir().join(format!("notchy-usage-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        // Real clock, because the files we write get "now" as their change time.
+        let now = super::now();
+        let ago = |s: i64| fmt(now - s);
+        assert_eq!(parse_time(&ago(0)), Some(now));
+
+        // Claude: an old busy block (2000 tokens, 2 days ago) and the current
+        // block (500, with one streaming repeat that must not count twice).
+        let cdir = home.join(".claude/projects/C--code-app");
+        fs::create_dir_all(&cdir).unwrap();
+        let line = |ts: String, id: &str, n: u64| {
+            format!(r#"{{"type":"assistant","timestamp":"{ts}","requestId":"r{id}","message":{{"id":"m{id}","usage":{{"input_tokens":{n},"output_tokens":0}}}}}}"#)
+        };
+        let claude = [
+            line(ago(2 * 86400), "1", 2000),
+            line(ago(1200), "2", 300),
+            line(ago(1200), "2", 300),
+            line(ago(60), "3", 200),
+            r#"{"type":"user","message":{"content":"hi"}}"#.to_string(),
+        ];
+        fs::write(cdir.join("s.jsonl"), claude.join("\n")).unwrap();
+
+        // Codex: one token_count line with real limits.
+        let xdir = home.join(".codex/sessions/2026/12/14");
+        fs::create_dir_all(&xdir).unwrap();
+        fs::write(
+            xdir.join("rollout-1.jsonl"),
+            format!(r#"{{"timestamp":"{}","type":"event_msg","payload":{{"type":"token_count","info":{{"total_token_usage":{{"total_tokens":900}},"last_token_usage":{{"total_tokens":900}}}},"rate_limits":{{"primary":{{"used_percent":42.0,"window_minutes":300,"resets_in_seconds":3600}},"secondary":{{"used_percent":10.0,"window_minutes":10080,"resets_at":{}}}}}}}}}"#, ago(600), now + 86400),
+        )
+        .unwrap();
+
+        // OpenCode: one assistant message with cost.
+        let odir = home.join(".local/share/opencode/storage/message/ses_1");
+        fs::create_dir_all(&odir).unwrap();
+        fs::write(
+            odir.join("msg_1.json"),
+            format!(r#"{{"role":"assistant","time":{{"created":{}}},"cost":0.25,"tokens":{{"input":100,"output":50,"reasoning":0,"cache":{{"read":10,"write":0}}}}}}"#, (now - 600) * 1000),
+        )
+        .unwrap();
+
+        let u = read_all(&home, now);
+        let _ = fs::remove_dir_all(&home);
+        let (c, x, o) = (&u.tools[0], &u.tools[1], &u.tools[2]);
+        println!("{u:#?}");
+
+        assert!(c.found && x.found && o.found);
+        assert_eq!(c.block_tokens, 500);
+        assert_eq!(c.week_tokens, 2500);
+        assert!((c.meters[0].pct - 25.0).abs() < 0.01); // 500 of the busiest 2000
+        assert!(!c.meters[0].real);
+
+        assert_eq!(x.meters.len(), 2);
+        assert_eq!((x.meters[0].label.as_str(), x.meters[0].pct), ("5h", 42.0));
+        assert_eq!(x.meters[0].resets_in, Some(3000));
+        assert_eq!((x.meters[1].label.as_str(), x.meters[1].resets_in), ("week", Some(86400)));
+        assert_eq!((x.block_tokens, x.week_tokens), (900, 900));
+
+        assert_eq!((o.block_tokens, o.week_tokens, o.week_cost), (160, 160, Some(0.25)));
+    }
+}

@@ -7,6 +7,7 @@ mod pdf;
 mod phone;
 mod settings;
 mod shot;
+mod usage;
 
 use std::sync::Arc;
 
@@ -58,6 +59,7 @@ pub fn run() {
             shot::screenshot_full,
             shot::screenshot_snip,
             phone::phone_start,
+            usage::usage_read,
         ])
         .setup(|app| {
             settings::load(app.handle());

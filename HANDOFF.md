@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.6.3 icon tabs, new Phone tab look)_
+_Last updated: 2026-12-14 (v0.7 AI usage tab)_
 
 ## Done
 ### v0.1
@@ -106,6 +106,24 @@ _Last updated: 2026-12-14 (v0.6.3 icon tabs, new Phone tab look)_
 - Verified here: browser screenshots `?demo=phone`, `?demo=phone-empty`, tab tip hover, no JS errors.
   NOT verified: real look/hover on the owner's PC.
 
+## v0.7: AI usage tab (`src-tauri/src/usage.rs`, `renderUsage` in `main.js`)
+- New tab (gauge icon, between Phone and PDF): one card each for Claude Code, Codex, OpenCode.
+  All offline: only reads the log files those tools already write. Refreshes when the tab
+  shows and the data is >60 s old; countdowns redraw every 30 s.
+- Claude Code (`~/.claude/projects/**/*.jsonl`, or `CLAUDE_CONFIG_DIR`): its real plan % is
+  NOT on disk, so the bar is an ESTIMATE ("~62%"): current 5-hour block tokens vs your
+  busiest block in the last 8 days. Shows time until the block resets + tokens in 7 days.
+- Codex (`~/.codex/sessions/**/rollout-*.jsonl`, or `CODEX_HOME`): REAL limit % from the
+  newest `token_count` line (5h + week bars, reset times). Orange at 75 %, red at 90 %.
+- OpenCode (`~/.local/share/opencode/storage/message/**.json`): tokens + $ cost for 7 days,
+  "No limits reported" (it doesn't store any). Tools not installed show "Not found on this PC".
+- Animations: rows slide in, bars grow from 0 when the tab opens, light sweeps across
+  bars, the dot breathes while that tool was active in the last 3 min.
+- Verified here: `cargo test --release usage` (fake log files) passes; Windows `cargo check`
+  clean; screenshot `?demo=usage`, no JS errors.
+- NOT verified (owner's PC): real log files. Codex/OpenCode file formats change between
+  versions (newer OpenCode may use a database instead of JSON files → would show 0 tokens).
+
 ## Verified
 - `cargo check` for Windows: clean, no warnings.
 - Browser screenshots of all 5 states look right.
@@ -140,7 +158,7 @@ _Last updated: 2026-12-14 (v0.6.3 icon tabs, new Phone tab look)_
 1. Alarm at a clock time (timer tab), remember timer across restarts.
 2. File shelf (drop files on the notch, drag them back out).
 3. Keyboard shortcuts for approvals (careful: the notch window isn't focused).
-4. **NEXT (owner asked): AI usage tab for Claude Code, Codex, OpenCode.** Owner will describe
+4. DONE in v0.7 (follow-ups: real Claude plan %, OpenCode database, alert at 90 %). Old notes: Owner will describe
    the look (subtle animations). Plan: read each tool's local files (all offline, no logins):
    - Claude Code: `%USERPROFILE%\.claude\projects\**\*.jsonl` has per-message token usage
      → tokens/cost per 5-hour block and per week. The real plan "% used" is only via an

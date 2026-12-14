@@ -28,6 +28,7 @@
         <button data-tab="timer" data-tip="Timer" aria-label="Timer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></button>
         <button data-tab="clip" data-tip="Clip" aria-label="Clip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg></button>
         <button data-tab="phone" data-tip="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></button>
+        <button data-tab="usage" data-tip="AI usage" aria-label="AI usage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l3.5-5"/></svg></button>
         <button data-tab="tools" data-tip="PDF" aria-label="PDF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/></svg></button>
       </div>
       <span class="big-time"></span>
@@ -129,6 +130,14 @@
         </div>
         <div class="ph-list"></div>
       </div>
+    </div>
+
+    <!-- Expanded on hover: "AI usage" tab. One row per coding assistant
+         (Claude Code, Codex, OpenCode), read from their log files on this PC
+         by src-tauri/src/usage.rs. Rows are drawn by renderUsage() in main.js. -->
+    <div class="view usage">
+      <div class="us-list"></div>
+      <div class="us-foot">From logs on this PC · nothing is sent anywhere</div>
     </div>
 
     <!-- Expanded on hover: "PDF" tab. Drop files on the notch or click a tool. -->
