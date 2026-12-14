@@ -14,6 +14,11 @@
 // - Before the first change, copy the original to settings.json.notchy-backup.
 // - Write to a temp file then rename, so a crash can't leave half a file.
 // Claude Code reads hooks when a session starts: sessions already open need a restart.
+//
+// Also the status line (statusline.rs), which gives the Usage tab Claude's REAL limit %:
+// - No "statusLine" in the file → add ours.
+// - Ours is there but points at an old notchy.exe (app moved/reinstalled) → fix the path.
+// - The user has their OWN status line → leave it alone (Usage tab keeps guessing).
 
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -23,7 +28,8 @@ const PORT_MARK: &str = "127.0.0.1:47821";
 /// Run at app start (on its own thread). Errors only go to the log.
 pub fn install() {
     let file = settings_file();
-    match install_into(&file) {
+    let status = crate::statusline::command();
+    match install_into(&file, status.as_deref()) {
         Ok(true) => eprintln!("notchy: added approval hooks to {}", file.display()),
         Ok(false) => {}
         Err(e) => eprintln!("notchy: couldn't add Claude hooks ({}): {e}", file.display()),
@@ -45,8 +51,8 @@ const HOOKS: [(&str, Option<&str>, &str, u32); 3] = [
     ("Stop", None, "/stop", 5),
 ];
 
-/// Returns Ok(true) if the file was changed.
-pub fn install_into(file: &Path) -> Result<bool, String> {
+/// Returns Ok(true) if the file was changed. `status_cmd` = our status line command.
+pub fn install_into(file: &Path, status_cmd: Option<&str>) -> Result<bool, String> {
     let existed = file.exists();
     let mut root: Value = if existed {
         let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
@@ -79,6 +85,15 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
         );
         list.push(Value::Object(entry));
         changed = true;
+    }
+
+    if let Some(cmd) = status_cmd {
+        let current = obj.get("statusLine").map(|s| s["command"].as_str().unwrap_or(""));
+        let ours_or_none = current.is_none_or(|c| c.contains(crate::statusline::FLAG));
+        if ours_or_none && current != Some(cmd) {
+            obj.insert("statusLine".into(), json!({ "type": "command", "command": cmd }));
+            changed = true;
+        }
     }
     if !changed {
         return Ok(false);
@@ -119,8 +134,8 @@ mod tests {
     #[test]
     fn hooks_added_to_missing_file_once() {
         let f = tmp("missing");
-        assert_eq!(install_into(&f), Ok(true));
-        assert_eq!(install_into(&f), Ok(false)); // second run: nothing to do
+        assert_eq!(install_into(&f, None), Ok(true));
+        assert_eq!(install_into(&f, None), Ok(false)); // second run: nothing to do
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
         assert_eq!(v["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"], 600);
         assert!(v["hooks"]["Stop"][0]["hooks"][0]["url"].as_str().unwrap().ends_with("/stop"));
@@ -131,7 +146,7 @@ mod tests {
         let f = tmp("keep");
         let original = r#"{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"beep"}]}]}}"#;
         std::fs::write(&f, original).unwrap();
-        assert_eq!(install_into(&f), Ok(true));
+        assert_eq!(install_into(&f, None), Ok(true));
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
         assert_eq!(v["model"], "opus");
         assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["command"], "beep"); // theirs kept
@@ -144,7 +159,26 @@ mod tests {
     fn hooks_broken_file_left_alone() {
         let f = tmp("broken");
         std::fs::write(&f, "{ oops").unwrap();
-        assert!(install_into(&f).is_err());
+        assert!(install_into(&f, None).is_err());
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "{ oops");
+    }
+
+    #[test]
+    fn hooks_statusline_added_fixed_or_left_alone() {
+        let f = tmp("status");
+        let ours = "C:/App/notchy.exe --notchy-statusline";
+        assert_eq!(install_into(&f, Some(ours)), Ok(true));
+        assert_eq!(install_into(&f, Some(ours)), Ok(false));
+        let read = |f: &Path| -> Value { serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap() };
+        assert_eq!(read(&f)["statusLine"]["command"], ours);
+        // App moved: our old entry gets the new path.
+        let moved = "D:/New/notchy.exe --notchy-statusline";
+        assert_eq!(install_into(&f, Some(moved)), Ok(true));
+        assert_eq!(read(&f)["statusLine"]["command"], moved);
+        // The user's own status line is never replaced.
+        let g = tmp("status-own");
+        std::fs::write(&g, r#"{"statusLine":{"type":"command","command":"~/my.sh"}}"#).unwrap();
+        install_into(&g, Some(ours)).unwrap();
+        assert_eq!(read(&g)["statusLine"]["command"], "~/my.sh");
     }
 }

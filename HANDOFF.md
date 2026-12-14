@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.8 Convert tab: more tools, pick 4, "More" grid)_
+_Last updated: 2026-12-14 (v0.8.1 real Claude limit % via the status line)_
 
 ## Done
 ### v0.1
@@ -267,3 +267,24 @@ _Last updated: 2026-12-14 (v0.8 Convert tab: more tools, pick 4, "More" grid)_
 - Next ideas from owner: (1) real live Claude quota % via Claude Code's status line (it gets
   5h/week % + reset times; forward to Notchy). (2) Notch feels "dead": more life/motion in UI.
   (3) Maybe: no uninstall yet (removing Notchy leaves the hooks; harmless, they just fail fast).
+
+## v0.8.1: REAL Claude limit % in the Usage tab (`src-tauri/src/statusline.rs`)
+- Claude Code gives its status line program the real `rate_limits` (5h + week %, reset
+  times; Pro/Max only, after the first reply). Notchy now IS that program:
+  `notchy.exe --notchy-statusline` (handled in main.rs before any window/single-instance code).
+  It saves the numbers to `<claude dir>/notchy-limits.json`, prints "Opus · 5h 37% · week 12%"
+  in Claude's status bar, exits. Works even when Notchy isn't running.
+- `claude_hooks.rs` adds `statusLine` to Claude's settings.json at start: only if there is
+  none, or ours with an old exe path (fixed). A user's OWN status line is never replaced
+  (then the tab keeps guessing). Path uses forward slashes; quoted only if it has spaces.
+- `usage.rs` `claude_live`: real numbers replace the guessed bars (no "~"); a window whose
+  reset time passed shows 0. Codex uses the same `put_real` helper now.
+- Verified here: `cargo test --release` 15 pass (new: statusline_text,
+  hooks_statusline_added_fixed_or_left_alone, usage_claude_live_limits_replace_guess);
+  clippy 0 warnings (Linux + Windows target); real binary piped fake JSON → right text + file;
+  headless app start wrote statusLine into a test settings.json.
+- NOT verified (owner's PC): Claude Code on Windows actually running the command (Git Bash vs
+  PowerShell; a username with spaces needs Git Bash), the numbers showing in the Usage tab,
+  no console window flashing. Restart open Claude sessions first.
+- Small follow-ups: numbers only update when Claude Code replies (claude.ai web use isn't
+  seen until then); usage tab "us-none" tip text still says Claude doesn't save its limit.

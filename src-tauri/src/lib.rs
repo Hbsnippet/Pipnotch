@@ -8,7 +8,11 @@ mod pdf;
 mod phone;
 mod settings;
 mod shot;
+mod statusline;
 mod usage;
+
+pub use statusline::FLAG as STATUSLINE_FLAG;
+pub use statusline::run as run_statusline;
 
 use std::sync::Arc;
 

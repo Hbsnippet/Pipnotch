@@ -60,6 +60,8 @@ black pill is drawn and clickable.
 - `pdf::allow_reveal` lets `pdf_reveal` open any file Notchy made (screenshots, uploads too).
 - `settings.rs` + `src/settings.html/.css/.js`: settings window (opened from the tray). Add new
   options to the `Settings` struct (with a default), the settings page, and `applySettings` in main.js.
+- `statusline.rs`: `notchy.exe --notchy-statusline` = Claude's status line; saves real limit % to
+  `<claude dir>/notchy-limits.json` for the usage tab. Added to Claude settings by `claude_hooks.rs`.
 - `usage.rs`: AI usage tab (`usage_read`): reads Claude Code/Codex/OpenCode log files. `cargo test usage`.
 - `guard.rs`: full-screen hiding, re-centering, always-on-top, Win32 window styles, `ready`.
 

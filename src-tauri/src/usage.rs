@@ -6,7 +6,9 @@
 //   Claude Code: %USERPROFILE%\.claude\projects\**\*.jsonl
 //                Every reply line has "usage" (token counts). Claude Code doesn't
 //                write your plan's "% used" to disk, so the bars are guesses
-//                from your own history (guess_meters).
+//                from your own history (guess_meters)... unless Notchy is Claude's
+//                status line (statusline.rs): then notchy-limits.json has the REAL
+//                5h + week % and those replace the guesses (claude_live).
 //   Codex CLI:   %USERPROFILE%\.codex\sessions\YYYY\MM\DD\rollout-*.jsonl
 //                "token_count" lines carry the REAL rate-limit % and reset time.
 //   OpenCode:    %USERPROFILE%\.local\share\opencode\storage\message\<session>\*.json
@@ -122,7 +124,48 @@ fn claude(home: &Path, now: i64) -> Tool {
         });
     }
     guess_meters(&mut t, items, now);
+    // Same folder as statusline::limits_file() (root = <claude dir>/projects).
+    claude_live(&mut t, &root.with_file_name("notchy-limits.json"), now);
     t
+}
+
+/// Real limits saved by our status line (statusline.rs) replace the guessed bars.
+fn claude_live(t: &mut Tool, file: &Path, now: i64) {
+    let Ok(text) = fs::read_to_string(file) else { return };
+    let Ok(v) = serde_json::from_str::<Value>(&text) else { return };
+    let at = v["at"].as_i64().unwrap_or(0);
+    for (key, label, window) in [("five_hour", "5h", BLOCK), ("seven_day", "week", WEEK)] {
+        let w = &v[key];
+        let Some(pct) = w["used_percentage"].as_f64() else { continue };
+        let resets_at = w["resets_at"].as_i64();
+        // Without a reset time, trust the number only for one window after it was saved.
+        if resets_at.is_none() && now - at > window {
+            continue;
+        }
+        put_real(t, Meter {
+            label: label.into(),
+            pct,
+            real: true,
+            resets_in: resets_at.map(|r| r - now),
+            ..Default::default()
+        });
+    }
+}
+
+/// Put a tool's own (real) limit bar in place of our guess for the same window.
+fn put_real(t: &mut Tool, mut m: Meter) {
+    // The window already reset since the number was saved: it's empty now.
+    if m.resets_in.is_some_and(|s| s <= 0) {
+        m.pct = 0.0;
+        m.resets_in = None;
+    }
+    match t.meters.iter_mut().find(|g| g.label == m.label) {
+        Some(g) => {
+            m.tokens = g.tokens;
+            *g = m;
+        }
+        None => t.meters.push(m),
+    }
 }
 
 // ---------- Shared: 5h + week bars from your own history ----------
@@ -248,26 +291,14 @@ fn codex(home: &Path, now: i64) -> Tool {
             // Older versions write "resets_in_seconds" (from that line's time),
             // newer ones "resets_at" (unix seconds).
             let reset_at = w["resets_at"].as_i64().or_else(|| w["resets_in_seconds"].as_i64().map(|s| ts + s));
-            let mut m = Meter {
+            // ...then Codex's own real numbers replace the guess for that window.
+            put_real(&mut t, Meter {
                 label: if mins >= 24 * 60 { "week".into() } else { format!("{}h", (mins / 60).max(1)) },
                 pct,
                 real: true,
                 resets_in: reset_at.map(|r| r - now),
                 ..Default::default()
-            };
-            // The window already reset since that line was written: it's empty now.
-            if m.resets_in.is_some_and(|s| s <= 0) {
-                m.pct = 0.0;
-                m.resets_in = None;
-            }
-            // ...then Codex's own real numbers replace the guess for that window.
-            match t.meters.iter_mut().find(|g| g.label == m.label) {
-                Some(g) => {
-                    m.tokens = g.tokens;
-                    *g = m;
-                }
-                None => t.meters.push(m),
-            }
+            });
         }
     }
     t
@@ -319,7 +350,7 @@ pub fn home_dir() -> PathBuf {
         .unwrap_or_default()
 }
 
-fn now() -> i64 {
+pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
@@ -524,5 +555,23 @@ mod tests {
         assert_eq!(c.meters[1].kind, "");
         assert!((c.meters[1].pct - 50.0).abs() < 0.01, "{}", c.meters[1].pct);
     }
-}
 
+    #[test]
+    fn usage_claude_live_limits_replace_guess() {
+        let dir = std::env::temp_dir().join(format!("notchy-live-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("notchy-limits.json");
+        let now = 1_000_000;
+        // 5h: still running. week: its reset time already passed -> empty bar.
+        fs::write(&f, format!(r#"{{"at":{},"five_hour":{{"used_percentage":23.5,"resets_at":{}}},"seven_day":{{"used_percentage":80,"resets_at":{}}}}}"#,
+            now - 60, now + 3600, now - 5)).unwrap();
+        let mut t = Tool::default();
+        t.meters.push(Meter { label: "5h".into(), pct: 50.0, tokens: 99, ..Default::default() });
+        claude_live(&mut t, &f, now);
+        assert_eq!(t.meters.len(), 2);
+        assert!(t.meters[0].real && t.meters[0].pct == 23.5 && t.meters[0].tokens == 99);
+        assert_eq!(t.meters[0].resets_in, Some(3600));
+        assert!(t.meters[1].real && t.meters[1].pct == 0.0 && t.meters[1].resets_in.is_none());
+    }
+}
