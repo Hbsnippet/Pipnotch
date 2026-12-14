@@ -273,6 +273,8 @@ listen("approval-closed", (id) => {
 function renderApproval() {
   const card = state.approvals[0];
   if (!card) return;
+  // card.agent = "Claude" or "Codex" (both send approvals to Notchy).
+  $(".ask-agent").textContent = card.agent || "Claude";
   $(".ask-project").textContent = card.project;
   $(".ask-summary").textContent = card.summary;
   $(".ask-summary").title = card.summary;
