@@ -134,6 +134,14 @@ _Last updated: 2026-12-14 (v0.7.1 usage tab buddies)_
   busiest block, and with one session that's itself). Now the bar only shows once there are
   3+ finished blocks (`MIN_PAST` in usage.rs); before that: "69K tokens this 5h · 4h left /
   Learning your limit…". Test `usage_first_session_has_no_guess`. Preview `?demo=usage-new`.
+- v0.7.2: Claude now always has 2 bars. 5h: % guess once 3 finished blocks exist, before that
+  the bar = time passed in the 5h window ("69K · 4h 21m"). week: last 7 days vs busiest earlier
+  7 days (Claude logs read 35 days back), needs 2 weeks of logs, before that "learning".
+  `Meter.kind` = ""/"time"/"learning", `Meter.tokens`. Tests: `cargo test --release usage`.
+- Buddies animate (fox sways, owl tilts, frog hops, all blink; bounce while live). Bars use
+  softer per-tool colours, weaker sweep, no glow.
+- Next idea: share the app with friends via GitHub Releases (repo is private, so Actions
+  artifacts need a GitHub login with repo access).
 - Owner confirmed on Windows: Claude Code row shows once a LOCAL Code session has run
   (cloud sessions leave no logs on the PC).
 

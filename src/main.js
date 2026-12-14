@@ -735,34 +735,39 @@ function shortTime(s) {
 
 // Tiny pixel "buddies": one per tool, plus a ghost for "nothing found".
 // Each is a 12x12 grid; every letter is a colour from PIX, "." is empty.
+// "K" = eye pixels: same black, but grouped so CSS can make them blink.
 // Drawn as an SVG of little squares so it stays sharp at any size.
 const PIX = { o: "#f0a884", d: "#c4683f", b: "#8fb8ff", n: "#4f74b8", g: "#a6e3a1", e: "#5ea85a",
-  w: "#f4f4f6", k: "#111114", y: "#ffd25a", p: "#ff9fb8", l: "#cfe0ff" };
+  w: "#f4f4f6", k: "#111114", K: "#111114", y: "#ffd25a", p: "#ff9fb8", l: "#cfe0ff" };
 const BUDDIES = {
   claude: [ // little fox
     ".o........o.", ".oo......oo.", ".odo....odo.", ".oooooooooo.",
-    "oooooooooooo", "ookoooookoo.", "oooowwwwoooo", ".oowwkkwwoo.",
+    "oooooooooooo", "ooKooooooKoo", "oooowwwwoooo", ".oowwkkwwoo.",
     "..owwwwwwo..", "...oooooo...", "...oo..oo...", "...dd..dd..."],
   codex: [ // round owl
     ".n........n.", ".nb......bn.", ".bbbbbbbbbb.", "bwwwbbbbwwwb",
-    "bwkwbbbbwkwb", "bwwwbyybwwwb", ".bbbbyybbbb.", ".bllllllllb.",
+    "bwKwbbbbwKwb", "bwwwbyybwwwb", ".bbbbyybbbb.", ".bllllllllb.",
     ".blllllllllb", ".bllllllllb.", "..bbbbbbbb..", "...yy..yy..."],
   opencode: [ // happy frog
-    ".www....www.", "wkkw....wkkw", "wwkw....wkww", "gggggggggggg",
+    ".www....www.", "wKKw....wKKw", "wwKw....wKww", "gggggggggggg",
     "gggggggggggg", "gpgggggggpgg", "ggkggggggkgg", "gggkkkkkkggg",
     ".gggggggggg.", ".eggggggge..", "ee.gg..gg.ee", "............"],
   none: [ // sleepy ghost
-    "....wwww....", "..wwwwwwww..", ".wwwwwwwwww.", ".wwkwwwwkww.",
-    "wwwkwwwwkwww", "wwpwwwwwwpww", "wwwwwkkwwwww", "wwwwwwwwwwww",
+    "....wwww....", "..wwwwwwww..", ".wwwwwwwwww.", ".wwKwwwwKww.",
+    "wwwKwwwwKwww", "wwpwwwwwwpww", "wwwwwkkwwwww", "wwwwwwwwwwww",
     "wwwwwwwwwwww", "wwwwwwwwwwww", "ww.ww..ww.ww", "w...w..w...w"],
 };
 function buddySvg(id, cls = "us-buddy") {
   const rows = BUDDIES[id] || BUDDIES.none;
-  let r = "";
+  let r = "", eyes = "";
   rows.forEach((row, y) => [...row].forEach((c, x) => {
-    if (PIX[c]) r += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${PIX[c]}"/>`;
+    const px = `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${PIX[c]}"/>`;
+    if (c === "K") eyes += px;
+    else if (PIX[c]) r += px;
   }));
-  return `<svg class="${cls}" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+  // Outer <span> moves (idle animation per buddy, see .us-buddy in styles.css),
+  // the eyes blink on their own timer.
+  return `<span class="${cls}" data-b="${id}"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true">${r}<g class="eye">${eyes}</g></svg></span>`;
 }
 
 let wasUsage = false;
@@ -807,8 +812,24 @@ function renderUsage(m) {
       }
       let meters = t.meters
         .map((mt) => {
-          const pct = Math.max(0, Math.min(100, mt.pct));
+          let pct = Math.max(0, Math.min(100, mt.pct));
           const left = mt.resets_in != null ? mt.resets_in - passed : null;
+          // Claude with little history (usage.rs "kind"):
+          //  "time": bar = how much of the 5h window has passed, + time left
+          //  "learning": week bar, empty, needs 2 weeks of logs
+          if (mt.kind === "time" || mt.kind === "learning") {
+            if (mt.kind === "time") pct = left > 0 ? Math.min(100, 100 - (left / 18000) * 100) : 0;
+            const val = mt.kind === "time"
+              ? (left > 0 ? `<b>${shortNum(mt.tokens)}</b> · ${shortTime(left)}` : "idle")
+              : `<b>${shortNum(mt.tokens)}</b> · learning`;
+            const tip = mt.kind === "time"
+              ? "How much of this 5-hour window has passed. A % estimate shows after a few sessions."
+              : "This week's tokens. A % estimate shows after 2 weeks of history.";
+            return `<div class="us-meter ${mt.kind}" title="${tip}">
+              <span class="us-lbl">${escapeHtml(mt.label)}</span>
+              <div class="us-bar"><i data-w="${pct}"></i></div>
+              <span class="us-val">${val}</span></div>`;
+          }
           // Our own estimate (Claude) is marked with "~" and a tip.
           const val = mt.real ? `<b>${Math.round(pct)}%</b>` : `<b>~${Math.round(pct)}%</b>`;
           const when = left != null && left > 0 ? ` · ${shortTime(left)}` : "";
@@ -1001,7 +1022,9 @@ if (!tauri && demo) {
     usage.at = Date.now();
     usage.data = { now: Math.floor(Date.now() / 1000), tools: [
       { id: "claude", name: "Claude Code", found: true, block_tokens: 69000, block_resets_in: 15660,
-        week_tokens: 69000, last_active: Math.floor(Date.now() / 1000) - 30, meters: [] },
+        week_tokens: 69000, last_active: Math.floor(Date.now() / 1000) - 30, meters: [
+          { label: "5h", kind: "time", tokens: 69000, resets_in: 15660 },
+          { label: "week", kind: "learning", tokens: 69000 }] },
     ] };
   }
   if (demo === "usage") {

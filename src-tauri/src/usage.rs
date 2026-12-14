@@ -27,6 +27,10 @@ const HOUR: i64 = 3600;
 const BLOCK: i64 = 5 * HOUR; // Claude/Codex short window = 5 hours
 const WEEK: i64 = 7 * 24 * HOUR;
 const LOOK_BACK: i64 = 8 * 24 * HOUR; // read files changed in the last 8 days
+const DAY: i64 = 24 * HOUR;
+// Claude's week estimate needs older history (busiest earlier week), so its
+// logs are read further back. Claude Code keeps ~30 days of logs by default.
+const CLAUDE_LOOK_BACK: i64 = 35 * DAY;
 
 /// One bar in the tab.
 #[derive(Serialize, Default, Debug, Clone)]
@@ -35,6 +39,12 @@ pub struct Meter {
     pub pct: f64,               // 0..100 (how full the bar is)
     pub real: bool,             // true = the tool's own limit %, false = our estimate
     pub resets_in: Option<i64>, // seconds until this window resets
+    // What the bar means when it isn't a % of a limit (Claude only):
+    //   ""         normal: pct = % used (real or our estimate)
+    //   "time"     not enough history to guess: pct = how much of the 5h window has passed
+    //   "learning" week bar before 2 weeks of history: empty bar, "learning"
+    pub kind: String,
+    pub tokens: u64, // tokens used in this window (shown next to the bar)
 }
 
 /// One row (one tool) in the tab.
@@ -42,8 +52,8 @@ pub struct Meter {
 pub struct Tool {
     pub id: String,
     pub name: String,
-    pub found: bool,
-    pub block_resets_in: Option<i64>, // seconds until the current 5h block ends (Claude)               // its log folder exists on this PC
+    pub found: bool,               // its log folder exists on this PC
+    pub block_resets_in: Option<i64>, // seconds until the current 5h block ends (Claude)
     pub meters: Vec<Meter>,        // 0, 1 or 2 bars
     pub block_tokens: u64,         // tokens in the last 5 hours / current block
     pub week_tokens: u64,          // tokens in the last 7 days
@@ -90,7 +100,7 @@ fn claude(home: &Path, now: i64) -> Tool {
     // several times while streaming, so skip repeats (message id + request id).
     let mut seen = HashSet::new();
     let mut items: Vec<(i64, u64)> = Vec::new();
-    for file in recent_files(&root, "jsonl", now) {
+    for file in recent_files(&root, "jsonl", now, CLAUDE_LOOK_BACK) {
         for_each_line(&file, "\"usage\"", |v| {
             let msg = &v["message"];
             let u = &msg["usage"];
@@ -129,28 +139,60 @@ fn claude(home: &Path, now: i64) -> Tool {
     }
     t.last_active = items.last().map(|x| x.0);
 
-    // Claude doesn't write its real limit to disk, so the bar is a guess:
-    // this block compared with the busiest FINISHED block. With too little
-    // history the guess is nonsense (your first session is "100%" of itself),
-    // so below MIN_PAST finished blocks we show no bar, only the token count
-    // (main.js then says "learning your limit").
+    // Claude doesn't write its real limits to disk, so both bars are guesses
+    // made from your own history ("~" in the tab):
+    //   5h:   this block vs your busiest FINISHED block (needs MIN_PAST of them).
+    //         Before that the bar shows how much of the 5h window has passed.
+    //   week: last 7 days vs your busiest earlier 7 days (needs 2 weeks of logs).
+    //         Before that the bar says "learning".
+    // A first session used to show "~100%" because it was compared with itself.
     const MIN_PAST: usize = 3;
     let current = blocks.last().filter(|b| now - b.0 < BLOCK).copied();
     let past = &blocks[..blocks.len() - current.is_some() as usize];
+    let mut five = Meter { label: "5h".into(), ..Default::default() };
     if let Some(b) = current {
         t.block_tokens = b.2;
         t.block_resets_in = Some(b.0 + BLOCK - now);
+        five.resets_in = t.block_resets_in;
+        five.tokens = b.2;
     }
     let busiest = past.iter().map(|b| b.2).max().unwrap_or(0);
     if past.len() >= MIN_PAST && busiest > 0 {
-        let mut meter = Meter { label: "5h".into(), ..Default::default() };
-        if let Some(b) = current {
-            meter.resets_in = t.block_resets_in;
-            // a new record block can go past the old busiest: cap at 100
-            meter.pct = (b.2 as f64 * 100.0 / busiest as f64).min(100.0);
-        }
-        t.meters.push(meter);
+        // a new record block can go past the old busiest: cap at 100
+        five.pct = (five.tokens as f64 * 100.0 / busiest as f64).min(100.0);
+    } else {
+        five.kind = "time".into();
+        five.pct = current.map_or(0.0, |b| (now - b.0) as f64 * 100.0 / BLOCK as f64);
     }
+    t.meters.push(five);
+
+    let mut week = Meter { label: "week".into(), tokens: t.week_tokens, ..Default::default() };
+    let first = items.first().map(|x| x.0);
+    match first.filter(|f| now - f >= 2 * WEEK) {
+        Some(f) => {
+            // tokens per day (day 0 = today), then the busiest 7-day run that
+            // ended before the current 7 days began
+            let days = ((now - f) / DAY + 1) as usize;
+            let mut per_day = vec![0u64; days];
+            for &(ts, n) in &items {
+                let d = ((now - ts).max(0) / DAY) as usize;
+                if d < days {
+                    per_day[d] += n;
+                }
+            }
+            let best = (7..=days.saturating_sub(7))
+                .map(|start| per_day[start..start + 7].iter().sum::<u64>())
+                .max()
+                .unwrap_or(0);
+            if best > 0 {
+                week.pct = (t.week_tokens as f64 * 100.0 / best as f64).min(100.0);
+            } else {
+                week.kind = "learning".into();
+            }
+        }
+        None => week.kind = "learning".into(),
+    }
+    t.meters.push(week);
     t
 }
 
@@ -169,7 +211,7 @@ fn codex(home: &Path, now: i64) -> Tool {
 
     // Newest rate-limit snapshot over all sessions: (time, rate_limits).
     let mut newest: Option<(i64, Value)> = None;
-    for file in recent_files(&root, "jsonl", now) {
+    for file in recent_files(&root, "jsonl", now, LOOK_BACK) {
         // Per session file: keep its last running total and the last 5 h use.
         let mut total: u64 = 0;
         let mut recent: u64 = 0;
@@ -209,6 +251,7 @@ fn codex(home: &Path, now: i64) -> Tool {
                 pct,
                 real: true,
                 resets_in: reset_at.map(|r| r - now),
+                ..Default::default()
             };
             // The window already reset since that line was written: it's empty now.
             if m.resets_in.map_or(false, |s| s <= 0) {
@@ -234,7 +277,7 @@ fn opencode(home: &Path, now: i64) -> Tool {
     }
     t.found = true;
     let mut cost = 0.0;
-    for file in recent_files(&root, "json", now) {
+    for file in recent_files(&root, "json", now, LOOK_BACK) {
         let Ok(text) = fs::read_to_string(&file) else { continue };
         let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
         if v["role"] != "assistant" {
@@ -280,7 +323,7 @@ fn modified(p: &Path) -> Option<i64> {
 }
 
 /// All files with this extension under `root` (any depth) changed in the last 8 days.
-fn recent_files(root: &Path, ext: &str, now: i64) -> Vec<PathBuf> {
+fn recent_files(root: &Path, ext: &str, now: i64, look_back: i64) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -289,7 +332,7 @@ fn recent_files(root: &Path, ext: &str, now: i64) -> Vec<PathBuf> {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else if p.extension().map_or(false, |x| x == ext) && modified(&p).map_or(false, |m| now - m < LOOK_BACK) {
+            } else if p.extension().map_or(false, |x| x == ext) && modified(&p).map_or(false, |m| now - m < look_back) {
                 out.push(p);
             }
         }
@@ -420,6 +463,8 @@ mod tests {
         assert_eq!(c.week_tokens, 2700);
         assert!((c.meters[0].pct - 25.0).abs() < 0.01); // 500 of the busiest 2000
         assert!(!c.meters[0].real);
+        assert_eq!(c.meters[0].kind, ""); // 3 finished blocks: a real guess
+        assert_eq!(c.meters[1].kind, "learning"); // only 4 days of logs
 
         assert_eq!(x.meters.len(), 2);
         assert_eq!((x.meters[0].label.as_str(), x.meters[0].pct), ("5h", 42.0));
@@ -431,7 +476,7 @@ mod tests {
     }
     // Only one session ever: no bar (it used to say "~100%"), just tokens.
     #[test]
-    fn usage_first_session_has_no_guess() {
+    fn usage_first_session_has_no_fake_100() {
         let home = std::env::temp_dir().join(format!("notchy-usage1-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
         let dir = home.join(".claude/projects/p");
@@ -442,9 +487,32 @@ mod tests {
             r#"{{"timestamp":"{ts}","requestId":"r","message":{{"id":"m","usage":{{"input_tokens":69000}}}}}}"#)).unwrap();
         let c = &read_all(&home, now).tools[0];
         let _ = fs::remove_dir_all(&home);
-        assert!(c.found && c.meters.is_empty());
+        assert!(c.found);
+        // 5h bar shows time passed in the window (about 10-70 of 300 min), week bar is "learning"
+        assert_eq!((c.meters[0].kind.as_str(), c.meters[1].kind.as_str()), ("time", "learning"));
+        assert!(c.meters[0].pct > 0.0 && c.meters[0].pct < 25.0); // window starts on the hour
         assert_eq!(c.block_tokens, 69000);
         assert!(c.block_resets_in.is_some());
+    }
+    // 3 weeks of logs: busiest earlier week = 7000 (1000/day), this week 3500 -> 50%
+    #[test]
+    fn usage_claude_week_guess() {
+        let home = std::env::temp_dir().join(format!("notchy-usage2-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let dir = home.join(".claude/projects/p");
+        fs::create_dir_all(&dir).unwrap();
+        let now = now();
+        let mut lines = Vec::new();
+        for d in 0..21i64 {
+            let n = if d < 7 { 500 } else { 1000 };
+            let ts = fmt(now - d * 86400 - 3600);
+            lines.push(format!(r#"{{"timestamp":"{ts}","requestId":"r{d}","message":{{"id":"m{d}","usage":{{"input_tokens":{n}}}}}}}"#));
+        }
+        fs::write(dir.join("s.jsonl"), lines.join("\n")).unwrap();
+        let c = &read_all(&home, now).tools[0];
+        let _ = fs::remove_dir_all(&home);
+        assert_eq!(c.meters[1].kind, "");
+        assert!((c.meters[1].pct - 50.0).abs() < 0.01, "{}", c.meters[1].pct);
     }
 }
 
