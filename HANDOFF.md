@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.7 notch animation + hover back to v0.8 exactly)_
+_Last updated: 2026-12-14 (v0.9.8 REAL animation fix: reduce-motion rule removed)_
 
 ## Done
 ### v0.1
@@ -454,3 +454,12 @@ _Last updated: 2026-12-14 (v0.9.7 notch animation + hover back to v0.8 exactly)_
 - Verified here: Windows cargo check clean, Chromium demos render, no JS errors.
   NOT verified: feel on the owner's PC.
 
+
+## v0.9.8: THE real reason the animation died since v0.9 (owner's 6th video)
+- Video: notch went line → fully open in ONE frame, and back, no motion at all.
+- Cause: v0.9 (2c79aa2) added `@media (prefers-reduced-motion: reduce)` setting every
+  transition to 0.01ms. The owner's Windows has "Animation effects" OFF, so WebView2 reports
+  reduce-motion → ALL animations off. v0.9.3–v0.9.7 changed the animation code, never this rule.
+- Fix: rule removed (comment in styles.css says why). Chromium test with reducedMotion
+  'reduce': notch is mid-animation 100 ms after a size change (was: already full size).
+- NOT verified: owner's PC. If anyone re-adds reduce-motion support, it must not touch the notch.
