@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.8 REAL animation fix: reduce-motion rule removed)_
+_Last updated: 2026-12-14 (v0.9.8: animation follows the Windows setting, owner decision)_
 
 ## Done
 ### v0.1
@@ -455,11 +455,12 @@ _Last updated: 2026-12-14 (v0.9.8 REAL animation fix: reduce-motion rule removed
   NOT verified: feel on the owner's PC.
 
 
-## v0.9.8: THE real reason the animation died since v0.9 (owner's 6th video)
-- Video: notch went line → fully open in ONE frame, and back, no motion at all.
-- Cause: v0.9 (2c79aa2) added `@media (prefers-reduced-motion: reduce)` setting every
-  transition to 0.01ms. The owner's Windows has "Animation effects" OFF, so WebView2 reports
-  reduce-motion → ALL animations off. v0.9.3–v0.9.7 changed the animation code, never this rule.
-- Fix: rule removed (comment in styles.css says why). Chromium test with reducedMotion
-  'reduce': notch is mid-animation 100 ms after a size change (was: already full size).
-- NOT verified: owner's PC. If anyone re-adds reduce-motion support, it must not touch the notch.
+## v0.9.8: why the animation "died" since v0.9 (owner's 6th video), DECIDED: keep as is
+- Video: notch went line → fully open in ONE frame, no motion at all.
+- Cause: styles.css `@media (prefers-reduced-motion: reduce)` (added v0.9, 2c79aa2) turns all
+  transitions off when Windows "Animation effects" is OFF. The owner's PC had it off.
+  v0.9.3–v0.9.7 changed animation code for nothing; the code was fine.
+- Owner turned Animation effects ON (Settings > Accessibility > Visual effects) → works.
+- OWNER'S DECISION: keep following the Windows setting (the rule STAYS). Don't remove it.
+- Possible next feature: Settings option "Animations: Follow Windows / Always on"
+  (default Follow Windows). If the owner says "no animation" again: check that Windows setting first.
