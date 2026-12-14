@@ -5,15 +5,18 @@
 //
 //   Claude Code: %USERPROFILE%\.claude\projects\**\*.jsonl
 //                Every reply line has "usage" (token counts). Claude Code doesn't
-//                write your plan's "% used" to disk, so we show the current
-//                5-hour block compared with your busiest block of the last 8 days.
+//                write your plan's "% used" to disk, so the bars are guesses
+//                from your own history (guess_meters).
 //   Codex CLI:   %USERPROFILE%\.codex\sessions\YYYY\MM\DD\rollout-*.jsonl
 //                "token_count" lines carry the REAL rate-limit % and reset time.
 //   OpenCode:    %USERPROFILE%\.local\share\opencode\storage\message\<session>\*.json
-//                One file per message with tokens + cost. No plan limits on disk.
+//                One file per message with tokens + cost. No plan limits on disk,
+//                so the same guessed bars as Claude.
+//
+// Every tool gets the same two bars: "5h" and "week".
 //
 // The page calls `usage_read` when the Usage tab opens and once a minute while
-// it stays open. Only files changed in the last 8 days are read, so it's quick.
+// it stays open. Only files changed in the last 35 days are read (HISTORY).
 
 use serde::Serialize;
 use serde_json::Value;
@@ -26,11 +29,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const HOUR: i64 = 3600;
 const BLOCK: i64 = 5 * HOUR; // Claude/Codex short window = 5 hours
 const WEEK: i64 = 7 * 24 * HOUR;
-const LOOK_BACK: i64 = 8 * 24 * HOUR; // read files changed in the last 8 days
 const DAY: i64 = 24 * HOUR;
-// Claude's week estimate needs older history (busiest earlier week), so its
-// logs are read further back. Claude Code keeps ~30 days of logs by default.
-const CLAUDE_LOOK_BACK: i64 = 35 * DAY;
+// The week estimate needs older history (busiest earlier week), so logs are
+// read 35 days back. Claude Code keeps ~30 days of logs by default.
+const HISTORY: i64 = 35 * DAY;
 
 /// One bar in the tab.
 #[derive(Serialize, Default, Debug, Clone)]
@@ -100,7 +102,7 @@ fn claude(home: &Path, now: i64) -> Tool {
     // several times while streaming, so skip repeats (message id + request id).
     let mut seen = HashSet::new();
     let mut items: Vec<(i64, u64)> = Vec::new();
-    for file in recent_files(&root, "jsonl", now, CLAUDE_LOOK_BACK) {
+    for file in recent_files(&root, "jsonl", now, HISTORY) {
         for_each_line(&file, "\"usage\"", |v| {
             let msg = &v["message"];
             let u = &msg["usage"];
@@ -119,6 +121,15 @@ fn claude(home: &Path, now: i64) -> Tool {
             items.push((ts, n));
         });
     }
+    guess_meters(&mut t, items, now);
+    t
+}
+
+// ---------- Shared: 5h + week bars from your own history ----------
+// Used by every tool, so all rows look the same. Claude and OpenCode never
+// write their real limits to disk; Codex does, and its real numbers replace
+// these guesses (see codex()). `items` = (unix time, tokens) per reply.
+fn guess_meters(t: &mut Tool, mut items: Vec<(i64, u64)>, now: i64) {
     items.sort_unstable();
 
     // 5-hour blocks, the same way Claude's limits count them: a block starts at
@@ -139,7 +150,7 @@ fn claude(home: &Path, now: i64) -> Tool {
     }
     t.last_active = items.last().map(|x| x.0);
 
-    // Claude doesn't write its real limits to disk, so both bars are guesses
+    // Real limits aren't on disk (except Codex), so both bars are guesses
     // made from your own history ("~" in the tab):
     //   5h:   this block vs your busiest FINISHED block (needs MIN_PAST of them).
     //         Before that the bar shows how much of the 5h window has passed.
@@ -193,7 +204,6 @@ fn claude(home: &Path, now: i64) -> Tool {
         None => week.kind = "learning".into(),
     }
     t.meters.push(week);
-    t
 }
 
 // ---------- Codex CLI ----------
@@ -211,32 +221,24 @@ fn codex(home: &Path, now: i64) -> Tool {
 
     // Newest rate-limit snapshot over all sessions: (time, rate_limits).
     let mut newest: Option<(i64, Value)> = None;
-    for file in recent_files(&root, "jsonl", now, LOOK_BACK) {
-        // Per session file: keep its last running total and the last 5 h use.
-        let mut total: u64 = 0;
-        let mut recent: u64 = 0;
+    let mut items: Vec<(i64, u64)> = Vec::new(); // (time, tokens) per turn
+    for file in recent_files(&root, "jsonl", now, HISTORY) {
         for_each_line(&file, "token_count", |v| {
             let p = &v["payload"];
             if p["type"] != "token_count" {
                 return;
             }
             let Some(ts) = v["timestamp"].as_str().and_then(parse_time) else { return };
-            if let Some(n) = p["info"]["total_token_usage"]["total_tokens"].as_u64() {
-                total = n;
-            }
-            if now - ts < BLOCK {
-                recent += p["info"]["last_token_usage"]["total_tokens"].as_u64().unwrap_or(0);
+            if let Some(n) = p["info"]["last_token_usage"]["total_tokens"].as_u64() {
+                items.push((ts, n));
             }
             if p["rate_limits"].is_object() && newest.as_ref().map_or(true, |(t0, _)| ts >= *t0) {
                 newest = Some((ts, p["rate_limits"].clone()));
             }
-            t.last_active = Some(t.last_active.map_or(ts, |a| a.max(ts)));
         });
-        if modified(&file).map_or(false, |m| now - m < WEEK) {
-            t.week_tokens += total;
-        }
-        t.block_tokens += recent;
     }
+    // Same 5h + week bars as the other tools first...
+    guess_meters(&mut t, items, now);
 
     if let Some((ts, rl)) = newest {
         for key in ["primary", "secondary"] {
@@ -258,7 +260,14 @@ fn codex(home: &Path, now: i64) -> Tool {
                 m.pct = 0.0;
                 m.resets_in = None;
             }
-            t.meters.push(m);
+            // ...then Codex's own real numbers replace the guess for that window.
+            match t.meters.iter_mut().find(|g| g.label == m.label) {
+                Some(g) => {
+                    m.tokens = g.tokens;
+                    *g = m;
+                }
+                None => t.meters.push(m),
+            }
         }
     }
     t
@@ -277,7 +286,8 @@ fn opencode(home: &Path, now: i64) -> Tool {
     }
     t.found = true;
     let mut cost = 0.0;
-    for file in recent_files(&root, "json", now, LOOK_BACK) {
+    let mut items: Vec<(i64, u64)> = Vec::new();
+    for file in recent_files(&root, "json", now, HISTORY) {
         let Ok(text) = fs::read_to_string(&file) else { continue };
         let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
         if v["role"] != "assistant" {
@@ -285,21 +295,17 @@ fn opencode(home: &Path, now: i64) -> Tool {
         }
         let Some(ms) = v["time"]["created"].as_i64() else { continue };
         let ts = ms / 1000;
-        if now - ts >= WEEK {
-            continue;
-        }
         let k = &v["tokens"];
         let n: u64 = [&k["input"], &k["output"], &k["reasoning"], &k["cache"]["read"], &k["cache"]["write"]]
             .iter()
             .map(|x| x.as_u64().unwrap_or(0))
             .sum();
-        t.week_tokens += n;
-        if now - ts < BLOCK {
-            t.block_tokens += n;
+        items.push((ts, n));
+        if now - ts < WEEK {
+            cost += v["cost"].as_f64().unwrap_or(0.0);
         }
-        cost += v["cost"].as_f64().unwrap_or(0.0);
-        t.last_active = Some(t.last_active.map_or(ts, |a| a.max(ts)));
     }
+    guess_meters(&mut t, items, now);
     t.week_cost = Some(cost);
     t
 }
@@ -322,7 +328,7 @@ fn modified(p: &Path) -> Option<i64> {
     Some(m.duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO).as_secs() as i64)
 }
 
-/// All files with this extension under `root` (any depth) changed in the last 8 days.
+/// All files with this extension under `root` (any depth) changed in the last `look_back` seconds.
 fn recent_files(root: &Path, ext: &str, now: i64, look_back: i64) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -473,6 +479,10 @@ mod tests {
         assert_eq!((x.block_tokens, x.week_tokens), (900, 900));
 
         assert_eq!((o.block_tokens, o.week_tokens, o.week_cost), (160, 160, Some(0.25)));
+        // every tool gets the same two bars: 5h + week
+        assert_eq!(o.meters.iter().map(|m| m.label.as_str()).collect::<Vec<_>>(), ["5h", "week"]);
+        assert_eq!(x.meters.iter().map(|m| m.label.as_str()).collect::<Vec<_>>(), ["5h", "week"]);
+        assert!(x.meters[0].real && o.meters[0].kind == "time");
     }
     // Only one session ever: no bar (it used to say "~100%"), just tokens.
     #[test]

@@ -138,6 +138,9 @@ _Last updated: 2026-12-14 (v0.7.1 usage tab buddies)_
   the bar = time passed in the 5h window ("69K · 4h 21m"). week: last 7 days vs busiest earlier
   7 days (Claude logs read 35 days back), needs 2 weeks of logs, before that "learning".
   `Meter.kind` = ""/"time"/"learning", `Meter.tokens`. Tests: `cargo test --release usage`.
+- v0.7.3: ALL tools now get the same 2 bars (5h + week) via `guess_meters` in usage.rs.
+  Codex's real limits (from its logs) replace the guess for the matching window.
+  All logs read 35 days back (`HISTORY`).
 - Buddies animate (fox sways, owl tilts, frog hops, all blink; bounce while live). Bars use
   softer per-tool colours, weaker sweep, no glow.
 - Next idea: share the app with friends via GitHub Releases (repo is private, so Actions

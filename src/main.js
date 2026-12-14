@@ -836,7 +836,7 @@ function renderUsage(m) {
           const cls = (mt.real ? "" : " guess") + (mt.real && pct >= 90 ? " full" : mt.real && pct >= 75 ? " warn" : "");
           const tip = mt.real
             ? `Used ${pct.toFixed(1)}% of the ${mt.label} limit` + (when ? `, resets in ${shortTime(left)}` : "")
-            : "Estimate: this 5-hour block compared with your busiest block in the last 8 days";
+            : (mt.label === "week" ? "Estimate: last 7 days compared with your busiest earlier week" : "Estimate: this 5-hour block compared with your busiest earlier block");
           return `<div class="us-meter${cls}" title="${escapeHtml(tip)}">
             <span class="us-lbl">${escapeHtml(mt.label)}</span>
             <div class="us-bar"><i data-w="${pct}"></i></div>
@@ -1034,10 +1034,11 @@ if (!tauri && demo) {
     usage.at = Date.now();
     usage.data = { now, tools: [
       { id: "claude", name: "Claude Code", found: true, block_tokens: 2.1e6, week_tokens: 48.3e6, last_active: now - 20,
-        meters: [{ label: "5h", pct: 62, real: false, resets_in: 7800 }] },
+        meters: [{ label: "5h", pct: 62, real: false, resets_in: 7800 }, { label: "week", pct: 55, real: false }] },
       { id: "codex", name: "Codex", found: true, block_tokens: 3.2e5, week_tokens: 4.1e6, last_active: now - 4000,
         meters: [{ label: "5h", pct: 81, real: true, resets_in: 2700 }, { label: "week", pct: 34, real: true, resets_in: 302400 }] },
-      { id: "opencode", name: "OpenCode", found: true, block_tokens: 0, week_tokens: 6.5e5, week_cost: 1.84, last_active: now - 90000, meters: [] },
+      { id: "opencode", name: "OpenCode", found: true, block_tokens: 0, week_tokens: 6.5e5, week_cost: 1.84, last_active: now - 90000,
+        meters: [{ label: "5h", kind: "time", tokens: 0 }, { label: "week", pct: 40, real: false, tokens: 6.5e5 }] },
     ] };
   }
   if (demo === "counting") {
