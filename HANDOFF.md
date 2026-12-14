@@ -82,6 +82,10 @@ _Last updated: 2026-12-14 (v0.6 Clip + Phone tabs)_
 - Branch `claude/epic-bohr-6a7ejv` has main merged in; Windows `cargo check` clean.
 
 - v0.6: Windows `cargo check` clean; browser screenshots of Clip/Phone tabs + phone page ok.
+  `cargo test phone` passes. Linux run with `NOTCHY_PHONE_START=1` (prints the phone URL):
+  real phone page in Chromium uploaded 2×5 MB files byte-identical (second saved as "(2)"),
+  text send ok, wrong secret → 404, `../../evil.exe` name stays inside Downloads\Notchy.
+  NOT tested here: screenshots + clipboard watcher (Windows-only code paths).
 
 ## Not verified yet (needs the owner's Windows PC)
 - v0.6: Windows Firewall prompt on first Phone tab open (must allow "Private networks");

@@ -90,6 +90,14 @@ pub fn run() {
             guard::start(handle.clone(), window);
             media::start(handle.clone());
             clip::start(handle.clone());
+            // Testing aid: NOTCHY_PHONE_START=1 starts the phone receiver at
+            // launch and prints its address (no clicking needed).
+            if std::env::var_os("NOTCHY_PHONE_START").is_some() {
+                match phone::phone_start(handle.clone()) {
+                    Ok(s) => eprintln!("notchy: phone url {}", s.url),
+                    Err(e) => eprintln!("notchy: phone failed: {e}"),
+                }
+            }
             approvals::start(handle);
             Ok(())
         })

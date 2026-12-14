@@ -145,9 +145,11 @@ fn save_file(
     if length.map(|l| l as u64 > MAX_FILE).unwrap_or(false) {
         return Err("File is too big (4 GB max)".into());
     }
+    // Downloads folder; if Windows can't tell us, use <home>\Downloads.
     let dir = app
         .path()
         .download_dir()
+        .or_else(|_| app.path().home_dir().map(|h| h.join("Downloads")))
         .map_err(|e| e.to_string())?
         .join("Notchy");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
