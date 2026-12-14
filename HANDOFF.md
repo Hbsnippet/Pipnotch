@@ -293,4 +293,13 @@ _Last updated: 2026-12-14 (v0.8.1 real Claude plan limits via the status line)_
   doesn't seem to run the status line → still guesses. Open choice for the owner: install terminal
   Claude Code, or read the real % from the unofficial OAuth usage endpoint (undocumented, goes
   online, reads the login token; breaks the tab's "nothing is sent" promise), or leave it.
+- Owner checked: NO `%USERPROFILE%\.claude\.credentials.json` (desktop app only). Owner wants
+  real % "whatever the way". Researched what a popular open-source usage app does for Claude:
+  (a) `GET https://api.anthropic.com/api/oauth/usage` with `Authorization: Bearer <accessToken
+  from .credentials.json claudeAiOauth>` + `anthropic-beta: oauth-2025-04-20` → `five_hour` /
+  `seven_day` {utilization, resets_at}; (b) claude.ai browser cookies; (c) `claude /usage`.
+  PLAN (next session): owner installs terminal Claude Code once + logs in (creates the
+  credentials file), then Notchy does (a) every ~2 min when the usage tab is open, refreshes
+  the token when expired (check how CLI does it; never write the file if unsure), falls back
+  to status line / guesses. Change the tab's "nothing is sent anywhere" footer.
 - Next: owner idea (2) more life/motion in the notch UI.
