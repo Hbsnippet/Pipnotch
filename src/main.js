@@ -101,81 +101,17 @@ function mode() {
   return "idle";
 }
 
-// ---------- Smooth size changes (v0.9.4) ----------
-// The notch used to animate width/height in CSS. That makes the browser re-do the layout
-// every frame, so whenever the page was busy (new usage numbers, music update…) the notch
-// froze for a few frames and then jumped. Now:
-//   1. #notch gets its size at once (inline style; growing = the new size, shrinking =
-//      stays big until the animation ends, so old content doesn't squash);
-//   2. the black shape (.bg) starts scaled to look like the OLD size and animates
-//      transform: scale to the NEW size. Transforms run on the GPU compositor, at the
-//      screen's refresh rate, without waiting for JavaScript.
-let shape = null; // { w, h, r } = the layout size #notch has right now
-let shapeTimer = 0;
-let sizeAnim = ""; // "growing" / "shrinking" while the shape animates (CSS uses it)
-const RESIZE_MS = 420; // same as the 0.42s in the transition below
-let shapeToken = 0;
-// `ready` = promise that resolves once Rust has made room for the new size (window
-// region, hover.rs). The grow animation starts only then, so it's never cut off.
-function resizeNotch(w, h, r, ready) {
-  const bg = notch.querySelector(".bg");
-  const set = (sw, sh, sr) => {
-    notch.style.width = sw + "px";
-    notch.style.height = sh + "px";
-    notch.style.setProperty("--r", sr + "px");
-    shape = { w: sw, h: sh, r: sr };
-  };
-  clearTimeout(shapeTimer);
-  if (!shape) { set(w, h, r); return; } // first draw: no animation
-  // What the user sees right now (mid-animation included).
-  const box = bg.getBoundingClientRect();
-  const vw = Math.max(1, box.width), vh = Math.max(1, box.height);
-  // Layout box for the animation: big enough for both old and new looks.
-  const lw = Math.max(vw, w), lh = Math.max(vh, h);
-  const grows = lw === w && lh === h;
-  set(Math.round(lw), Math.round(lh), grows ? r : shape.r);
-  // Going down to a small pill: hide the new small content until the shape is small.
-  // growing: content waits a moment so it doesn't stick out of the still-small shape.
-  // shrinking to a small pill: new small content waits until the shape is small.
-  notch.classList.remove("growing", "shrinking");
-  sizeAnim = grows ? "growing" : h <= 40 ? "shrinking" : "";
-  if (sizeAnim) notch.classList.add(sizeAnim);
-  // Start: looks exactly like the old size (no visible change yet).
-  bg.style.transition = "none";
-  bg.style.transform = `scale(${vw / shape.w}, ${vh / shape.h})`;
-  const token = ++shapeToken;
-  const lw2 = shape.w, lh2 = shape.h;
-  const go = () => {
-    if (token !== shapeToken) return; // a newer resize took over
-    bg.getBoundingClientRect(); // apply the start size before animating
-    bg.style.transition = `transform ${RESIZE_MS}ms var(--ease)`;
-    bg.style.transform = `scale(${w / lw2}, ${h / lh2})`;
-    shapeTimer = setTimeout(finish, RESIZE_MS + 20);
-  };
-  // Growing: wait for Rust (a few ms; give up waiting after 60 ms). Shrinking: go now.
-  if (grows && ready) {
-    let started = false;
-    const once = () => { if (!started) { started = true; go(); } };
-    ready.then(once, once);
-    setTimeout(once, 60);
-  } else go();
-  function finish() {
-    // Animation done: real size = target size, no scale.
-    bg.style.transition = "none";
-    bg.style.transform = "none";
-    set(w, h, r);
-    sizeAnim = "";
-    notch.classList.remove("growing", "shrinking");
-  }
-}
-
+// ---------- Notch size ----------
+// v0.9.6: back to the original (pre-v0.9) way the owner called "smooth": CSS animates
+// #notch width/height/radius (0.42s springy, styles.css) and the content cross-fades.
+// The v0.9.4 "GPU scale" trick looked worse on the real PC: content blanked out on every
+// tab switch, the corners got stretched, and open/close popped instead of growing.
 let lastMode = null;
 let lastRect = "";
 let lastPinned = null;
 function render() {
   const m = mode();
   notch.className = m;
-  if (sizeAnim) notch.classList.add(sizeAnim); // className just wiped it
   notch.classList.toggle("is-playing", !!music()?.playing);
   notch.classList.toggle("no-media", !music());
   notch.classList.toggle("dragging", state.dragging);
@@ -207,9 +143,8 @@ function render() {
     lastRect = SIZES[m].join();
     const [w, h] = SIZES[m];
     // Tell Rust which rectangle is "the notch" (hover + the window's clickable/drawn
-    // area), then animate to the new size (waits for Rust when growing).
-    const ready = invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: 0, w, h } });
-    resizeNotch(w, h, m === "line" ? 6 : h <= 40 ? 14 : 26, ready);
+    // area). Height/width themselves come from the CSS class (animated there).
+    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: 0, w, h } });
   }
   {
     // Only tell Rust when it actually changes (not on every tab switch).

@@ -26,11 +26,18 @@ html, body {
   transform: translateX(-50%);
   /* Flat top (glued to the screen edge), round bottom: like a real notch. */
   border-radius: 0 0 var(--r) var(--r);
-  /* NO width/height transition here (v0.9.4). Animating width/height re-lays-out the page
-     every frame, so any busy moment froze the notch and then it jumped (owner's video).
-     Now main.js (resizeNotch) sets the size at once and animates .bg with transform:
-     scale, which the GPU runs on its own = smooth even when the page is busy.
-     Sizes per state (JS reads the same numbers from SIZES; JS sets them inline). */
+  background: #000;
+  overflow: hidden;
+  /* Small shadow: on Windows nothing is drawn more than 18px outside the pill
+     (window region, hover.rs), so a bigger one would be cut off. */
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  /* v0.9.6: the original springy size animation is back (the owner's "peak" feel).
+     The v0.9.4 GPU-scale replacement made tab switches blank and open/close pop. */
+  transition:
+    width 0.42s var(--ease),
+    height 0.42s var(--ease),
+    border-radius 0.42s var(--ease);
+  /* Sizes per state (JS reads the same numbers from SIZES). */
   --r: 14px;
   width: 190px;
   height: 32px;
@@ -47,24 +54,7 @@ html, body {
 #notch.approval { width: 480px; height: 124px; --r: 26px; }
 /* Auto-hide: just a small plain black notch at the top. Hover it to open. */
 #notch.line { width: 120px; height: 8px; --r: 6px; }
-#notch .bg {
-  position: absolute; inset: 0; background: #000;
-  border-radius: 0 0 var(--r) var(--r);
-  /* Soft shadow + a faint light edge at the bottom so it reads as an object, not a hole. */
-  /* Small shadow: on Windows nothing is drawn more than 18px outside the pill
-     (window region, hover.rs), so a bigger shadow would be cut off. */
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
-  transform-origin: 50% 0; /* grows down and to both sides, top stays glued */
-  will-change: transform;
-}
-#notch.line .bg { box-shadow: none; }
-/* Each view clips its own content to the rounded shape (#notch itself doesn't clip,
-   so the springy overshoot of .bg isn't cut off). */
-#notch .view { overflow: hidden; border-radius: 0 0 var(--r) var(--r); }
-/* Shrinking to a small pill: the new small content waits until the shape has shrunk
-   (it's laid out in the big box until then). */
-#notch.shrinking .view { opacity: 0 !important; transition: opacity 0.12s ease; }
-#notch.growing .view { transition-delay: 0.17s !important; }
+#notch.line { box-shadow: none; }
 
 /* Each "view" is stacked on top of the others; only the active one shows. */
 .view {
@@ -552,14 +542,7 @@ html, body {
    Small, calm movements so the notch feels alive without being distracting.
    Everything here is CSS only; turned off for "reduce motion" users at the end. */
 
-/* Views slide in a few pixels instead of just fading. NO blur filter: in this
-   see-through window a blur on every view made all animations laggy (v0.9 bug). */
-.view { transform: translateY(-4px);
-  transition: opacity 0.2s ease, transform 0.3s var(--soft); }
-#notch.idle .compact, #notch.playing .compact, #notch.alert .compact,
-#notch.expanded .big, #notch.counting .compact, #notch.tools .tools,
-#notch.timer .timer, #notch.clip .clip, #notch.phone .phone, #notch.usage .usage,
-#notch.approval .ask { transform: none; transition-delay: 0.05s; }
+/* Views just cross-fade (v0.9.6: the slide-in + blur were removed, they made it laggy). */
 /* Hidden views are only see-through (opacity 0), so their forever-animations (phone dot,
    usage buddies…) kept running and the window redrew non-stop = lag. Pause them unless
    that view is the one showing. */
@@ -568,8 +551,6 @@ html, body {
 #notch.expanded .big *, #notch.counting .compact *, #notch.tools .tools *,
 #notch.timer .timer *, #notch.clip .clip *, #notch.phone .phone *, #notch.usage .usage *,
 #notch.approval .ask *, .header * { animation-play-state: running !important; }
-/* The header (tabs) stays put while switching tabs: no slide, only fade. */
-.header { transform: none; }
 
 
 /* Tabs: one pill slides behind the active icon (instead of jumping). Order in

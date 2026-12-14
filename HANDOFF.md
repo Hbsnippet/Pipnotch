@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.5 no more click-through toggling on Windows)_
+_Last updated: 2026-12-14 (v0.9.6 old smooth notch animation restored)_
 
 ## Done
 ### v0.1
@@ -425,3 +425,17 @@ _Last updated: 2026-12-14 (v0.9.5 no more click-through toggling on Windows)_
   the growing pill is never clipped by the old region. Closing: old content fades in 0.12 s.
   Chromium test: open → close at 200 ms → reopen at 330 ms → close: size changes every frame,
   no snapping, no JS errors.
+
+## v0.9.6: old smooth animation back (owner: "not smooth at all, earlier it was peak")
+- Owner's video (v0.9.5b): on every tab switch the content blanked out ~200 ms; open/close
+  popped instead of growing. Both from the v0.9.4 GPU-scale `.bg` trick (+ `growing`/`shrinking`
+  delays, view slide-in). Scaling also stretched the round corners.
+- Undone: `resizeNotch`, `.bg`, `growing`/`shrinking`, view slide-in. Back to the pre-v0.9 way:
+  CSS transition on #notch width/height/radius (0.42s springy), views cross-fade (0.18s).
+- KEPT: Windows window region from v0.9.5 (hover.rs, fixes the click-through flicker; shrink
+  keeps the old region 480 ms, matching the 0.42s animation), blur removed, hidden-view
+  animations paused, tab pill, to-do, approval colours.
+- Verified here: Chromium demos render, no JS errors, size changes every frame with overshoot.
+  NOT verified: feel on the owner's PC. If it's still not smooth, next suspect = the window
+  region (try a build of 471ac56/13b97aa^ frontend vs now to compare).
+
