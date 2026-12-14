@@ -89,11 +89,17 @@ tickClock();
 
 // ---------- Hover ----------
 let collapseTimer = null;
+let expandTimer = null;
 listen("hover", (inside) => {
   clearTimeout(collapseTimer);
+  clearTimeout(expandTimer);
   if (inside) {
-    state.hovering = true;
-    render();
+    // Wait a moment before opening, so flicking the mouse up to a browser
+    // tab or a close button doesn't pop the notch open by accident.
+    expandTimer = setTimeout(() => {
+      state.hovering = true;
+      render();
+    }, 150);
   } else {
     // Small delay so a mouse wiggle at the edge doesn't flicker.
     collapseTimer = setTimeout(() => {
@@ -229,3 +235,6 @@ if (!tauri && demo) {
   render();
 }
 render();
+
+// Everything is drawn: now Rust can show the window (no white flash).
+requestAnimationFrame(() => invoke("ready"));

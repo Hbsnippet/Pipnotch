@@ -1,4 +1,5 @@
 mod approvals;
+mod guard;
 mod hover;
 mod media;
 
@@ -6,7 +7,7 @@ use std::sync::Arc;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{LogicalPosition, Manager};
+use tauri::Manager;
 
 /// Size of the (mostly invisible) notch window, in logical pixels.
 /// It has to fit the biggest expanded panel.
@@ -15,6 +16,9 @@ pub const WIN_H: f64 = 260.0;
 
 pub fn run() {
     tauri::Builder::default()
+        // Starting Notchy again while it runs does nothing (no second notch).
+        .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
+        .manage(guard::Ready::default())
         .manage(Arc::new(hover::HoverState::default()))
         .manage(media::MediaCache::default())
         .manage(approvals::Approvals::default())
@@ -24,19 +28,16 @@ pub fn run() {
             media::get_media,
             media::media_control,
             approvals::resolve_approval,
+            guard::ready,
         ])
         .setup(|app| {
             let window = app.get_webview_window("notch").expect("notch window");
 
-            // Put the window at the top-center of the main screen.
-            if let Some(monitor) = window.primary_monitor()? {
-                let scale = monitor.scale_factor();
-                let pos = monitor.position().to_logical::<f64>(scale);
-                let size = monitor.size().to_logical::<f64>(scale);
-                let x = pos.x + (size.width - WIN_W) / 2.0;
-                window.set_position(LogicalPosition::new(x, pos.y))?;
+            // Top-center of the main screen. The page calls `ready` to show it.
+            if let Some(pos) = guard::target_position(&window) {
+                window.set_position(pos)?;
             }
-            window.show()?;
+            guard::setup_window(&window);
 
             // Tray icon, so you can quit (the notch has no taskbar button).
             let quit = MenuItem::with_id(app, "quit", "Quit Notchy", true, None::<&str>)?;
@@ -54,7 +55,8 @@ pub fn run() {
 
             let handle = app.handle().clone();
             let hover_state = app.state::<Arc<hover::HoverState>>().inner().clone();
-            hover::start(handle.clone(), window, hover_state);
+            hover::start(handle.clone(), window.clone(), hover_state);
+            guard::start(handle.clone(), window);
             media::start(handle.clone());
             approvals::start(handle);
             Ok(())
