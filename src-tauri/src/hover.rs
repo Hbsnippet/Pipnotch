@@ -37,6 +37,14 @@ pub struct HoverState {
 /// easy to hit when you slam the mouse into the top edge of the screen.
 const SLOP: f64 = 6.0;
 
+/// While you drag files (mouse button held), this bigger area at the top
+/// center accepts them, even if the notch is only a thin line. Windows only
+/// asks a window "do you want this drop?" if the window takes the mouse, and
+/// we're click-through most of the time, so a drag used to get the
+/// "not allowed" cursor unless it hit the tiny pill exactly.
+const DROP_ZONE_W: f64 = 460.0;
+const DROP_ZONE_H: f64 = 90.0;
+
 pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
     thread::spawn(move || {
         let mut inside_before = false;
@@ -72,6 +80,15 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
                 && ly >= r.y - SLOP
                 && ly <= r.y + r.h + SLOP;
 
+            // Mouse button held = maybe dragging files toward the notch.
+            // Taking the mouse here is harmless for other drags (moving a
+            // window, selecting text): the app you started in keeps the mouse
+            // until you let go. Only file drags get "drag-enter" (Tauri).
+            let near_for_drop = crate::guard::left_button_down()
+                && (lx - crate::WIN_W / 2.0).abs() <= DROP_ZONE_W / 2.0
+                && ly >= -SLOP
+                && ly <= DROP_ZONE_H;
+
             if inside != inside_before {
                 inside_before = inside;
                 let _ = app.emit("hover", inside);
@@ -81,7 +98,7 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
             // and only when the answer actually changes. (Before, other code
             // also flipped it, e.g. clicking a tab made the window click-through
             // while the mouse was still on it, so clicks fell to the desktop.)
-            let want = inside || pinned;
+            let want = inside || pinned || near_for_drop;
             if want != clickable {
                 clickable = want;
                 set_clickable(&window, want);

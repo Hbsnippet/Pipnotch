@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.6.1 drop asks what to do)_
+_Last updated: 2026-12-14 (v0.6.2 auto-hide line, drop zone, full-screen fix)_
 
 ## Done
 ### v0.1
@@ -79,6 +79,22 @@ _Last updated: 2026-12-14 (v0.6.1 drop asks what to do)_
   Unpicked drops are forgotten 30 s after the drop if the mouse is away.
 - Verified here: browser test (fake drop, early click ignored, later click runs, stays open),
   screenshots `?demo=tools-staged` / `tools-working`. NOT verified: real drag from Explorer.
+
+## v0.6.2: owner's bug reports from their PC
+- **Drag & drop showed "not allowed"**: the window is click-through except over the pill, and
+  Windows only offers a drop to a window that takes the mouse. Now, while the left mouse button
+  is held, a 460×90 zone at top-center takes the mouse (`hover.rs` DROP_ZONE, `guard::left_button_down`
+  = GetAsyncKeyState). File drags get Tauri's drag-enter → PDF tab "What should I do with X?".
+- **Progress bar while the file picker was still open**: new `state.picking`; the bar
+  ("working") shows only after files are chosen. Picker open = "Pick files for Compress…".
+- **Notch covered browser tabs/close buttons**: new setting **Auto-hide** (default on). When
+  nothing urgent, the notch is a thin 140×6 line (green tint = music, orange = timer running);
+  hover it to open. Alerts and approvals still show full. Mode `line` in main.js/styles.css.
+- **Notch over full-screen YouTube**: Chrome/Edge/Brave stay "maximized" in video full screen
+  and only drop the title bar; we skipped all maximized windows. Now maximized counts as
+  full screen if it has no title bar (WS_CAPTION) and covers the monitor (`guard.rs`).
+- Verified here: Windows `cargo check` clean; browser screenshots `?demo=line|tools-picking`.
+  NOT verified (owner's PC): real drag from Explorer, YouTube full screen hides it, line hover feel.
 
 ## Verified
 - `cargo check` for Windows: clean, no warnings.

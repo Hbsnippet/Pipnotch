@@ -94,6 +94,18 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
     });
 }
 
+/// Is the left mouse button held right now (anywhere, any app)?
+pub fn left_button_down() -> bool {
+    #[cfg(windows)]
+    {
+        win::left_button_down()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 fn is_fullscreen_app_in_front(window: &WebviewWindow) -> bool {
     #[cfg(windows)]
     {
@@ -115,8 +127,15 @@ mod win {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsZoomed,
         SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, GWL_STYLE, WS_CAPTION, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW,
     };
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+
+    pub fn left_button_down() -> bool {
+        // High bit set = the button is down right now.
+        unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16 & 0x8000 != 0 }
+    }
 
     // Tauri's window handle comes from a different version of the `windows`
     // crate, so we pass the raw pointer and wrap it in our own HWND type.
@@ -142,7 +161,10 @@ mod win {
 
     /// True if the window in front covers the whole screen the notch is on,
     /// like a game, a full-screen video, or a browser in F11 mode.
-    /// Maximized windows don't count (they're "zoomed", not full screen).
+    /// Maximized windows don't count, as long as they still have a title bar.
+    /// (Chrome/Edge/Brave keep a window "maximized" when a YouTube video goes
+    /// full screen; they only remove the title bar. Before, we skipped every
+    /// maximized window, so the notch stayed on top of full-screen videos.)
     pub fn fullscreen_app_in_front(ours: Raw) -> bool {
         let ours = HWND(ours);
         unsafe {
@@ -161,7 +183,9 @@ mod win {
             ) {
                 return false;
             }
-            if IsZoomed(fg).as_bool() {
+            let style = GetWindowLongPtrW(fg, GWL_STYLE) as u32;
+            let has_title_bar = style & WS_CAPTION.0 == WS_CAPTION.0;
+            if IsZoomed(fg).as_bool() && has_title_bar {
                 return false;
             }
 

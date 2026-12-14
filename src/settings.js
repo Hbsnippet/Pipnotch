@@ -30,7 +30,7 @@ inputs.forEach((el) => el.addEventListener("change", save));
 invoke("get_settings").then((s) => {
   // Browser preview (no Tauri): show the defaults.
   settings = s || {
-    launch_at_startup: true, hide_in_fullscreen: true, hover_delay_ms: 150,
+    launch_at_startup: true, hide_in_fullscreen: true, auto_hide: true, hover_delay_ms: 150,
     show_music: true, claude_alerts: true, clipboard_history: true,
   };
   show();

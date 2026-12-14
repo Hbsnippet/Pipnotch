@@ -16,6 +16,7 @@ const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
 // Same sizes as styles.css, so we can tell Rust where the notch is
 // without waiting for the animation to finish.
 const SIZES = {
+  line: [140, 6], // "auto-hide": just a thin line until you hover
   idle: [190, 32],
   playing: [250, 32],
   alert: [320, 32],
@@ -46,6 +47,7 @@ const state = {
   dragging: false, // files are being dragged over the notch
   staged: [], // dropped file paths waiting for a tool
   busy: null, // tool name while picking/working
+  picking: false, // the file picker is open (nothing is being worked on yet)
   result: null, // { ok, message, detail, output } from the last job
   dropAt: 0, // when files were last dropped (to ignore the drop's own mouse-up)
   doneUntil: 0, // keep the notch open to show a finished job until then
@@ -56,7 +58,7 @@ const state = {
   phone: null, // { url, qr } once the phone receiver runs, or { error }
   received: null, // last thing from the phone: { kind, name, detail, output }
   // Defaults until Rust sends the saved settings.
-  settings: { hover_delay_ms: 150, show_music: true, claude_alerts: true, clipboard_history: true },
+  settings: { auto_hide: true, hover_delay_ms: 150, show_music: true, claude_alerts: true, clipboard_history: true },
 };
 
 // The music to show, or null if there's none or Music is turned off.
@@ -86,6 +88,10 @@ function mode() {
     return state.tab === "media" ? "expanded" : state.tab;
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
+  // Auto-hide: shrink to a thin line so the notch never covers browser tabs
+  // or close buttons. Hover the line to open it. (The line is tinted green
+  // while music plays and orange while a timer runs, see styles.css.)
+  if (state.settings.auto_hide) return "line";
   if (activeClock()) return "counting";
   if (music()) return "playing";
   return "idle";
@@ -102,7 +108,11 @@ function render() {
   notch.classList.toggle("tm-stopwatch", clocks.kind === "stopwatch");
   notch.classList.toggle("tm-running", shownClock().running);
   notch.classList.toggle("choosing", state.staged.length > 0 && !state.busy);
-  notch.classList.toggle("working", !!state.busy);
+  // "working" (sliding bar) only once files are chosen, not while the
+  // file picker is still open.
+  notch.classList.toggle("working", !!state.busy && !state.picking);
+  notch.classList.toggle("picking", state.picking);
+  notch.classList.toggle("clock-running", !!activeClock());
 
   // While asking for approval or a PDF choice (or working on one), stay
   // clickable even if the mouse is away.
@@ -470,7 +480,14 @@ async function runTool(tool) {
     // Use the dropped files if they fit this tool, otherwise ask for files.
     let paths = fits(tool, state.staged) ? state.staged : null;
     if (!paths) {
-      paths = (await invoke("pdf_pick", { tool })) || [];
+      // Picker open: say "pick files", no progress bar yet.
+      state.picking = true;
+      render();
+      try {
+        paths = (await invoke("pdf_pick", { tool })) || [];
+      } finally {
+        state.picking = false;
+      }
       if (!paths.length) return; // cancelled
     }
     if (!state.busyWhat) state.busyWhat = paths.length === 1 ? baseName(paths[0]) : `${paths.length} files`;
@@ -515,7 +532,10 @@ function renderTools() {
   const box = $(".tool-status");
   const r = state.result;
   let icon = "", html, canShow = false, canClear = false;
-  if (state.busy) {
+  if (state.picking) {
+    const name = document.querySelector(`[data-tool="${state.busy}"]`)?.textContent.trim() || "";
+    html = `Pick files for <b>${escapeHtml(name)}</b> in the window that opened`;
+  } else if (state.busy) {
     const what = state.busyWhat ? ` <b>${escapeHtml(state.busyWhat)}</b>` : "";
     html = escapeHtml(BUSY_TEXT[state.busy] || "Working…").replace(/…$/, "") + what + "…";
   } else if (state.dragging) {
@@ -797,6 +817,15 @@ if (!tauri && demo) {
     clocks.timer = { running: true, setMs: 1500000, leftMs: 0, endAt: Date.now() + 754000 };
   }
   if (demo === "tools-staged") state.staged = ["C:\\Users\\me\\Downloads\\invoice.pdf"];
+  if (demo === "line") {
+    state.media = { playing: true, title: "x", artist: "y", track_id: "t" };
+  }
+  if (demo === "tools-picking") {
+    state.hovering = true;
+    state.tab = "tools";
+    state.busy = "compress";
+    state.picking = true;
+  }
   if (demo === "tools-working") {
     state.busy = "compress";
     state.busyWhat = "invoice.pdf";

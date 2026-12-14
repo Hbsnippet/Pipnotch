@@ -17,6 +17,8 @@ use tauri_plugin_autostart::ManagerExt;
 pub struct Settings {
     pub launch_at_startup: bool,
     pub hide_in_fullscreen: bool,
+    /// Shrink to a thin line when nothing is going on (hover to open).
+    pub auto_hide: bool,
     /// How long the mouse has to rest on the notch before it opens.
     pub hover_delay_ms: u32,
     pub show_music: bool,
@@ -31,6 +33,7 @@ impl Default for Settings {
         Self {
             launch_at_startup: true,
             hide_in_fullscreen: true,
+            auto_hide: true,
             hover_delay_ms: 150,
             show_music: true,
             claude_alerts: true,
