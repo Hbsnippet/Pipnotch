@@ -1,7 +1,11 @@
 //! Claude Code approvals.
 //!
 //! Claude Code can call "hooks" at certain moments. We use three of them,
-//! all as `http` hooks pointing at a tiny web server inside this app
+//! Codex CLI does the same through curl commands (see codex_hooks.rs):
+//!   PermissionRequest -> POST /codex/permission,  Stop -> POST /codex/stop
+//! Codex uses the same reply format; only "Always" isn't offered (Codex rejects it).
+//!
+//! Claude's hooks are `http` hooks pointing at a tiny web server inside this app
 //! (only reachable from this PC, on 127.0.0.1):
 //!
 //!   PermissionRequest -> POST /permission  (Claude wants to run something)
@@ -45,6 +49,8 @@ pub enum Decision {
 #[derive(Clone, Debug, Serialize)]
 pub struct ApprovalCard {
     pub id: u64,
+    /// Who is asking: "Claude" or "Codex".
+    pub agent: String,
     pub project: String,
     pub tool: String,
     /// One line describing the action, e.g. "Run: cargo test --workspace".
@@ -100,20 +106,22 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
     let input: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
 
     let reply: Option<Value> = match (is_post, path.as_str()) {
-        (true, "/permission") => permission(&app, &input),
+        (true, "/permission") => permission(&app, &input, "Claude"),
+        (true, "/codex/permission") => permission(&app, &input, "Codex"),
         (true, "/notify") => {
             let msg = input["message"].as_str().unwrap_or("Claude needs you").to_string();
             let _ = app.emit("claude-alert", json!({
                 "kind": "waiting",
-                "project": project_name(&input),
+                "project": project_name(&input, "Claude"),
                 "message": msg,
             }));
             None
         }
-        (true, "/stop") => {
+        (true, "/stop") | (true, "/codex/stop") => {
+            let agent = if path.starts_with("/codex") { "Codex" } else { "Claude" };
             let _ = app.emit("claude-alert", json!({
                 "kind": "done",
-                "project": project_name(&input),
+                "project": project_name(&input, agent),
                 "message": "Finished",
             }));
             None
@@ -148,14 +156,16 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
     let _ = req.respond(Response::from_string(text).with_header(header));
 }
 
-fn permission(app: &AppHandle, input: &Value) -> Option<Value> {
+fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     let approvals = app.state::<Approvals>();
     let id = approvals.next_id.fetch_add(1, Ordering::Relaxed);
 
+    // Codex sends no suggestions (and treats "updatedPermissions" as a deny), so no Always.
     let suggestions = input["permission_suggestions"].as_array().cloned().unwrap_or_default();
     let card = ApprovalCard {
         id,
-        project: project_name(input),
+        agent: agent.to_string(),
+        project: project_name(input, agent),
         tool: input["tool_name"].as_str().unwrap_or("Tool").to_string(),
         summary: summarize(input),
         can_always: !suggestions.is_empty(),
@@ -201,7 +211,9 @@ fn status_text(input: &Value) -> String {
     parts.join(" · ")
 }
 
-fn project_name(input: &Value) -> String {
+/// `agent` ("Claude"/"Codex") is the name used when the folder name is just noise.
+/// For Codex a real folder becomes "Codex · api-server" so the pop-up says who finished.
+fn project_name(input: &Value, agent: &str) -> String {
     let cwd = input["cwd"].as_str().unwrap_or("");
     let name = cwd.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or("");
     // The desktop app runs plain chats in throwaway folders named like
@@ -210,9 +222,11 @@ fn project_name(input: &Value) -> String {
     let home = crate::usage::home_dir();
     let is_home = !cwd.is_empty() && std::path::Path::new(cwd) == home;
     if name.is_empty() || name.starts_with("scratch-") || is_home {
-        "Claude".into()
-    } else {
+        agent.into()
+    } else if agent == "Claude" {
         name.to_string()
+    } else {
+        format!("{agent} · {name}")
     }
 }
 
@@ -227,6 +241,8 @@ fn summarize(input: &Value) -> String {
     };
     let line = match tool {
         "Bash" | "PowerShell" => format!("Run: {}", s("command")),
+        // Codex file edits: tool_input.command is the whole patch; show the first file.
+        "apply_patch" => patch_file(&s("command")),
         "Write" => format!("Create {}", file("file_path")),
         "Edit" | "MultiEdit" => format!("Edit {}", file("file_path")),
         "Read" => format!("Read {}", file("file_path")),
@@ -241,4 +257,18 @@ fn summarize(input: &Value) -> String {
     } else {
         line
     }
+}
+
+/// Codex patch text -> "Edit main.rs" (or "Create …"/"Delete …"), from its first file line:
+/// "*** Update File: src/main.rs" / "*** Add File: …" / "*** Delete File: …".
+fn patch_file(patch: &str) -> String {
+    for line in patch.lines() {
+        for (mark, verb) in [("*** Update File: ", "Edit"), ("*** Add File: ", "Create"),
+                             ("*** Delete File: ", "Delete")] {
+            if let Some(p) = line.trim().strip_prefix(mark) {
+                return format!("{verb} {}", p.rsplit(['/', '\\']).next().unwrap_or(p));
+            }
+        }
+    }
+    "Edit files".into()
 }

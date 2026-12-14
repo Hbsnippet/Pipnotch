@@ -26,7 +26,7 @@
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
-const PORT_MARK: &str = "127.0.0.1:47821";
+pub(crate) const PORT_MARK: &str = "127.0.0.1:47821";
 
 /// "@-" = send stdin as the body. Quoted so PowerShell doesn't read "@" as splatting.
 /// curl.exe (not "curl") because in PowerShell "curl" is a different command.
@@ -62,17 +62,7 @@ const HOOKS: [(&str, Option<&str>, &str, u32); 3] = [
 
 /// Returns Ok(true) if the file was changed.
 pub fn install_into(file: &Path) -> Result<bool, String> {
-    let existed = file.exists();
-    let mut root: Value = if existed {
-        let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
-        if text.trim().is_empty() {
-            json!({})
-        } else {
-            serde_json::from_str(&text).map_err(|e| format!("not valid JSON, left alone: {e}"))?
-        }
-    } else {
-        json!({})
-    };
+    let (mut root, existed) = load_json(file)?;
     let obj = root.as_object_mut().ok_or("settings isn't a JSON object, left alone")?;
 
     let mut changed = false;
@@ -102,7 +92,29 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
     if !changed {
         return Ok(false);
     }
+    save_json(file, &root, existed)?;
+    Ok(true)
+}
 
+/// Read a JSON settings file. Missing or empty = `{}`. Broken JSON = error (left alone).
+/// Also used by codex_hooks.rs. Returns (json, did the file exist).
+pub(crate) fn load_json(file: &Path) -> Result<(Value, bool), String> {
+    let existed = file.exists();
+    let root: Value = if existed {
+        let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
+        if text.trim().is_empty() {
+            json!({})
+        } else {
+            serde_json::from_str(&text).map_err(|e| format!("not valid JSON, left alone: {e}"))?
+        }
+    } else {
+        json!({})
+    };
+    Ok((root, existed))
+}
+
+/// Save safely: first-time backup (`<name>.json.notchy-backup`), then temp file + rename.
+pub(crate) fn save_json(file: &Path, root: &Value, existed: bool) -> Result<(), String> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
@@ -110,11 +122,11 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
     if existed && !backup.exists() {
         std::fs::copy(file, &backup).map_err(|e| e.to_string())?;
     }
-    let text = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(root).map_err(|e| e.to_string())?;
     let tmp = file.with_extension("json.notchy-tmp");
     std::fs::write(&tmp, text + "\n").map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, file).map_err(|e| e.to_string())?;
-    Ok(true)
+    Ok(())
 }
 
 /// One entry of an event's list: { matcher?, hooks: [ {type, url, …} ] }.

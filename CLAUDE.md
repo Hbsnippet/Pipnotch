@@ -45,6 +45,8 @@ black pill is drawn and clickable.
   `/permission` (held open until a click; the reply is `hookSpecificOutput.decision`),
   `/notify` and `/stop` (emit `claude-alert`). An empty reply sends the prompt back to the
   terminal. User config: `hooks/claude-settings.json`.
+- `codex_hooks.rs`: adds Codex CLI hooks to `~/.codex/hooks.json` (curl commands → `/codex/permission`,
+  `/codex/stop` on the same server). Codex asks the user once to trust new hooks.
 - `src/tools.js`: the one list of Convert-tab tools (ids, labels, icons), shared by main.js and
   settings.js. Settings `notch_tools` = the 4 shown; the rest sit behind "More".
 - `pdf.rs`: Convert tab tools (PDF: images→PDF, merge, split, compress, rotate, PDF→images;

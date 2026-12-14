@@ -1,0 +1,130 @@
+// Codex CLI hook setup, done for the user (the Codex twin of claude_hooks.rs).
+//
+// Codex has hooks like Claude Code, but they can only RUN A COMMAND (no "send to this URL"
+// type). So each hook is a tiny curl command that forwards the JSON Codex gives it (stdin)
+// to Notchy, and prints Notchy's reply (stdout) back to Codex:
+//   PermissionRequest -> 127.0.0.1:47821/codex/permission  (waits for Allow/Deny in the notch)
+//   Stop              -> 127.0.0.1:47821/codex/stop        ("Codex · Finished" pop-up)
+// File: %USERPROFILE%\.codex\hooks.json (or $CODEX_HOME\hooks.json).
+//
+// If Notchy isn't running, curl fails, and Codex treats a failed hook as "no answer":
+// it just asks in the terminal as usual. Nothing breaks.
+//
+// TRUST: Codex only runs a new/changed hook after the user approves it once. Codex shows a
+// "review hooks" screen at startup for that. We do NOT approve it for the user (that's
+// Codex's own safety check); the owner clicks it once in Codex.
+//
+// Same safety rules as claude_hooks.rs: only ADD our entries, skip if already there,
+// never touch a broken file, back up before the first change.
+
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+use crate::claude_hooks::{load_json, save_json, PORT_MARK};
+
+/// (event, Notchy path, timeout seconds). 600 s = how long an approval may wait.
+const HOOKS: [(&str, &str, u32); 2] = [
+    ("PermissionRequest", "/codex/permission", 600),
+    ("Stop", "/codex/stop", 5),
+];
+
+/// curl.exe (not "curl") because in PowerShell "curl" is a different command.
+/// "@-" = send stdin as the body; quoted so PowerShell doesn't read "@" as splatting.
+/// -m = give up after this many seconds. No -f: an empty reply is fine ("no decision").
+fn command(path: &str, timeout: u32, windows: bool) -> String {
+    let curl = if windows { "curl.exe" } else { "curl" };
+    format!("{curl} -s -m {timeout} --data-binary \"@-\" http://{PORT_MARK}{path}")
+}
+
+/// Run at app start (on its own thread). Only if Codex is installed (its folder exists):
+/// we don't create a .codex folder on PCs without Codex.
+pub fn install() {
+    let dir = codex_dir();
+    if !dir.is_dir() {
+        return;
+    }
+    let file = dir.join("hooks.json");
+    match install_into(&file) {
+        Ok(true) => eprintln!("notchy: added Codex hooks to {}", file.display()),
+        Ok(false) => {}
+        Err(e) => eprintln!("notchy: couldn't add Codex hooks ({}): {e}", file.display()),
+    }
+}
+
+fn codex_dir() -> PathBuf {
+    std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| crate::usage::home_dir().join(".codex"))
+}
+
+/// Returns Ok(true) if the file was changed.
+pub fn install_into(file: &Path) -> Result<bool, String> {
+    let (mut root, existed) = load_json(file)?;
+    let obj = root.as_object_mut().ok_or("hooks.json isn't a JSON object, left alone")?;
+    let hooks = obj.entry("hooks").or_insert_with(|| json!({}));
+    let hooks = hooks.as_object_mut().ok_or("\"hooks\" isn't an object, left alone")?;
+
+    let mut changed = false;
+    for (event, path, timeout) in HOOKS {
+        let list = hooks.entry(event).or_insert_with(|| json!([]));
+        let Some(list) = list.as_array_mut() else { continue }; // odd shape: don't touch
+        if list.iter().any(has_our_hook) {
+            continue;
+        }
+        // No "matcher" = every tool. "commandWindows" is used instead of "command" on Windows.
+        list.push(json!({ "hooks": [{
+            "type": "command",
+            "command": command(path, timeout, false),
+            "commandWindows": command(path, timeout, true),
+            "timeout": timeout + 5,
+        }]}));
+        changed = true;
+    }
+    if changed {
+        save_json(file, &root, existed)?;
+    }
+    Ok(changed)
+}
+
+fn has_our_hook(entry: &Value) -> bool {
+    entry["hooks"].as_array().is_some_and(|hs| {
+        hs.iter().any(|h| h["command"].as_str().is_some_and(|c| c.contains(PORT_MARK)))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("notchy-codex-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d.join("hooks.json")
+    }
+
+    #[test]
+    fn codex_hooks_added_once_and_keep_users() {
+        let f = tmp("keep");
+        let original = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"beep"}]}]}}"#;
+        std::fs::write(&f, original).unwrap();
+        assert_eq!(install_into(&f), Ok(true));
+        assert_eq!(install_into(&f), Ok(false)); // second run: nothing to do
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["command"], "beep"); // theirs kept
+        assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 2);
+        let p = &v["hooks"]["PermissionRequest"][0]["hooks"][0];
+        assert!(p["commandWindows"].as_str().unwrap().starts_with("curl.exe "));
+        assert!(p["command"].as_str().unwrap().ends_with("/codex/permission"));
+        let backup = std::fs::read_to_string(f.with_extension("json.notchy-backup")).unwrap();
+        assert_eq!(backup, original);
+    }
+
+    #[test]
+    fn codex_broken_file_left_alone() {
+        let f = tmp("broken");
+        std::fs::write(&f, "{ oops").unwrap();
+        assert!(install_into(&f).is_err());
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "{ oops");
+    }
+}

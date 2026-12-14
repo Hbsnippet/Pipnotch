@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.1 to-do list in Timer tab + Record button)_
+_Last updated: 2026-12-14 (v0.9.2 Codex approvals + "finished" pop-ups)_
 
 ## Done
 ### v0.1
@@ -353,3 +353,22 @@ _Last updated: 2026-12-14 (v0.9.1 to-do list in Timer tab + Record button)_
 - NOT verified (owner's PC): typing really reaches the box (focus), focus returns properly
   after clicking elsewhere, Record opens the recorder. If Record shows an error or the normal
   snip overlay: use the video switch in the overlay toolbar, and tell Claude what you saw.
+
+## v0.9.2: Codex approvals + "Codex finished" pop-ups (`codex_hooks.rs`, `approvals.rs`)
+- Codex CLI has hooks like Claude Code (events `PermissionRequest`, `Stop`; no Notification
+  event), but only "command" hooks (no http type). At start, if `~/.codex` (or `CODEX_HOME`)
+  exists, Notchy adds to `hooks.json` a curl command per event that forwards stdin to
+  `127.0.0.1:47821/codex/permission` / `/codex/stop` (`commandWindows` uses `curl.exe`).
+  Same "only add / backup / leave broken files alone" rules as Claude (shared `load_json`/`save_json`).
+- Approval card now says who asks ("Codex · project", `ApprovalCard.agent`). Codex gets no
+  "Always" (Codex treats `updatedPermissions` as deny). Deny/Allow reply format = Claude's.
+  Codex file edits (`apply_patch`) show "Edit main.rs". Pop-up: "Codex · project · Finished".
+- Notchy not running → curl fails → Codex counts the hook as failed and asks normally.
+- Verified here: `cargo test --release` 18 pass; Windows clippy clean; Linux run with a fake
+  `~/.codex`: hooks.json written, exact Stop command returns, permission request is held open.
+- NOT verified (owner's PC): real Codex. Owner doesn't have Codex yet; free ChatGPT plan may
+  or may not include Codex. To test: `npm i -g @openai/codex`, `codex` → sign in, then
+  RESTART Notchy (it only adds hooks if `.codex` exists), start a new Codex session, approve
+  Notchy's 2 hooks in Codex's "review hooks" screen (Codex requires this once), ask it to run a
+  command. Risk: Codex on Windows runs the hook via PowerShell; stdin forwarding to curl.exe
+  there is untested (same open question as Claude's status line under PowerShell).

@@ -1,5 +1,6 @@
 mod approvals;
 mod claude_hooks;
+mod codex_hooks;
 mod claude_login;
 mod clip;
 mod guard;
@@ -68,6 +69,8 @@ pub fn run() {
             settings::load(app.handle());
             // Approvals work out of the box: add our hooks to Claude Code's settings.
             std::thread::spawn(claude_hooks::install);
+            // Same for Codex CLI (only if it's installed): approvals + "finished" pop-ups.
+            std::thread::spawn(codex_hooks::install);
             let window = app.get_webview_window("notch").expect("notch window");
 
             // Top-center of the main screen. The page calls `ready` to show it.
