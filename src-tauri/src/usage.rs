@@ -78,10 +78,14 @@ pub async fn usage_read() -> Usage {
 }
 
 pub fn read_all(home: &Path, now: i64) -> Usage {
-    Usage {
-        now,
-        tools: vec![claude(home, now), codex(home, now), opencode(home, now)],
-    }
+    let live = *CLAUDE_LIVE.lock().unwrap_or_else(|e| e.into_inner());
+    read_with(home, now, live)
+}
+
+fn read_with(home: &Path, now: i64, live: ClaudeLive) -> Usage {
+    let mut c = claude(home, now);
+    apply_live(&mut c, live, now);
+    Usage { now, tools: vec![c, codex(home, now), opencode(home, now)] }
 }
 
 // ---------- Claude Code ----------
@@ -248,29 +252,83 @@ fn codex(home: &Path, now: i64) -> Tool {
             // Older versions write "resets_in_seconds" (from that line's time),
             // newer ones "resets_at" (unix seconds).
             let reset_at = w["resets_at"].as_i64().or_else(|| w["resets_in_seconds"].as_i64().map(|s| ts + s));
-            let mut m = Meter {
-                label: if mins >= 24 * 60 { "week".into() } else { format!("{}h", (mins / 60).max(1)) },
-                pct,
-                real: true,
-                resets_in: reset_at.map(|r| r - now),
-                ..Default::default()
-            };
-            // The window already reset since that line was written: it's empty now.
-            if m.resets_in.is_some_and(|s| s <= 0) {
-                m.pct = 0.0;
-                m.resets_in = None;
-            }
-            // ...then Codex's own real numbers replace the guess for that window.
-            match t.meters.iter_mut().find(|g| g.label == m.label) {
-                Some(g) => {
-                    m.tokens = g.tokens;
-                    *g = m;
-                }
-                None => t.meters.push(m),
-            }
+            let label = if mins >= 24 * 60 { "week".into() } else { format!("{}h", (mins / 60).max(1)) };
+            put_real(&mut t, label, pct, reset_at, now);
         }
     }
     t
+}
+
+/// A tool's own real limit % replaces our guess for that window (same label),
+/// keeping the token count we worked out. `reset_at` = unix seconds.
+fn put_real(t: &mut Tool, label: String, pct: f64, reset_at: Option<i64>, now: i64) {
+    let mut m = Meter { label, pct, real: true, resets_in: reset_at.map(|r| r - now), ..Default::default() };
+    // The window already reset since the number was written: it's empty now.
+    if m.resets_in.is_some_and(|s| s <= 0) {
+        m.pct = 0.0;
+        m.resets_in = None;
+    }
+    match t.meters.iter_mut().find(|g| g.label == m.label) {
+        Some(g) => {
+            m.tokens = g.tokens;
+            *g = m;
+        }
+        None => t.meters.push(m),
+    }
+}
+
+// ---------- Claude Code: REAL limits from its status line ----------
+// Claude Code never writes its plan % to disk, but it hands it to the status line
+// command (`rate_limits` in the JSON on stdin, Pro/Max plans only). Notchy sets
+// that command up (claude_hooks.rs) to POST the JSON to /statusline, and
+// approvals.rs passes it here. Memory only: after a Notchy restart the bars are
+// guesses again until Claude Code redraws its status line (after its next reply).
+
+/// Newest real numbers: (5h window, week window), each (used %, resets at unix secs).
+#[derive(Default, Clone, Copy, Debug)]
+pub struct ClaudeLive {
+    pub five: Option<(f64, i64)>,
+    pub week: Option<(f64, i64)>,
+}
+
+static CLAUDE_LIVE: std::sync::Mutex<ClaudeLive> =
+    std::sync::Mutex::new(ClaudeLive { five: None, week: None });
+
+/// Reads `rate_limits` from the status line JSON. Returns None if it has none
+/// (API-key users, or before the first reply of a session).
+pub fn parse_live(v: &Value) -> Option<ClaudeLive> {
+    let rl = &v["rate_limits"];
+    let win = |k: &str| Some((rl[k]["used_percentage"].as_f64()?, rl[k]["resets_at"].as_i64()?));
+    let live = ClaudeLive { five: win("five_hour"), week: win("seven_day") };
+    (live.five.is_some() || live.week.is_some()).then_some(live)
+}
+
+/// Called for every status line update. Keeps a window we already know if this
+/// update leaves it out (Claude Code drops a window once it has reset).
+pub fn set_live(new: ClaudeLive) {
+    let mut cur = CLAUDE_LIVE.lock().unwrap_or_else(|e| e.into_inner());
+    cur.five = new.five.or(cur.five);
+    cur.week = new.week.or(cur.week);
+}
+
+fn apply_live(t: &mut Tool, live: ClaudeLive, now: i64) {
+    if !t.found && live.five.is_none() && live.week.is_none() {
+        return;
+    }
+    t.found = true; // status line updates prove Claude Code is here
+    // A window that has reset since is stale: keep our guess for it instead.
+    let live = ClaudeLive {
+        five: live.five.filter(|w| w.1 > now),
+        week: live.week.filter(|w| w.1 > now),
+    };
+    if let Some((pct, at)) = live.five {
+        put_real(t, "5h".into(), pct, Some(at), now);
+        // The real 5h window also tells when the block resets.
+        t.block_resets_in = Some(at - now);
+    }
+    if let Some((pct, at)) = live.week {
+        put_real(t, "week".into(), pct, Some(at), now);
+    }
 }
 
 // ---------- OpenCode ----------
@@ -524,5 +582,22 @@ mod tests {
         assert_eq!(c.meters[1].kind, "");
         assert!((c.meters[1].pct - 50.0).abs() < 0.01, "{}", c.meters[1].pct);
     }
-}
 
+    #[test]
+    fn usage_claude_live_limits() {
+        let v: Value = serde_json::from_str(r#"{"model":{"display_name":"Opus"},
+            "rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":2000},
+                           "seven_day":{"used_percentage":41.2,"resets_at":900}}}"#).unwrap();
+        let live = parse_live(&v).unwrap();
+        assert!(parse_live(&serde_json::json!({"model":{}})).is_none());
+        // No Claude logs at all, but the status line proves it's there.
+        let home = std::env::temp_dir().join(format!("notchy-live-{}", std::process::id()));
+        let u = read_with(&home, 1000, live);
+        let c = &u.tools[0];
+        assert!(c.found);
+        let five = c.meters.iter().find(|m| m.label == "5h").unwrap();
+        assert!(five.real && five.pct == 23.5 && five.resets_in == Some(1000));
+        // week reset at 900 < now: stale, so it stays a guess (not a fake "real 0%").
+        assert!(c.meters.iter().all(|m| m.label != "week" || !m.real));
+    }
+}

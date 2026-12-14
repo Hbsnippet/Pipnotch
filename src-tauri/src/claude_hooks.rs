@@ -14,11 +14,26 @@
 // - Before the first change, copy the original to settings.json.notchy-backup.
 // - Write to a temp file then rename, so a crash can't leave half a file.
 // Claude Code reads hooks when a session starts: sessions already open need a restart.
+//
+// Also the status line: Claude Code gives its status line command the user's REAL plan
+// limits (5-hour and week %, Pro/Max only). Notchy's command just forwards that JSON to
+// 127.0.0.1:47821/statusline with curl (built into Windows 10+ and Git Bash); Notchy
+// replies with the text to show ("Opus · 5h 23% · week 41%"). If Notchy isn't running,
+// curl prints nothing and the status line is simply empty.
+// A user who already has their OWN status line keeps it: we never replace it (then the
+// usage tab keeps showing our guesses for Claude).
 
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
 const PORT_MARK: &str = "127.0.0.1:47821";
+
+/// "@-" = send stdin as the body. Quoted so PowerShell doesn't read "@" as splatting.
+/// curl.exe (not "curl") because in PowerShell "curl" is a different command.
+fn status_command() -> String {
+    let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
+    format!("{curl} -s -m 2 --data-binary \"@-\" http://{PORT_MARK}/statusline")
+}
 
 /// Run at app start (on its own thread). Errors only go to the log.
 pub fn install() {
@@ -59,10 +74,14 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
         json!({})
     };
     let obj = root.as_object_mut().ok_or("settings isn't a JSON object, left alone")?;
-    let hooks = obj.entry("hooks").or_insert_with(|| json!({}));
-    let hooks = hooks.as_object_mut().ok_or("\"hooks\" isn't an object, left alone")?;
 
     let mut changed = false;
+    if !obj.contains_key("statusLine") {
+        obj.insert("statusLine".into(), json!({ "type": "command", "command": status_command() }));
+        changed = true;
+    }
+    let hooks = obj.entry("hooks").or_insert_with(|| json!({}));
+    let hooks = hooks.as_object_mut().ok_or("\"hooks\" isn't an object, left alone")?;
     for (event, matcher, path, timeout) in HOOKS {
         let list = hooks.entry(event).or_insert_with(|| json!([]));
         let Some(list) = list.as_array_mut() else { continue }; // odd shape: don't touch
@@ -124,6 +143,7 @@ mod tests {
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
         assert_eq!(v["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"], 600);
         assert!(v["hooks"]["Stop"][0]["hooks"][0]["url"].as_str().unwrap().ends_with("/stop"));
+        assert!(v["statusLine"]["command"].as_str().unwrap().contains("/statusline"));
     }
 
     #[test]
@@ -136,8 +156,18 @@ mod tests {
         assert_eq!(v["model"], "opus");
         assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["command"], "beep"); // theirs kept
         assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 2); // ours added
+        assert_eq!(v["statusLine"]["type"], "command");
         let backup = std::fs::read_to_string(f.with_extension("json.notchy-backup")).unwrap();
         assert_eq!(backup, original);
+    }
+
+    #[test]
+    fn hooks_keep_users_own_status_line() {
+        let f = tmp("status");
+        std::fs::write(&f, r#"{"statusLine":{"type":"command","command":"mine.sh"}}"#).unwrap();
+        assert_eq!(install_into(&f), Ok(true)); // hooks added...
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v["statusLine"]["command"], "mine.sh"); // ...their status line kept
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.8 Convert tab: more tools, pick 4, "More" grid)_
+_Last updated: 2026-12-14 (v0.8.1 real Claude plan limits via the status line)_
 
 ## Done
 ### v0.1
@@ -267,3 +267,25 @@ _Last updated: 2026-12-14 (v0.8 Convert tab: more tools, pick 4, "More" grid)_
 - Next ideas from owner: (1) real live Claude quota % via Claude Code's status line (it gets
   5h/week % + reset times; forward to Notchy). (2) Notch feels "dead": more life/motion in UI.
   (3) Maybe: no uninstall yet (removing Notchy leaves the hooks; harmless, they just fail fast).
+
+## v0.8.1: REAL Claude plan limits via Claude Code's status line (owner's next idea #1)
+- Claude Code gives its status line command the real plan limits (`rate_limits.five_hour` /
+  `seven_day`: `used_percentage`, `resets_at` unix secs; Pro/Max only, after the first reply).
+- `claude_hooks.rs` now also adds `"statusLine": {"type":"command","command":
+  "curl.exe -s -m 2 --data-binary \"@-\" http://127.0.0.1:47821/statusline"}` (curl on Linux),
+  ONLY if the user has no status line of their own (theirs is never replaced).
+- `approvals.rs` `/statusline`: stores the limits (`usage::set_live`, memory only), emits
+  `claude-limits` (main.js re-reads the usage tab), replies with the text Claude shows under its
+  prompt: "Opus · 5h 24% · week 41%". Notchy not running → empty status line.
+- `usage.rs`: real numbers replace Claude's guessed 5h/week bars (`apply_live`, shared
+  `put_real` with Codex). A window past its reset time is ignored (guess shown instead).
+- Verified here: `cargo test --release` 14 pass (new `usage_claude_live_limits`,
+  `hooks_keep_users_own_status_line`); clippy clean (Windows + Linux); Linux run: the exact
+  curl command from settings.json returned "Opus · 5h 24% · week 41%".
+- NOT verified (owner's PC): Windows runs the status line via Git Bash (or PowerShell without
+  it); stdin forwarding under PowerShell is untested. Test: restart Notchy, start a NEW
+  Claude Code session, send one message → status line shows %, AI usage tab shows real
+  Claude bars (no "~").
+- Limits: memory only (after a Notchy restart, guesses until Claude's next reply). If the user
+  deletes our statusLine, it comes back at next start (same "only add" rule as hooks).
+- Next: owner idea (2) more life/motion in the notch UI.

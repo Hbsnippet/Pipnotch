@@ -835,6 +835,13 @@ function buddySvg(id, cls = "us-buddy") {
   return `<span class="${cls}" data-b="${id}"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true">${r}<g class="eye">${eyes}</g></svg></span>`;
 }
 
+// Claude Code's status line just sent fresh REAL limits (approvals.rs /statusline):
+// re-read now if the tab is open, otherwise on the next open.
+listen("claude-limits", () => {
+  usage.at = 0;
+  if (lastMode === "usage") loadUsage();
+});
+
 let wasUsage = false;
 function renderUsage(m) {
   const showing = m === "usage";

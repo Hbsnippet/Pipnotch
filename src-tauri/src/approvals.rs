@@ -119,6 +119,17 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
             None
         }
         (false, "/health") => Some(json!({ "ok": true })),
+        (true, "/statusline") => {
+            // Claude Code's status line command (set up in claude_hooks.rs) sends its
+            // JSON here. We keep the real plan limits for the AI usage tab, tell the
+            // notch, and reply with the short text Claude Code shows under its prompt.
+            if let Some(live) = crate::usage::parse_live(&input) {
+                crate::usage::set_live(live);
+                let _ = app.emit("claude-limits", ());
+            }
+            let _ = req.respond(Response::from_string(status_text(&input)));
+            return;
+        }
         _ => {
             let _ = req.respond(Response::empty(404));
             return;
@@ -170,6 +181,20 @@ fn permission(app: &AppHandle, input: &Value) -> Option<Value> {
 }
 
 /// "C:\\code\\api-server" -> "api-server"
+/// The line Claude Code shows under its prompt, e.g. "Opus · 5h 23% · week 41%".
+fn status_text(input: &Value) -> String {
+    let mut parts = Vec::new();
+    if let Some(m) = input["model"]["display_name"].as_str() {
+        parts.push(m.to_string());
+    }
+    for (key, label) in [("five_hour", "5h"), ("seven_day", "week")] {
+        if let Some(p) = input["rate_limits"][key]["used_percentage"].as_f64() {
+            parts.push(format!("{label} {}%", p.round()));
+        }
+    }
+    parts.join(" · ")
+}
+
 fn project_name(input: &Value) -> String {
     let cwd = input["cwd"].as_str().unwrap_or("");
     cwd.trim_end_matches(['/', '\\'])

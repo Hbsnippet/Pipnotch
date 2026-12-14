@@ -1,24 +1,40 @@
 {
+  "statusLine": {
+    "type": "command",
+    "command": "curl.exe -s -m 2 --data-binary \"@-\" http://127.0.0.1:47821/statusline"
+  },
   "hooks": {
     "PermissionRequest": [
       {
         "matcher": "*",
         "hooks": [
-          { "type": "http", "url": "http://127.0.0.1:47821/permission", "timeout": 600 }
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:47821/permission",
+            "timeout": 600
+          }
         ]
       }
     ],
     "Notification": [
       {
         "hooks": [
-          { "type": "http", "url": "http://127.0.0.1:47821/notify", "timeout": 5 }
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:47821/notify",
+            "timeout": 5
+          }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "http", "url": "http://127.0.0.1:47821/stop", "timeout": 5 }
+          {
+            "type": "http",
+            "url": "http://127.0.0.1:47821/stop",
+            "timeout": 5
+          }
         ]
       }
     ]
