@@ -47,6 +47,8 @@ const state = {
   staged: [], // dropped file paths waiting for a tool
   busy: null, // tool name while picking/working
   result: null, // { ok, message, detail, output } from the last job
+  dropAt: 0, // when files were last dropped (to ignore the drop's own mouse-up)
+  doneUntil: 0, // keep the notch open to show a finished job until then
   clips: [], // clipboard history from Rust, newest first: { id, text }
   copiedId: null, // entry just clicked (flashes green)
   shotBusy: false, // full-screen screenshot being taken
@@ -72,10 +74,15 @@ invoke("get_settings").then(applySettings);
 // an approval beats everything, then hover, then alerts, then a running
 // timer/stopwatch, then music.
 // While a PDF job runs (or its file picker is open) the notch stays open,
-// even though the mouse has moved away to the picker.
+// even though the mouse has moved away to the picker. It also stays open
+// while dropped files wait for "what should I do?" and for a few seconds
+// after a job finishes, so you always see what happened.
+function stayOpen() {
+  return state.staged.length > 0 || state.busy || Date.now() < state.doneUntil;
+}
 function mode() {
   if (state.approvals.length) return "approval";
-  if (state.hovering || state.dragging || state.busy || state.shotBusy) {
+  if (state.hovering || state.dragging || state.shotBusy || stayOpen()) {
     return state.tab === "media" ? "expanded" : state.tab;
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
@@ -94,15 +101,20 @@ function render() {
   notch.classList.toggle("dragging", state.dragging);
   notch.classList.toggle("tm-stopwatch", clocks.kind === "stopwatch");
   notch.classList.toggle("tm-running", shownClock().running);
+  notch.classList.toggle("choosing", state.staged.length > 0 && !state.busy);
+  notch.classList.toggle("working", !!state.busy);
 
+  // While asking for approval or a PDF choice (or working on one), stay
+  // clickable even if the mouse is away.
+  const pinned = m === "approval" || (m === "tools" && stayOpen());
   if (m !== lastMode) {
     lastMode = m;
     const [w, h] = SIZES[m];
     // Tell Rust which rectangle is "the notch" (for hover + click-through).
     invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: 0, w, h } });
-    // While asking for approval, stay clickable even if the mouse is away.
+  }
+  {
     // Only tell Rust when it actually changes (not on every tab switch).
-    const pinned = m === "approval";
     if (pinned !== lastPinned) {
       lastPinned = pinned;
       invoke("set_pinned", { pinned });
@@ -133,6 +145,16 @@ function tickClock() {
   // Alerts expire on their own.
   if (state.alert && Date.now() >= state.alert.until) {
     state.alert = null;
+    render();
+  }
+  // A finished PDF job was shown long enough: let the notch close.
+  if (state.doneUntil && Date.now() >= state.doneUntil) {
+    state.doneUntil = 0;
+    render();
+  }
+  // Dropped files nobody chose a tool for (mouse away for 30 s): give up.
+  if (state.staged.length && !state.hovering && !state.busy && Date.now() - state.dropAt > 30000) {
+    state.staged = [];
     render();
   }
 }
@@ -434,7 +456,14 @@ document.querySelectorAll("[data-tool]").forEach((btn) =>
 
 async function runTool(tool) {
   if (state.busy) return;
+  // Letting go of dropped files can land as a "click" on the tool under the
+  // mouse. Ignore clicks right after a drop so nothing starts by itself.
+  if (Date.now() - state.dropAt < 700) return;
+  // Files are waiting but don't fit this tool: its button is hidden anyway.
+  if (state.staged.length && !fits(tool, state.staged)) return;
   state.busy = tool;
+  state.busyWhat = state.staged.length === 1 ? baseName(state.staged[0])
+    : state.staged.length ? `${state.staged.length} files` : "";
   state.result = null;
   render();
   try {
@@ -444,17 +473,22 @@ async function runTool(tool) {
       paths = (await invoke("pdf_pick", { tool })) || [];
       if (!paths.length) return; // cancelled
     }
+    if (!state.busyWhat) state.busyWhat = paths.length === 1 ? baseName(paths[0]) : `${paths.length} files`;
+    render();
     const r = await invoke("pdf_run", { tool, paths });
     state.staged = [];
     state.result = { ok: true, ...r };
+    state.doneUntil = Date.now() + 5000; // keep it open to show the result
     // Mouse is away (it went to the file picker): say it in the small pill too.
     if (!state.hovering) {
       state.alert = { text: r.message, until: Date.now() + 5000, icon: "✓" };
     }
   } catch (err) {
     state.result = { ok: false, message: String(err) };
+    state.doneUntil = Date.now() + 5000;
   } finally {
     state.busy = null;
+    state.busyWhat = "";
     render();
   }
 }
@@ -482,12 +516,13 @@ function renderTools() {
   const r = state.result;
   let icon = "", html, canShow = false, canClear = false;
   if (state.busy) {
-    html = escapeHtml(BUSY_TEXT[state.busy] || "Working…");
+    const what = state.busyWhat ? ` <b>${escapeHtml(state.busyWhat)}</b>` : "";
+    html = escapeHtml(BUSY_TEXT[state.busy] || "Working…").replace(/…$/, "") + what + "…";
   } else if (state.dragging) {
     html = "Drop to add";
   } else if (staged.length) {
     const what = staged.length === 1 ? baseName(staged[0]) : `${staged.length} files`;
-    html = `<b>${escapeHtml(what)}</b> ready · pick a tool`;
+    html = `What should I do with <b>${escapeHtml(what)}</b>?`;
     canClear = true;
   } else if (r && r.ok) {
     icon = "✓";
@@ -502,6 +537,7 @@ function renderTools() {
     html = "Drop PDFs or pictures here, or pick a tool";
   }
   box.querySelector(".ts-icon").textContent = icon;
+  box.querySelector(".ts-clear").textContent = staged.length && !state.busy ? "Cancel" : "✕";
   box.querySelector(".ts-text").innerHTML = html;
   box.classList.toggle("ok", !!(r && r.ok) && !staged.length && !state.busy);
   box.classList.toggle("err", !!(r && !r.ok) && !staged.length && !state.busy);
@@ -521,6 +557,7 @@ listen("tauri://drag-leave", () => {
 });
 listen("tauri://drag-drop", (p) => {
   state.dragging = false;
+  state.dropAt = Date.now();
   state.tab = "tools";
   const paths = (p?.paths || []).filter((f) => PDF_RE.test(f) || IMAGE_RE.test(f));
   state.result = null;
@@ -713,7 +750,7 @@ function escapeHtml(s) {
 // ---------- Browser preview ----------
 // Open src/index.html in a normal browser with
 // ?demo=idle|playing|expanded|approval|alert|tools|tools-staged|tools-done|
-//       timer|stopwatch|counting|clip|phone
+//       tools-working|timer|stopwatch|counting|clip|phone
 // to see each state without running the app.
 const demo = new URLSearchParams(location.search).get("demo");
 if (!tauri && demo) {
@@ -760,6 +797,10 @@ if (!tauri && demo) {
     clocks.timer = { running: true, setMs: 1500000, leftMs: 0, endAt: Date.now() + 754000 };
   }
   if (demo === "tools-staged") state.staged = ["C:\\Users\\me\\Downloads\\invoice.pdf"];
+  if (demo === "tools-working") {
+    state.busy = "compress";
+    state.busyWhat = "invoice.pdf";
+  }
   if (demo === "tools-done") {
     state.result = {
       ok: true, message: "Saved invoice-compressed.pdf",

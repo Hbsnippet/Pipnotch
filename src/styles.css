@@ -206,7 +206,8 @@ html, body {
 
 /* ---------- Expanded: PDF tab ---------- */
 .tools { padding: 40px 14px 12px; }
-.tool-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.tool-grid { display: flex; gap: 6px; }
+.tool-grid button { flex: 1 1 0; } /* min-width stays "auto": labels never squash */
 .tool-grid button {
   height: 72px; border: 0; border-radius: 14px; cursor: pointer;
   background: #17171a; color: #fff;
@@ -241,6 +242,22 @@ html, body {
 .tool-status.can-show .ts-show,
 .tool-status.can-clear .ts-clear { display: block; }
 .ts-clear { padding: 3px 8px !important; }
+
+/* Files dropped: ask "what should I do?" by showing only the tools that fit. */
+#notch.choosing .tool-grid button.dim { display: none; }
+#notch.choosing .ts-text { color: #fff; }
+/* While dragging, the buttons can't be clicked (the drop isn't a click). */
+#notch.dragging .tool-grid { pointer-events: none; }
+/* Working: other tools fade, a bar slides under the grid. */
+#notch.working .tool-grid button:not(.busy) { opacity: 0.3; pointer-events: none; }
+#notch.working .tool-grid button.busy { box-shadow: inset 0 0 0 1.5px #ff6b5e; background: #241615; }
+.tool-status { position: relative; }
+#notch.working .tool-status::before {
+  content: ""; position: absolute; left: 6px; right: 6px; top: -6px; height: 3px;
+  border-radius: 2px; background: linear-gradient(90deg, transparent, #ff6b5e, transparent) #2c2c30;
+  background-size: 40% 100%; background-repeat: no-repeat; animation: slide 1.1s linear infinite;
+}
+@keyframes slide { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 
 /* Dragging files over the notch */
 #notch.dragging { box-shadow: 0 0 0 2px #ff6b5e, 0 8px 24px rgba(0, 0, 0, 0.35); }

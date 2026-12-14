@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.6 Clip + Phone tabs)_
+_Last updated: 2026-12-14 (v0.6.1 drop asks what to do)_
 
 ## Done
 ### v0.1
@@ -68,6 +68,17 @@ _Last updated: 2026-12-14 (v0.6 Clip + Phone tabs)_
   - Phone page (`phone.html`): pick files (uploaded one by one, progress bars) or send text.
   - Files → `Downloads\Notchy\` (never overwrites, half uploads deleted). Text → PC clipboard.
   - Notch shows "📱 Got photo.jpg" pill; Phone tab shows the last item + Show.
+
+## v0.6.1: dropping files on the notch asks what to do (`main.js` PDF tools)
+- Bug: after a drop, letting go of the mouse could "click" the tool under the cursor, so a
+  tool started by itself; and the notch could close while working, so you saw nothing.
+- Now: drop → notch stays open (pinned clickable) and asks "What should I do with X?",
+  showing only the tools that fit + Cancel. Clicks in the first 700 ms after a drop are
+  ignored; buttons can't be clicked while dragging. While working: other tools fade, a bar
+  slides, "Compressing invoice.pdf…". After finishing: stays open 5 s with the result.
+  Unpicked drops are forgotten 30 s after the drop if the mouse is away.
+- Verified here: browser test (fake drop, early click ignored, later click runs, stays open),
+  screenshots `?demo=tools-staged` / `tools-working`. NOT verified: real drag from Explorer.
 
 ## Verified
 - `cargo check` for Windows: clean, no warnings.
