@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.8: notch always animates, Windows animation setting ignored)_
+_Last updated: 2026-12-14 (v0.9.9: Convert tab icon micro-animations + Geist Mono labels)_
 
 ## Done
 ### v0.1
@@ -464,3 +464,23 @@ _Last updated: 2026-12-14 (v0.9.8: notch always animates, Windows animation sett
 - OWNER'S DECISION: keep following the Windows setting (the rule STAYS). Don't remove it.
 - Possible next feature: Settings option "Animations: Follow Windows / Always on"
   (default Follow Windows). If the owner says "no animation" again: check that Windows setting first.
+
+## v0.9.9: Convert tab micro-animations + premium label font (frontend only)
+- Owner: "all features work". Asked for subtle hover animations ONLY on the Convert tab icons,
+  and a smaller, premium, non-Inter/non-SF font ONLY for the tool labels.
+- Icons in `src/tools.js` are now split into parts (`i-pic`, `i-doc`, `i-l`, `i-r`, `i-at`,
+  `i-ring`, ...). CSS "Tool icon micro-animations" in `styles.css` moves them on hover:
+  Images→PDF = picture shrinks away, a page rises and its text lines write in (PDF→Images =
+  reverse); Merge = two pages slide into one; Split = page tears apart; Compress = chevrons
+  press in, page squashes; Rotate = arrow spins a full turn, inner page turns 90°;
+  To JPG/PNG/WebP, Resize, Max 1280, Shrink = small arrow nudges. A busy tool holds the
+  "after" pose (and still pulses). Hidden "after" parts have `opacity="0"` so the Settings
+  page (no hover CSS) still shows the plain icon.
+- Labels: Geist Mono 500 (OFL, `src/fonts/` + licence), 9.5px uppercase tracked; 8.5px in the
+  "More" grid. Only latin is bundled; "→" falls back to Segoe (looks fine).
+- Verified here: Playwright screenshots of `?demo=tools` / `tools-more`, hover before/after,
+  no console errors. No Rust changed.
+- NOT verified: real feel on Windows (owner: hover each Convert tool; check Settings → tools
+  list icons still look right).
+- Known nit: Shrink image's little arrow sits on top of the picture (same colour), so it's
+  barely visible; was already like that before.

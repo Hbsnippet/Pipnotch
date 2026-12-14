@@ -6,6 +6,14 @@
   --text-dim: #9a9aa0;
 }
 
+/* Premium mono font, ONLY for the Convert-tab tool labels (owner asked: not Inter/SF).
+   Geist Mono, SIL Open Font License (src/fonts/GeistMono-LICENSE.txt). Bundled = works offline.
+   Latin only: "→" falls back to the normal font, which looks fine. */
+@font-face {
+  font-family: "Geist Mono"; font-weight: 500; font-style: normal; font-display: block;
+  src: url("fonts/geist-mono-latin-500-normal.woff2") format("woff2");
+}
+
 * { box-sizing: border-box; margin: 0; }
 
 html, body {
@@ -240,7 +248,7 @@ html, body {
   transition: background 0.15s, opacity 0.15s, box-shadow 0.15s;
 }
 .tool-grid button:hover { background: #242428; }
-.tool-grid svg { width: 22px; height: 22px; fill: #ff6b5e; }
+.tool-grid svg { width: 24px; height: 24px; fill: #ff6b5e; overflow: visible; }
 /* Files are waiting: light up the tools that fit them, fade the others. */
 .tool-grid button.fits { box-shadow: inset 0 0 0 1.5px #ff6b5e; background: #241615; }
 .tool-grid button.dim { opacity: 0.35; }
@@ -559,6 +567,65 @@ html, body {
 .controls button:active, .ask-buttons button:active, .tool-grid button:active { transform: scale(0.94); }
 .tool-grid button:hover svg { transform: translateY(-1px); }
 .tool-grid svg { transition: transform 0.2s var(--soft); }
+
+/* ---------- Tool icon micro-animations (Convert tab) ----------
+   Icons are split into parts (i-* classes in src/tools.js). Hover = the icon acts out
+   what the tool does. While a tool is busy it holds the "after" pose and pulses.
+   transform-box: fill-box makes each part scale/turn around its own centre. */
+.tool-grid svg * { transform-box: fill-box; transform-origin: center;
+  transition: transform 0.5s var(--soft), opacity 0.3s var(--soft); }
+/* Labels: small, tracked-out mono caps. */
+.tool-grid button span {
+  font: 500 9.5px "Geist Mono", "Cascadia Mono", Consolas, monospace;
+  text-transform: uppercase; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.72);
+  transition: color 0.2s;
+}
+.tool-grid.compact button span { font-size: 8.5px; letter-spacing: 0.03em; }
+.tool-grid button:hover span, .tool-grid button.busy span { color: #fff; }
+
+/* Images → PDF: the picture shrinks away, a page with a folded corner rises,
+   then its text lines write themselves in. PDF → Images is the same, reversed. */
+.tool-grid .i-ln { transform-origin: left center; }
+[data-tool="images"] .i-doc { opacity: 0; transform: scale(0.6) translateY(3px); }
+[data-tool="images"] .i-doc .i-ln { transform: scaleX(0); }
+[data-tool="images"]:is(:hover, .busy) .i-pic { opacity: 0; transform: scale(0.55) rotate(-8deg); }
+[data-tool="images"]:is(:hover, .busy) .i-doc { opacity: 1; transform: none; transition-delay: 0.08s; }
+[data-tool="images"]:is(:hover, .busy) .i-ln { transform: none; transition-delay: 0.25s; }
+[data-tool="images"]:is(:hover, .busy) .i-ln2 { transition-delay: 0.33s; }
+[data-tool="pdf-images"] .i-pic { opacity: 0; transform: scale(0.6) translateY(3px); }
+[data-tool="pdf-images"]:is(:hover, .busy) .i-doc { opacity: 0; transform: scale(0.55) rotate(8deg); }
+[data-tool="pdf-images"]:is(:hover, .busy) .i-pic { opacity: 1; transform: none; transition-delay: 0.08s; }
+
+/* Merge: two pages slide together into one, the + melts away. */
+[data-tool="merge"]:is(:hover, .busy) .i-l { transform: translateX(6.5px); }
+[data-tool="merge"]:is(:hover, .busy) .i-r { transform: translateX(-6.5px); }
+[data-tool="merge"]:is(:hover, .busy) .i-plus { opacity: 0; transform: scale(0); }
+
+/* Split: the page tears into two halves that drift apart. */
+[data-tool="split"]:is(:hover, .busy) .i-l { transform: translateX(-2px) rotate(-7deg); }
+[data-tool="split"]:is(:hover, .busy) .i-r { transform: translateX(2px) rotate(7deg); }
+
+/* Compress: the chevrons press in, the big page squashes small. */
+[data-tool="compress"]:is(:hover, .busy) .i-at { transform: translateY(1.5px); }
+[data-tool="compress"]:is(:hover, .busy) .i-ab { transform: translateY(-1.5px); }
+[data-tool="compress"]:is(:hover, .busy) .i-pg { transform: scale(0.86, 0.6); }
+
+/* Rotate: the arrow spins a full turn, the page inside turns a quarter. */
+[data-tool="rotate"] .i-ring { transition-duration: 0.8s; }
+[data-tool="rotate"]:is(:hover, .busy) .i-ring { transform: rotate(360deg); }
+[data-tool="rotate"]:is(:hover, .busy) .i-pg { transform: rotate(90deg); transition-delay: 0.2s; }
+
+/* To JPG/PNG/WebP: the two arrows slide past each other. */
+[data-tool^="to-"]:is(:hover, .busy) .i-a1 { transform: translateX(-2px); }
+[data-tool^="to-"]:is(:hover, .busy) .i-a2 { transform: translateX(2px); }
+/* Resize 50%/25%: corner arrows pull in. Max 1280 px: side arrows push out. */
+[data-tool^="resize-"]:not([data-tool="resize-1280"]):is(:hover, .busy) .i-a1 { transform: translate(1.5px, 1.5px); }
+[data-tool^="resize-"]:not([data-tool="resize-1280"]):is(:hover, .busy) .i-a2 { transform: translate(-1.5px, -1.5px); }
+[data-tool="resize-1280"]:is(:hover, .busy) .i-a1 { transform: translateX(-1.5px); }
+[data-tool="resize-1280"]:is(:hover, .busy) .i-a2 { transform: translateX(1.5px); }
+/* Shrink image: the picture gets smaller, the arrow dips. */
+[data-tool="shrink-img"]:is(:hover, .busy) .i-pic { transform: scale(0.82); }
+[data-tool="shrink-img"]:is(:hover, .busy) .i-a1 { transform: translate(-1px, 1.5px); }
 
 /* Approval card: calmer colours (owner wanted it subtle). */
 .ask-buttons .deny { background: #2a1514; color: #f2918a; }
