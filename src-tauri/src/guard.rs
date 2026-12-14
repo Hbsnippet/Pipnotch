@@ -25,6 +25,8 @@ pub fn ready(app: AppHandle) {
     app.state::<Ready>().0.store(true, Ordering::Relaxed);
     if let Some(w) = app.get_webview_window("notch") {
         let _ = w.show();
+        // Tauri rewrites the window styles on show/hide: put ours back.
+        setup_window(&w);
     }
 }
 
@@ -97,6 +99,7 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
             if want_shown != shown {
                 shown = want_shown;
                 let _ = if shown { window.show() } else { window.hide() };
+                setup_window(&window); // Tauri rewrites the window styles on show/hide
             }
 
             // Every 2 s while visible: make sure we're still on top.

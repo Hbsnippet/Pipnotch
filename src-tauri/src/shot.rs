@@ -74,14 +74,18 @@ pub async fn screenshot_full(stamp: String, app: AppHandle) -> Result<ShotResult
 #[tauri::command]
 pub fn screenshot_snip(app: AppHandle, record: Option<bool>) -> Result<(), String> {
     let window = app.get_webview_window("notch").ok_or("no notch window")?;
+    let record = record.unwrap_or(false);
+    // Recording: DON'T hide the notch (v0.9.3 hid it for 30 min, so the owner's
+    // screen recordings of the notch came out empty).
+    if record {
+        return sys::open_snip(true);
+    }
     sys::hide_from_capture(&window, true);
-    let started = sys::open_snip(record.unwrap_or(false));
+    let started = sys::open_snip(false);
     // The overlay freezes the screen as it opens; after that the notch
     // may appear in captures again.
-    // A recording runs much longer, so keep the notch out of it for 30 minutes.
-    let hide_for = if record.unwrap_or(false) { 30 * 60 } else { 3 };
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(hide_for));
+        std::thread::sleep(Duration::from_secs(3));
         sys::hide_from_capture(&window, false);
     });
     started

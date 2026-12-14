@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.4 GPU-smooth open/close)_
+_Last updated: 2026-12-14 (v0.9.5 no more click-through toggling on Windows)_
 
 ## Done
 ### v0.1
@@ -402,3 +402,21 @@ _Last updated: 2026-12-14 (v0.9.4 GPU-smooth open/close)_
 - Removed the "line grows on hover" effect (it was a width/height change).
 - Verified here: Chromium video, open stays smooth even with a 150 ms main-thread block;
   all demos render, no JS errors. NOT verified: feel on the owner's PC (WebView2).
+
+## v0.9.5: flicker on hover = Windows click-through toggle (owner: "still flickering")
+- Owner's 2nd video showed NO notch at all: v0.9.3 hid the notch from screen captures for
+  30 min after Record. Now Record doesn't hide it (Snip still hides it for 3 s).
+- Real cause of freeze/flicker: every hover in/out called Tauri `set_ignore_cursor_events`.
+  In tao 0.38 (windows/window_state.rs) that toggles WS_EX_LAYERED|WS_EX_TRANSPARENT, rewrites
+  all styles and calls SetWindowPos(SWP_FRAMECHANGED) → Windows rebuilds the window's drawing
+  surface exactly when the open/close animation starts.
+- Now on Windows (`hover.rs`): never toggled. The window gets a region (SetWindowRgn) = the
+  pill rect (+18 px margin for big panels, 0 for small pills); outside it, clicks go to the
+  apps below. Region changes only when the pill's size changes; when shrinking the old size
+  is kept 480 ms (animation). File drags: region grows to the drop zone while the left button
+  is held. `set_pinned` not needed on Windows. Linux keeps the old toggle (tests only).
+- `guard.rs`: re-apply our styles after every show/hide (Tauri rewrites them there).
+- `.bg` shadow made small (0 4px 12px) so the region doesn't cut it.
+- Verified here: Windows + Linux clippy clean, 18 tests pass, Linux app starts.
+  NOT verified (owner's PC): smoothness, clicks pass through outside the pill, file drop.
+  If clicks outside the notch are blocked or the notch is invisible → region bug in hover.rs.
