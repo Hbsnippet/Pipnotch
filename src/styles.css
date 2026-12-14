@@ -28,11 +28,10 @@ html, body {
   border-radius: 0 0 var(--r) var(--r);
   background: #000;
   overflow: hidden;
-  /* Small shadow: on Windows nothing is drawn more than 18px outside the pill
-     (window region, hover.rs), so a bigger one would be cut off. */
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
-  /* v0.9.6: the original springy size animation is back (the owner's "peak" feel).
-     The v0.9.4 GPU-scale replacement made tab switches blank and open/close pop. */
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  /* v0.9.7: notch animation + window handling are exactly the pre-v0.9 (v0.8) ones the
+     owner liked. Every "smoother" experiment after that (blur, GPU scale, window region,
+     slide-ins, tab pill) felt worse on the real PC. Don't change this without a video test. */
   transition:
     width 0.42s var(--ease),
     height 0.42s var(--ease),
@@ -160,7 +159,7 @@ html, body {
 #notch.timer .tabs [data-tab="timer"],
 #notch.clip .tabs [data-tab="clip"],
 #notch.phone .tabs [data-tab="phone"],
-#notch.usage .tabs [data-tab="usage"] { color: #fff; } /* pill: .tabs::before below */
+#notch.usage .tabs [data-tab="usage"] { background: #2e2e33; color: #fff; }
 
 /* ---------- Expanded: Media tab ---------- */
 .big { padding: 28px 22px 16px; }
@@ -553,21 +552,6 @@ html, body {
 #notch.approval .ask *, .header * { animation-play-state: running !important; }
 
 
-/* Tabs: one pill slides behind the active icon (instead of jumping). Order in
-   index.html: media, timer, clip, phone, usage, tools (30px buttons + 2px gap). */
-.tabs { position: relative; }
-.tabs::before {
-  content: ""; position: absolute; top: 2px; left: 2px; width: 30px; height: 22px;
-  border-radius: 999px; background: #2e2e33;
-  transform: translateX(calc(var(--ti, 0) * 32px));
-  transition: transform 0.38s var(--ease);
-}
-.tabs button { z-index: 1; }
-#notch.timer .tabs { --ti: 1; } #notch.clip .tabs { --ti: 2; } #notch.phone .tabs { --ti: 3; }
-#notch.usage .tabs { --ti: 4; } #notch.tools .tabs { --ti: 5; }
-.tabs svg { transition: transform 0.2s var(--soft); }
-.tabs button:active svg { transform: scale(0.85); }
-
 /* Buttons: a soft press, a gentle hover. */
 .controls button, .ask-buttons button, .tool-grid button {
   transition: background 0.15s, filter 0.15s, transform 0.15s var(--soft), opacity 0.15s, box-shadow 0.15s;
@@ -581,24 +565,9 @@ html, body {
 .ask-buttons .ghost { background: #1c1c20; color: #e6e6ea; }
 .ask-buttons .allow { background: #1e8a4c; }
 .ask-buttons button:hover { filter: brightness(1.15); }
-/* The buttons arrive one by one. (No forever-spinning ✳: non-stop animations make
-   the window redraw all the time.) */
-#notch.approval .ask-buttons button { animation: rise 0.4s var(--soft) both; }
-#notch.approval .ask-buttons button:nth-child(2) { animation-delay: 0.05s; }
-#notch.approval .ask-buttons button:nth-child(3) { animation-delay: 0.1s; }
-#notch.approval .ask-buttons button:nth-child(4) { animation-delay: 0.15s; }
-@keyframes rise { from { opacity: 0; transform: translateY(5px); } }
-
-/* "Claude finished" pill: the ✳ gives one small twist when it appears. */
-#notch.alert .alert-text b { display: inline-block; animation: spark-pop 0.7s var(--ease) 0.15s both; }
-@keyframes spark-pop { from { transform: rotate(-90deg) scale(0.4); opacity: 0; } }
-
 /* Music: the bars move at slightly different speeds (less robotic). */
 .bars i:nth-child(2) { animation-duration: 1.05s; }
 .bars i:nth-child(4) { animation-duration: 0.8s; }
-.art { transition: transform 0.4s var(--soft); }
-#notch.expanded.is-playing .art { transform: scale(1); }
-#notch.expanded:not(.is-playing) .art { transform: scale(0.94); opacity: 0.85; }
 
 /* Clock digits don't jiggle as they change. */
 .compact-time, .big-time, .times { font-variant-numeric: tabular-nums; }
@@ -608,6 +577,7 @@ html, body {
     transition-duration: 0.01ms !important; }
 }
 
+@keyframes rise { from { opacity: 0; transform: translateY(5px); } }
 /* ---------- Timer tab: to-do list ---------- */
 .tasks { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px;
   background: #111113; border-radius: 14px; padding: 6px; min-width: 0; }

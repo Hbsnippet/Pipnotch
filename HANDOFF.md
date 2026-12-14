@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.6 old smooth notch animation restored)_
+_Last updated: 2026-12-14 (v0.9.7 notch animation + hover back to v0.8 exactly)_
 
 ## Done
 ### v0.1
@@ -438,4 +438,19 @@ _Last updated: 2026-12-14 (v0.9.6 old smooth notch animation restored)_
 - Verified here: Chromium demos render, no JS errors, size changes every frame with overshoot.
   NOT verified: feel on the owner's PC. If it's still not smooth, next suspect = the window
   region (try a build of 471ac56/13b97aa^ frontend vs now to compare).
+
+## v0.9.7: fully back to the v0.8 notch behaviour (owner: v0.9.6 still opened badly + "few lines")
+- Last build the owner liked = v0.8.x (8426ec3). Everything after it that touched motion or
+  the window was an experiment that felt worse on the real PC. Now restored to 8426ec3:
+  - `hover.rs` = exact 8426ec3 copy: click-through toggling again, NO window region
+    (SetWindowRgn on the see-through WebView2 window = likely cause of the cut-off "lines"
+    and the ugly opening).
+  - styles.css: old #notch shadow (0 8px 24px), old tab highlight (no sliding pill), no
+    approval button rise, no ✳ twist, no album-art scale. (Kept: approval colours, to-do,
+    paused hidden animations, no blur.)
+- guard.rs keeps re-applying our window styles after show/hide (harmless, needed by set_typing).
+- RULE for later: don't touch the notch animation/hover code again without the owner asking,
+  and then compare against a video of 8426ec3.
+- Verified here: Windows cargo check clean, Chromium demos render, no JS errors.
+  NOT verified: feel on the owner's PC.
 
