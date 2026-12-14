@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14_
+_Last updated: 2026-12-14 (PDF tab + Timer on branch `claude/epic-bohr-6a7ejv`, not on main yet)_
 
 ## Done
 ### v0.1
@@ -34,6 +34,13 @@ _Last updated: 2026-12-14_
 - Or drag files from Explorer onto the notch: matching tools light up, click one.
 - "Show" opens Explorer at the result. If the mouse is away, a small "✓ Saved ..." pill shows.
 
+## v0.5: Timer tab (frontend only, `src/main.js` "Timer + stopwatch")
+- Tabs are now Media | Timer | PDF.
+- Timer: presets 1/5/10/25 min, +1 min, start/pause, reset. Stopwatch: start/pause/reset.
+- While running and the mouse is away, the small pill shows ⏱ and the time left.
+- When the timer ends: "⏱ Time's up" pill for 12 s and a 3-beep chime (made in code).
+- Not saved: closing Notchy forgets a running timer.
+
 ## Verified
 - `cargo check` for Windows: clean, no warnings.
 - Browser screenshots of all 5 states look right.
@@ -42,7 +49,12 @@ _Last updated: 2026-12-14_
 - v0.3 Windows `cargo check` clean; settings page screenshot ok, no JS errors.
 - v0.2 Windows `cargo check` clean; Linux run ok. Single instance NOT testable here (no D-Bus).
 
+- v0.4 PDF: `cargo test --release pdf` passes; outputs checked with pdfinfo/pdftoppm.
+- v0.5 Timer: browser test with a fake clock: count-down, +1m, pill while away, "Time's up".
+- Branch `claude/epic-bohr-6a7ejv` has main merged in; Windows `cargo check` clean.
+
 ## Not verified yet (needs the owner's Windows PC)
+- v0.5: the chime is audible in the real app (WebView2 sound).
 - v0.3: Start with Windows survives a reboot; settings persist; toggles apply live.
 - v0.2: full-screen hiding (games, F11 browser, YouTube full screen), no focus steal on click,
   absent from Alt+Tab, second launch does nothing, re-center after changing resolution.
@@ -50,7 +62,7 @@ _Last updated: 2026-12-14_
 - Clicking Allow/Deny/Always in a real Claude Code session.
 
 ## Ideas for next
-1. Timer / stopwatch / alarm (like the reference screenshots).
+1. Alarm at a clock time (timer tab), remember timer across restarts.
 2. File shelf (drop files on the notch, drag them back out).
 3. Keyboard shortcuts for approvals (careful: the notch window isn't focused).
 4. AI usage meter (Claude/Codex limits).

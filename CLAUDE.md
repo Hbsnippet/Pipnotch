@@ -20,8 +20,9 @@ no framework, no bundler). A transparent always-on-top window sits top-center; o
 black pill is drawn and clickable.
 
 ## Layout
-- `src/`: frontend. `main.js` picks the notch state: `idle`, `playing`, `alert`, `expanded`
-  (Media tab), `tools` (PDF tab) or `approval` (CSS classes on `#notch`). The sizes in `SIZES` (main.js) must match
+- `src/`: frontend. `main.js` picks the notch state: `idle`, `playing`, `alert`,
+  `counting` (timer running, collapsed), `expanded` (Media tab), `timer` (Timer tab), `tools`
+  (PDF tab) or `approval` (CSS classes on `#notch`). The sizes in `SIZES` (main.js) must match
   styles.css.
 - `src-tauri/src/lib.rs`: window placement, tray icon (Quit), starts the threads below.
   `WIN_W`/`WIN_H` must match `tauri.conf.json` and `WIN_W` in main.js.
@@ -49,7 +50,7 @@ black pill is drawn and clickable.
 - Linux run (headless): needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`,
   then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
   `curl http://127.0.0.1:47821/health`.
-- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-staged|tools-done`
+- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-staged|tools-done|timer|stopwatch|counting`
   in Playwright/Chromium and screenshot it.
 - Installer: GitHub Actions `Build Windows` on push to `main`, which uploads the artifact
   `notchy-windows` (NSIS `.exe`).

@@ -7,13 +7,14 @@
 </head>
 <body>
   <!-- The black notch. Its class says which state it's in:
-       idle / playing / alert / expanded / tools / approval -->
+       idle / playing / alert / counting / expanded / timer / tools / approval -->
   <div id="notch" class="idle">
 
     <!-- Collapsed: just the time, or art + bars when music plays -->
     <div class="view compact">
       <img class="mini-art" alt="" />
       <span class="compact-time"></span>
+      <span class="count-chip"><svg viewBox="0 0 24 24"><path d="M9 1h6v2H9zM12 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm-1 2v5.4l3.8 2.3 1-1.7-2.8-1.6V8z"/></svg><span class="count-time"></span></span>
       <span class="alert-text"></span>
       <div class="bars"><i></i><i></i><i></i><i></i><i></i></div>
     </div>
@@ -23,6 +24,7 @@
       <span class="date"></span>
       <div class="tabs">
         <button data-tab="media">Media</button>
+        <button data-tab="timer">Timer</button>
         <button data-tab="tools">PDF</button>
       </div>
       <span class="big-time"></span>
@@ -52,6 +54,35 @@
         </div>
       </div>
       <div class="nothing">Nothing playing</div>
+    </div>
+
+    <!-- Expanded on hover: "Timer" tab (countdown + stopwatch) -->
+    <div class="view timer">
+      <div class="tm-left">
+        <div class="tm-kinds">
+          <button data-kind="timer">Timer</button>
+          <button data-kind="stopwatch">Stopwatch</button>
+        </div>
+        <div class="tm-display">05:00</div>
+      </div>
+      <div class="tm-right">
+        <div class="tm-presets">
+          <button data-preset="1">1m</button>
+          <button data-preset="5">5m</button>
+          <button data-preset="10">10m</button>
+          <button data-preset="25">25m</button>
+          <button data-add="1" title="Add a minute">+1m</button>
+        </div>
+        <div class="tm-controls">
+          <button class="tm-reset" title="Reset">
+            <svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-8 8h2a6 6 0 1 0 6-6v3L7.5 5 12 1z"/></svg>
+          </button>
+          <button class="tm-go" title="Start / pause">
+            <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>
+            <svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Expanded on hover: "PDF" tab. Drop files on the notch or click a tool. -->

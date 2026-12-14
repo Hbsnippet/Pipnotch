@@ -19,6 +19,8 @@ const SIZES = {
   alert: [320, 32],
   expanded: [460, 140],
   tools: [460, 164],
+  timer: [460, 164],
+  counting: [210, 32],
   approval: [480, 124],
 };
 
@@ -36,7 +38,7 @@ const state = {
   art: {}, // track_id -> data URL
   approvals: [], // queue of cards; first one is shown
   alert: null, // { text, until }
-  tab: "media", // which expanded tab: "media" or "tools"
+  tab: "media", // which expanded tab: "media", "timer" or "tools"
   dragging: false, // files are being dragged over the notch
   staged: [], // dropped file paths waiting for a tool
   busy: null, // tool name while picking/working
@@ -57,15 +59,17 @@ listen("settings", applySettings);
 invoke("get_settings").then(applySettings);
 
 // Decide which look the notch should have right now. Priority order:
-// an approval beats everything, then hover, then alerts, then music.
+// an approval beats everything, then hover, then alerts, then a running
+// timer/stopwatch, then music.
 // While a PDF job runs (or its file picker is open) the notch stays open,
 // even though the mouse has moved away to the picker.
 function mode() {
   if (state.approvals.length) return "approval";
   if (state.hovering || state.dragging || state.busy) {
-    return state.tab === "tools" ? "tools" : "expanded";
+    return state.tab === "media" ? "expanded" : state.tab;
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
+  if (activeClock()) return "counting";
   if (music()) return "playing";
   return "idle";
 }
@@ -77,6 +81,8 @@ function render() {
   notch.classList.toggle("is-playing", !!music()?.playing);
   notch.classList.toggle("no-media", !music());
   notch.classList.toggle("dragging", state.dragging);
+  notch.classList.toggle("tm-stopwatch", clocks.kind === "stopwatch");
+  notch.classList.toggle("tm-running", shownClock().running);
 
   if (m !== lastMode) {
     lastMode = m;
@@ -90,6 +96,7 @@ function render() {
   renderMedia();
   renderApproval();
   renderTools();
+  renderClocks();
   if (state.alert) {
     const icon = state.alert.icon || "✳";
     $(".alert-text").innerHTML = `<b>${icon}</b>${escapeHtml(state.alert.text)}`;
@@ -220,6 +227,161 @@ listen("claude-alert", (a) => {
   state.alert = { text, until: Date.now() + 5000 };
   render();
 });
+
+// ---------- Timer + stopwatch ----------
+// Both keep running while you look at other tabs. Times are worked out from
+// Date.now(), so they stay right even if the page is busy for a moment.
+const clocks = {
+  kind: "timer", // which one the Timer tab shows
+  timer: { running: false, setMs: 5 * 60000, leftMs: 5 * 60000, endAt: 0 },
+  stopwatch: { running: false, elapsedMs: 0, startAt: 0 },
+};
+const shownClock = () => clocks[clocks.kind];
+// The one to show in the small pill: a running timer wins over a stopwatch.
+function activeClock() {
+  if (clocks.timer.running) return "timer";
+  if (clocks.stopwatch.running) return "stopwatch";
+  return null;
+}
+function timerLeft() {
+  const t = clocks.timer;
+  return t.running ? Math.max(0, t.endAt - Date.now()) : t.leftMs;
+}
+function stopwatchElapsed() {
+  const s = clocks.stopwatch;
+  return s.running ? Date.now() - s.startAt : s.elapsedMs;
+}
+// 65000 -> "01:05", 3725000 -> "1:02:05". Countdowns round up so "00:00"
+// shows only when it's really over.
+function clockText(ms, roundUp) {
+  const total = roundUp ? Math.ceil(ms / 1000) : Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(sec).padStart(2, "0");
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+function renderClocks() {
+  const showing = clocks.kind === "timer" ? clockText(timerLeft(), true) : clockText(stopwatchElapsed());
+  $(".tm-display").textContent = showing;
+  document.querySelectorAll("[data-kind]").forEach((b) =>
+    b.classList.toggle("on", b.dataset.kind === clocks.kind)
+  );
+  const a = activeClock();
+  if (a) {
+    $(".count-time").textContent =
+      a === "timer" ? clockText(timerLeft(), true) : clockText(stopwatchElapsed());
+  }
+}
+
+function startPause() {
+  unlockSound(); // a click is needed before the page may play sound
+  if (clocks.kind === "timer") {
+    const t = clocks.timer;
+    if (t.running) {
+      t.leftMs = Math.max(0, t.endAt - Date.now());
+      t.running = false;
+    } else {
+      if (t.leftMs <= 0) t.leftMs = t.setMs;
+      t.endAt = Date.now() + t.leftMs;
+      t.running = true;
+    }
+  } else {
+    const s = clocks.stopwatch;
+    if (s.running) {
+      s.elapsedMs = Date.now() - s.startAt;
+      s.running = false;
+    } else {
+      s.startAt = Date.now() - s.elapsedMs;
+      s.running = true;
+    }
+  }
+  render();
+}
+
+function resetClock() {
+  if (clocks.kind === "timer") {
+    clocks.timer.running = false;
+    clocks.timer.leftMs = clocks.timer.setMs;
+  } else {
+    clocks.stopwatch.running = false;
+    clocks.stopwatch.elapsedMs = 0;
+  }
+  render();
+}
+
+// Preset: set the timer to N minutes (keeps running if it was).
+function setPreset(min) {
+  const t = clocks.timer;
+  t.setMs = t.leftMs = min * 60000;
+  if (t.running) t.endAt = Date.now() + t.leftMs;
+  render();
+}
+function addMinutes(min) {
+  const t = clocks.timer;
+  if (t.running) t.endAt += min * 60000;
+  else t.leftMs += min * 60000;
+  render();
+}
+
+$(".tm-go").addEventListener("click", startPause);
+$(".tm-reset").addEventListener("click", resetClock);
+document.querySelectorAll("[data-kind]").forEach((b) =>
+  b.addEventListener("click", () => {
+    clocks.kind = b.dataset.kind;
+    render();
+  })
+);
+document.querySelectorAll("[data-preset]").forEach((b) =>
+  b.addEventListener("click", () => setPreset(+b.dataset.preset))
+);
+document.querySelectorAll("[data-add]").forEach((b) =>
+  b.addEventListener("click", () => addMinutes(+b.dataset.add))
+);
+
+// Tick 4x a second while something runs; catch the moment the timer ends.
+setInterval(() => {
+  const t = clocks.timer;
+  if (t.running && Date.now() >= t.endAt) {
+    t.running = false;
+    t.leftMs = t.setMs; // ready to go again
+    state.alert = { text: "Time's up", until: Date.now() + 12000, icon: "⏱" };
+    ring();
+    render();
+    return;
+  }
+  if (activeClock()) renderClocks();
+}, 250);
+
+// A soft three-beep chime made in code (no sound file needed).
+let audio = null;
+function unlockSound() {
+  try {
+    audio = audio || new AudioContext();
+    if (audio.state === "suspended") audio.resume();
+  } catch (_) {
+    /* no sound available: the pill still shows "Time's up" */
+  }
+}
+function ring() {
+  if (!audio) return;
+  const now = audio.currentTime;
+  for (let i = 0; i < 3; i++) {
+    const t0 = now + i * 0.35;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0, t0);
+    gain.gain.linearRampToValueAtTime(0.25, t0 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.3);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.32);
+  }
+}
 
 // ---------- PDF tools ----------
 // Rust does the work (src-tauri/src/pdf.rs). Here we only pick files,
@@ -377,7 +539,8 @@ function escapeHtml(s) {
 
 // ---------- Browser preview ----------
 // Open src/index.html in a normal browser with
-// ?demo=idle|playing|expanded|approval|alert|tools|tools-staged|tools-done
+// ?demo=idle|playing|expanded|approval|alert|tools|tools-staged|tools-done|
+//       timer|stopwatch|counting
 // to see each state without running the app.
 const demo = new URLSearchParams(location.search).get("demo");
 if (!tauri && demo) {
@@ -392,6 +555,17 @@ if (!tauri && demo) {
   if (demo.startsWith("tools")) {
     state.hovering = true;
     state.tab = "tools";
+  }
+  if (demo === "timer" || demo === "stopwatch") {
+    state.hovering = true;
+    state.tab = "timer";
+    clocks.kind = demo;
+    if (demo === "stopwatch") {
+      clocks.stopwatch = { running: true, elapsedMs: 0, startAt: Date.now() - 83000 };
+    }
+  }
+  if (demo === "counting") {
+    clocks.timer = { running: true, setMs: 1500000, leftMs: 0, endAt: Date.now() + 754000 };
   }
   if (demo === "tools-staged") state.staged = ["C:\\Users\\me\\Downloads\\invoice.pdf"];
   if (demo === "tools-done") {

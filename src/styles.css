@@ -41,6 +41,8 @@ html, body {
 #notch.alert    { width: 320px; }
 #notch.expanded { width: 460px; height: 140px; --r: 26px; }
 #notch.tools    { width: 460px; height: 164px; --r: 26px; }
+#notch.timer    { width: 460px; height: 164px; --r: 26px; }
+#notch.counting { width: 210px; }
 #notch.approval { width: 480px; height: 124px; --r: 26px; }
 
 /* Each "view" is stacked on top of the others; only the active one shows. */
@@ -55,9 +57,12 @@ html, body {
 #notch.playing .compact,
 #notch.alert .compact,
 #notch.expanded .big,
+#notch.counting .compact,
 #notch.tools .tools,
+#notch.timer .timer,
 #notch.expanded .header,
 #notch.tools .header,
+#notch.timer .header,
 #notch.approval .ask {
   opacity: 1;
   pointer-events: auto;
@@ -113,7 +118,7 @@ html, body {
   font-size: 12px; color: var(--text-dim); font-weight: 600;
   opacity: 0; pointer-events: none; transition: opacity 0.18s ease;
 }
-.header .date, .header .big-time { width: 90px; }
+.header .date, .header .big-time { width: 86px; }
 .big-time { color: #fff; text-align: right; }
 .tabs { display: flex; gap: 2px; background: #1a1a1d; border-radius: 999px; padding: 2px; }
 .tabs button {
@@ -122,7 +127,8 @@ html, body {
 }
 .tabs button:hover { color: #fff; }
 #notch.expanded .tabs [data-tab="media"],
-#notch.tools .tabs [data-tab="tools"] { background: #2e2e33; color: #fff; }
+#notch.tools .tabs [data-tab="tools"],
+#notch.timer .tabs [data-tab="timer"] { background: #2e2e33; color: #fff; }
 
 /* ---------- Expanded: Media tab ---------- */
 .big { padding: 28px 22px 16px; }
@@ -157,9 +163,9 @@ html, body {
 .controls svg { width: 18px; height: 18px; fill: currentColor; }
 .controls .play { width: 40px; height: 40px; background: #fff; color: #000; }
 .controls .play:hover { background: #ddd; }
-.i-pause { display: none; }
-#notch.is-playing .i-pause { display: block; }
-#notch.is-playing .i-play { display: none; }
+.controls .i-pause { display: none; }
+#notch.is-playing .controls .i-pause { display: block; }
+#notch.is-playing .controls .i-play { display: none; }
 
 .nothing {
   display: none; margin-top: 26px; text-align: center;
@@ -230,3 +236,44 @@ html, body {
 
 /* Dragging files over the notch */
 #notch.dragging { box-shadow: 0 0 0 2px #ff6b5e, 0 8px 24px rgba(0, 0, 0, 0.35); }
+
+/* ---------- Collapsed: timer/stopwatch running ---------- */
+.count-chip { display: none; align-items: center; gap: 7px; color: #ffb340; font-variant-numeric: tabular-nums; }
+.count-chip svg { width: 15px; height: 15px; fill: currentColor; }
+#notch.counting .compact-time { display: none; }
+#notch.counting .count-chip { display: flex; }
+#notch.ringing .count-chip { animation: pulse 0.6s ease-in-out infinite; }
+
+/* ---------- Expanded: Timer tab ---------- */
+.timer { padding: 44px 22px 14px; display: flex; align-items: center; gap: 16px; }
+.tm-left { flex: 1; min-width: 0; }
+.tm-kinds { display: flex; gap: 4px; }
+.tm-kinds button, .tm-presets button {
+  border: 0; cursor: pointer; font: 600 11.5px inherit; font-family: inherit;
+  color: var(--text-dim); background: transparent; border-radius: 999px; padding: 3px 10px;
+}
+.tm-kinds button:hover, .tm-presets button:hover { color: #fff; }
+.tm-kinds button.on { background: #2e2e33; color: #fff; }
+.tm-display {
+  font-size: 50px; font-weight: 600; letter-spacing: -1px; line-height: 1.1;
+  margin-top: 6px; font-variant-numeric: tabular-nums; color: #fff;
+}
+#notch.tm-running .tm-display { color: #ffb340; }
+.tm-right { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
+.tm-presets { display: flex; gap: 2px; }
+.tm-presets button { background: #17171a; color: #fff; padding: 5px 9px; }
+.tm-presets button:hover { background: #26262a; }
+#notch.tm-stopwatch .tm-presets { visibility: hidden; }
+.tm-controls { display: flex; gap: 10px; align-items: center; }
+.tm-controls button {
+  border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
+}
+.tm-controls svg { fill: currentColor; }
+.tm-reset { width: 40px; height: 40px; background: #222226; color: #fff; }
+.tm-reset svg { width: 18px; height: 18px; }
+.tm-go { width: 52px; height: 52px; background: #ffb340; color: #000; }
+.tm-go svg { width: 22px; height: 22px; }
+.tm-controls button:hover { filter: brightness(1.15); }
+.tm-go .i-pause { display: none; }
+#notch.tm-running .tm-go .i-pause { display: block; }
+#notch.tm-running .tm-go .i-play { display: none; }
