@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.8 Convert tab: more tools, pick 4, "More" grid)_
+_Last updated: 2026-12-14 (v0.8.1 Prev/Next work for YouTube)_
 
 ## Done
 ### v0.1
@@ -267,3 +267,12 @@ _Last updated: 2026-12-14 (v0.8 Convert tab: more tools, pick 4, "More" grid)_
 - Next ideas from owner: (1) real live Claude quota % via Claude Code's status line (it gets
   5h/week % + reset times; forward to Notchy). (2) Notch feels "dead": more life/motion in UI.
   (3) Maybe: no uninstall yet (removing Notchy leaves the hooks; harmless, they just fail fast).
+
+## v0.8.1: Prev/Next buttons work for YouTube (`media.rs` `control`)
+- Owner bug: Prev/Next worked for Spotify but did nothing for YouTube in the browser.
+  Cause: browsers usually don't offer skip for a single YouTube video, so Windows ignores it.
+- Fix: if the app can't skip (`IsNextEnabled`/`IsPreviousEnabled` false or the skip returns
+  false), Previous seeks to 0:00 and Next seeks to 0.5 s before the end, so YouTube's autoplay
+  or playlist moves on. Spotify still uses real skips.
+- Verified here: Windows `cargo check` clean. NOT verified (owner's PC): YouTube in Chrome/Edge
+  (Next needs YouTube autoplay ON to reach another video; with autoplay off it just ends).

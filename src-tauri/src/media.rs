@@ -178,9 +178,47 @@ mod platform {
         let Some(s) = session()? else { return Ok(()) };
         match action {
             "toggle" => { s.TryTogglePlayPauseAsync()?.get()?; }
-            "next" => { s.TrySkipNextAsync()?.get()?; }
-            "previous" => { s.TrySkipPreviousAsync()?.get()?; }
+            // Spotify & co. say "I have a next/previous track" and skip fine.
+            // YouTube in a browser usually doesn't (Windows greys the buttons
+            // out and the skip call just returns false). Then we act like a
+            // normal player instead: Previous = back to the start, Next = jump
+            // to the end so YouTube's autoplay / playlist moves on.
+            "next" => {
+                if !try_skip(&s, true)? {
+                    let tl = s.GetTimelineProperties()?;
+                    // Half a second before the end: exactly-at-the-end seeks
+                    // are sometimes ignored.
+                    let end = tl.EndTime()?.Duration - 500 * TICKS_PER_MS;
+                    if end > 0 {
+                        seek(&s, end)?;
+                    }
+                }
+            }
+            "previous" => {
+                if !try_skip(&s, false)? {
+                    seek(&s, 0)?;
+                }
+            }
             _ => {}
+        }
+        Ok(())
+    }
+
+    /// Skip only if the app says it can; returns false when it can't or refused.
+    fn try_skip(s: &Session, next: bool) -> Result<bool> {
+        let controls = s.GetPlaybackInfo()?.Controls()?;
+        if next {
+            Ok(controls.IsNextEnabled()? && s.TrySkipNextAsync()?.get()?)
+        } else {
+            Ok(controls.IsPreviousEnabled()? && s.TrySkipPreviousAsync()?.get()?)
+        }
+    }
+
+    /// Jump to a position (in ticks). Quietly does nothing if the app can't seek.
+    fn seek(s: &Session, ticks: i64) -> Result<()> {
+        let controls = s.GetPlaybackInfo()?.Controls()?;
+        if controls.IsPlaybackPositionEnabled()? {
+            s.TryChangePlaybackPositionAsync(ticks)?.get()?;
         }
         Ok(())
     }
