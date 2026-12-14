@@ -572,10 +572,11 @@ html, body {
 /* Clock digits don't jiggle as they change. */
 .compact-time, .big-time, .times { font-variant-numeric: tabular-nums; }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important; }
-}
+/* NO prefers-reduced-motion rule here on purpose. v0.9 added one that killed every
+   transition when Windows "Animation effects" is off (Settings > Accessibility > Visual
+   effects). The owner's PC has that off, so from v0.9 on the notch snapped open/closed with
+   no animation at all, and 5 attempts at "fixing the animation" changed nothing. The notch's
+   motion IS the app, so we always animate. */
 
 @keyframes rise { from { opacity: 0; transform: translateY(5px); } }
 /* ---------- Timer tab: to-do list ---------- */
