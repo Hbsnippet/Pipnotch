@@ -312,7 +312,7 @@ fn opencode(home: &Path, now: i64) -> Tool {
 
 // ---------- helpers ----------
 
-fn home_dir() -> PathBuf {
+pub fn home_dir() -> PathBuf {
     std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)

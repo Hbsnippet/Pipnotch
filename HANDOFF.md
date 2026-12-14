@@ -253,3 +253,17 @@ _Last updated: 2026-12-14 (v0.8 Convert tab: more tools, pick 4, "More" grid)_
 - Password-protected PDFs are refused with a message.
 - Merge drops bookmarks (outlines) of the input PDFs.
 - Mixed drop (pictures + PDFs): only the kind of the first file is kept.
+
+## v0.7.4: Claude hooks set up automatically (`src-tauri/src/claude_hooks.rs`)
+- Owner rule: users must NEVER edit Claude's settings.json by hand. At every start Notchy adds
+  its 3 hooks (PermissionRequest/Notification/Stop → 127.0.0.1:47821) to
+  `%USERPROFILE%\.claude\settings.json` (or `CLAUDE_CONFIG_DIR`). Only adds; skips a hook that
+  already points at :47821; leaves broken JSON alone; backs up the original once to
+  `settings.json.notchy-backup`; atomic write. Tests: `cargo test --release hooks` (3 pass).
+- Claude reads hooks when a session starts → already-open Claude sessions need a restart.
+- Note: Claude's multiple-choice QUESTIONS (A/B/"Something else") are not permission
+  requests; they never reach the hook, so they can't show Allow/Deny.
+- NOT verified: real Windows run (does the desktop app's Claude also pick up these hooks?).
+- Next ideas from owner: (1) real live Claude quota % via Claude Code's status line (it gets
+  5h/week % + reset times; forward to Notchy). (2) Notch feels "dead": more life/motion in UI.
+  (3) Maybe: no uninstall yet (removing Notchy leaves the hooks; harmless, they just fail fast).

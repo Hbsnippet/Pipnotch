@@ -1,4 +1,5 @@
 mod approvals;
+mod claude_hooks;
 mod clip;
 mod guard;
 mod hover;
@@ -63,6 +64,8 @@ pub fn run() {
         ])
         .setup(|app| {
             settings::load(app.handle());
+            // Approvals work out of the box: add our hooks to Claude Code's settings.
+            std::thread::spawn(claude_hooks::install);
             let window = app.get_webview_window("notch").expect("notch window");
 
             // Top-center of the main screen. The page calls `ready` to show it.
