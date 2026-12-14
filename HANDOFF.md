@@ -140,7 +140,16 @@ _Last updated: 2026-12-14 (v0.6.3 icon tabs, new Phone tab look)_
 1. Alarm at a clock time (timer tab), remember timer across restarts.
 2. File shelf (drop files on the notch, drag them back out).
 3. Keyboard shortcuts for approvals (careful: the notch window isn't focused).
-4. AI usage meter (Claude/Codex limits).
+4. **NEXT (owner asked): AI usage tab for Claude Code, Codex, OpenCode.** Owner will describe
+   the look (subtle animations). Plan: read each tool's local files (all offline, no logins):
+   - Claude Code: `%USERPROFILE%\.claude\projects\**\*.jsonl` has per-message token usage
+     → tokens/cost per 5-hour block and per week. The real plan "% used" is only via an
+     undocumented login-token endpoint (may break; check before relying on it).
+   - Codex CLI: `%USERPROFILE%\.codex\sessions\YYYY\MM\DD\rollout-*.jsonl`; recent versions
+     log token counts and rate-limit % + reset times (verify on a real file).
+   - OpenCode: local storage under `%USERPROFILE%\.local\share\opencode` (tokens + cost per
+     message). Plan limits only if its provider reports them. Live status via its plugins.
+   - Live "agent working/done" already works for Claude via hooks; Codex has a `notify` setting.
 5. Auto-update.
 6. Volume/brightness display, battery + Bluetooth levels, themes.
 7. More PDF tools: PDF → images (needs a renderer, e.g. pdfium), page numbers,
