@@ -423,7 +423,7 @@ html, body {
 .us-list { display: flex; flex-direction: column; gap: 6px; }
 .us-row {
   --accent: #fff;
-  display: grid; grid-template-columns: 136px 1fr; align-items: center; gap: 10px;
+  display: grid; grid-template-columns: 160px 1fr; align-items: center; gap: 10px;
   height: 40px; padding: 0 12px; border-radius: 13px;
   background: #141416; border: 1px solid #222226;
 }
@@ -435,7 +435,20 @@ html, body {
 .us-row[data-id="claude"] { --accent: #f0a884; }
 .us-row[data-id="codex"] { --accent: #8fb8ff; }
 .us-row[data-id="opencode"] { --accent: #a6e3a1; }
-.us-who { min-width: 0; }
+.us-who { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.us-txt { min-width: 0; }
+/* pixel buddy next to each tool; it bobs gently while that tool is working */
+.us-buddy { width: 24px; height: 24px; flex: none; image-rendering: pixelated; }
+.us-row.live .us-buddy { animation: us-bob 0.9s ease-in-out infinite; }
+@keyframes us-bob { 50% { transform: translateY(-2px); } }
+/* "nothing found": one card with a floating ghost */
+.us-empty {
+  display: flex; align-items: center; justify-content: center; gap: 14px;
+  height: 128px; border-radius: 13px; background: #141416; border: 1px solid #222226;
+}
+.us-empty .us-sub { white-space: normal; max-width: 220px; }
+.us-ghost { width: 48px; height: 48px; flex: none; animation: us-float 2.4s ease-in-out infinite; }
+@keyframes us-float { 50% { transform: translateY(-4px); } }
 .us-name { font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .us-sub { font-size: 10px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
 .us-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0.35; flex: none; }

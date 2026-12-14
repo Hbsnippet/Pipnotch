@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.7 AI usage tab)_
+_Last updated: 2026-12-14 (v0.7.1 usage tab buddies)_
 
 ## Done
 ### v0.1
@@ -123,6 +123,13 @@ _Last updated: 2026-12-14 (v0.7 AI usage tab)_
   clean; screenshot `?demo=usage`, no JS errors.
 - NOT verified (owner's PC): real log files. Codex/OpenCode file formats change between
   versions (newer OpenCode may use a database instead of JSON files → would show 0 tokens).
+
+## v0.7.1: AI usage tab buddies (`main.js` BUDDIES/buddySvg, `styles.css` .us-buddy/.us-empty)
+- Tools that aren't installed are now hidden (no more grey "Not found on this PC" rows).
+- Each installed tool has a small pixel buddy (fox = Claude Code, owl = Codex, frog = OpenCode);
+  it bobs while that tool is active right now.
+- If none are installed: one card with a floating ghost, "No AI coding tools found".
+- Preview: `index.html?demo=usage` and `?demo=usage-empty`. Verified here in Chromium only.
 
 ## Verified
 - `cargo check` for Windows: clean, no warnings.

@@ -733,6 +733,38 @@ function shortTime(s) {
   return `${Math.max(m, 1)}m`;
 }
 
+// Tiny pixel "buddies": one per tool, plus a ghost for "nothing found".
+// Each is a 12x12 grid; every letter is a colour from PIX, "." is empty.
+// Drawn as an SVG of little squares so it stays sharp at any size.
+const PIX = { o: "#f0a884", d: "#c4683f", b: "#8fb8ff", n: "#4f74b8", g: "#a6e3a1", e: "#5ea85a",
+  w: "#f4f4f6", k: "#111114", y: "#ffd25a", p: "#ff9fb8", l: "#cfe0ff" };
+const BUDDIES = {
+  claude: [ // little fox
+    ".o........o.", ".oo......oo.", ".odo....odo.", ".oooooooooo.",
+    "oooooooooooo", "ookoooookoo.", "oooowwwwoooo", ".oowwkkwwoo.",
+    "..owwwwwwo..", "...oooooo...", "...oo..oo...", "...dd..dd..."],
+  codex: [ // round owl
+    ".n........n.", ".nb......bn.", ".bbbbbbbbbb.", "bwwwbbbbwwwb",
+    "bwkwbbbbwkwb", "bwwwbyybwwwb", ".bbbbyybbbb.", ".bllllllllb.",
+    ".blllllllllb", ".bllllllllb.", "..bbbbbbbb..", "...yy..yy..."],
+  opencode: [ // happy frog
+    ".www....www.", "wkkw....wkkw", "wwkw....wkww", "gggggggggggg",
+    "gggggggggggg", "gpgggggggpgg", "ggkggggggkgg", "gggkkkkkkggg",
+    ".gggggggggg.", ".eggggggge..", "ee.gg..gg.ee", "............"],
+  none: [ // sleepy ghost
+    "....wwww....", "..wwwwwwww..", ".wwwwwwwwww.", ".wwkwwwwkww.",
+    "wwwkwwwwkwww", "wwpwwwwwwpww", "wwwwwkkwwwww", "wwwwwwwwwwww",
+    "wwwwwwwwwwww", "wwwwwwwwwwww", "ww.ww..ww.ww", "w...w..w...w"],
+};
+function buddySvg(id, cls = "us-buddy") {
+  const rows = BUDDIES[id] || BUDDIES.none;
+  let r = "";
+  rows.forEach((row, y) => [...row].forEach((c, x) => {
+    if (PIX[c]) r += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${PIX[c]}"/>`;
+  }));
+  return `<svg class="${cls}" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+}
+
 let wasUsage = false;
 function renderUsage(m) {
   const showing = m === "usage";
@@ -753,7 +785,17 @@ function renderUsage(m) {
   const d = usage.data;
   const passed = (Date.now() - usage.at) / 1000; // time since Rust measured
   const nowSec = d.now + passed;
-  $(".us-list").innerHTML = d.tools
+  // Only tools that are actually installed get a row. If none are, show
+  // one friendly "nothing here" card with the ghost instead of three grey rows.
+  const found = d.tools.filter((t) => t.found);
+  if (!found.length) {
+    $(".us-list").innerHTML = `<div class="us-empty">${buddySvg("none", "us-ghost")}
+      <div><div class="us-name">No AI coding tools found</div>
+      <div class="us-sub">Install Claude Code, Codex or OpenCode and they'll show up here.</div></div></div>`;
+    usage.drawnAt = usage.at;
+    return;
+  }
+  $(".us-list").innerHTML = found
     .map((t) => {
       const live = t.last_active && nowSec - t.last_active < 180;
       let sub;
@@ -786,8 +828,8 @@ function renderUsage(m) {
         meters = `<div class="us-none">${t.block_tokens ? shortNum(t.block_tokens) + " tokens in the last 5h" : "No limits reported"}</div>`;
       }
       return `<div class="us-row${live ? " live" : ""}${t.found ? "" : " missing"}" data-id="${escapeHtml(t.id)}">
-        <div class="us-who"><div class="us-name"><span class="us-dot"></span>${escapeHtml(t.name)}</div>
-        <div class="us-sub">${escapeHtml(sub)}</div></div>
+        <div class="us-who">${buddySvg(t.id)}<div class="us-txt"><div class="us-name"><span class="us-dot"></span>${escapeHtml(t.name)}</div>
+        <div class="us-sub">${escapeHtml(sub)}</div></div></div>
         <div class="us-meters">${meters}</div></div>`;
     })
     .join("");
@@ -932,6 +974,16 @@ if (!tauri && demo) {
         { kind: "text", detail: "copied to clipboard" },
         { kind: "file", name: "Lecture notes week 4.pdf", detail: "880 KB · Downloads › Notchy", output: "y" },
       ];
+  }
+  if (demo === "usage-empty") {
+    state.hovering = true;
+    state.tab = "usage";
+    usage.at = Date.now();
+    usage.data = { now: Math.floor(Date.now() / 1000), tools: [
+      { id: "claude", name: "Claude Code", found: false, meters: [] },
+      { id: "codex", name: "Codex", found: false, meters: [] },
+      { id: "opencode", name: "OpenCode", found: false, meters: [] },
+    ] };
   }
   if (demo === "usage") {
     state.hovering = true;
