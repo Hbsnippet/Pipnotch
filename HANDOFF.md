@@ -276,3 +276,14 @@ _Last updated: 2026-12-14 (v0.8.1 Prev/Next work for YouTube)_
   or playlist moves on. Spotify still uses real skips.
 - Verified here: Windows `cargo check` clean. NOT verified (owner's PC): YouTube in Chrome/Edge
   (Next needs YouTube autoplay ON to reach another video; with autoplay off it just ends).
+
+## >>> NEXT SESSION: start here <<<
+Owner asked for these two, one per session (do #1 first unless told otherwise):
+1. **Notch feels "dead" → more life/motion** (frontend: `src/styles.css`, `src/main.js`).
+   Ideas to offer: smoother springy open/close, soft glow on the edge while music plays,
+   bouncier tab switches, small idle motion. Keep it subtle, no constant CPU drain. Ask the
+   owner for their taste first; preview with `?demo=` pages in Chromium.
+2. **Live Claude quota %**: Claude Code's status line gets the real 5h + week % and reset
+   times; forward them to Notchy (e.g. POST to 127.0.0.1:47821) and show them in the AI usage
+   tab instead of the guess. Must be set up automatically (like `claude_hooks.rs`), never by
+   hand-editing settings.json.
