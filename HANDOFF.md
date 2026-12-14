@@ -275,3 +275,10 @@ _Last updated: 2026-12-14 (Clip tab fix: list scrolls, lift animation on copy)_
 - Click an entry: it lifts up for a moment (`clip-lift` animation, no color) and the list
   scrolls to the top where the copied item moves. Demo `?demo=clip` now has 15 rows.
 - Verified in Chromium preview only; test on Windows.
+
+## Roadmap (agreed 2026-12-14; one per session, in this order)
+1. Notch header: **power button** (quit Notchy, same as tray Quit) + **settings gear** (opens settings window).
+2. **System tab**: live CPU %, RAM %, network down/up speed (`sysinfo` crate, poll 1 s only while the tab is open). GPU later, maybe (Windows PDH counters, more work).
+3. **Focus timer + Tasks**: Focus/Break modes on the Timer tab + a small task list saved to disk.
+4. **Screen recorder**: full screen / area, system sound + mic toggles. Big job (Windows Graphics Capture + Media Foundation + WASAPI loopback); no bundled ffmpeg, keep it light.
+Skip (keep light): weather, lyrics, Bluetooth battery, quick-launch bar, pop-out desktop screen, mascot/Pro upsell stuff.
