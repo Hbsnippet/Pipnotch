@@ -197,7 +197,9 @@ listen("hover", (inside) => {
 
 // ---------- Music ----------
 function setMedia(m) {
-  if (m && m.art) state.art[m.track_id] = m.art;
+  // Keep only the current track's art. Keeping every track's art (each a big
+  // base64 picture) grew memory forever. Rust resends art on every track change.
+  if (m && m.art) state.art = { [m.track_id]: m.art };
   state.media = m;
   render();
 }

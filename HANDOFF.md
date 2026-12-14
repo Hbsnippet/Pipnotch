@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.7.1 usage tab buddies)_
+_Last updated: 2026-12-14 (v0.7.2 memory leak check)_
 
 ## Done
 ### v0.1
@@ -147,6 +147,18 @@ _Last updated: 2026-12-14 (v0.7.1 usage tab buddies)_
   artifacts need a GitHub login with repo access).
 - Owner confirmed on Windows: Claude Code row shows once a LOCAL Code session has run
   (cloud sessions leave no logs on the PC).
+
+## v0.7.2: memory leak check
+- Fixed: album art for EVERY track was kept forever in `state.art` (main.js), so memory grew
+  with each song/video. Now only the current track's art is kept.
+- media.rs no longer copies the (big) art string into the cache every second.
+- shot.rs no longer makes an extra full-screen copy when saving a screenshot.
+- Cleared all 8 clippy warnings (style only). Windows `cargo clippy`: 0 warnings/errors;
+  `cargo test --release`: all pass; demo pages load with no JS errors.
+- Checked and OK: GDI handles, clipboard, threads, timers/listeners, approvals map, unsafe code.
+- Left for later (small): approval card can stay up to 590 s if Claude Code is killed;
+  progress bar redraws 60x/s even when collapsed (CPU only); phone server handles one
+  upload at a time with no timeout.
 
 ## Verified
 - `cargo check` for Windows: clean, no warnings.

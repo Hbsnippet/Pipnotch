@@ -67,8 +67,6 @@ pub fn start(app: AppHandle) {
                 state.art = last_art.as_ref().and_then(|(_, a)| a.clone());
             }
 
-            *app.state::<MediaCache>().0.lock().unwrap() = full.clone();
-
             // Compare without the art (big string) and without the timestamp.
             let changed = match (&last_sent, &current) {
                 (None, None) => false,
@@ -93,6 +91,10 @@ pub fn start(app: AppHandle) {
                 let _ = app.emit("media", payload);
                 last_sent = current;
             }
+
+            // Move (not copy) into the cache: the art string can be hundreds of KB,
+            // and copying it every second was wasted work.
+            *app.state::<MediaCache>().0.lock().unwrap() = full;
 
             std::thread::sleep(std::time::Duration::from_millis(1000));
         }

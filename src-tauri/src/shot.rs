@@ -48,13 +48,15 @@ pub async fn screenshot_full(stamp: String, app: AppHandle) -> Result<ShotResult
         .collect();
     let path: PathBuf = pdf::unique_path(dir, &format!("Screenshot {}", stamp.trim()), "", "png");
 
-    let img = image::RgbaImage::from_raw(w, h, rgba.clone()).ok_or("bad picture size")?;
+    // No .clone(): a full-screen picture is ~33 MB at 4K. We take the bytes back
+    // with into_raw() below for the clipboard.
+    let img = image::RgbaImage::from_raw(w, h, rgba).ok_or("bad picture size")?;
     img.save_with_format(&path, image::ImageFormat::Png)
         .map_err(|e| format!("Couldn't save: {e}"))?;
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
 
     // Copying is a bonus: if it fails the file is still saved.
-    let copied = clip::write_image(w as usize, h as usize, rgba).is_ok();
+    let copied = clip::write_image(w as usize, h as usize, img.into_raw()).is_ok();
     pdf::allow_reveal(&app, &path);
     Ok(ShotResult {
         message: "Screenshot saved".into(),

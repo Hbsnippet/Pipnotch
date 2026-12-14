@@ -86,8 +86,7 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
             // until you let go. Only file drags get "drag-enter" (Tauri).
             let near_for_drop = crate::guard::left_button_down()
                 && (lx - crate::WIN_W / 2.0).abs() <= DROP_ZONE_W / 2.0
-                && ly >= -SLOP
-                && ly <= DROP_ZONE_H;
+                && (-SLOP..=DROP_ZONE_H).contains(&ly);
 
             if inside != inside_before {
                 inside_before = inside;

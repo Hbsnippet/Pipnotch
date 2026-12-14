@@ -232,7 +232,7 @@ fn codex(home: &Path, now: i64) -> Tool {
             if let Some(n) = p["info"]["last_token_usage"]["total_tokens"].as_u64() {
                 items.push((ts, n));
             }
-            if p["rate_limits"].is_object() && newest.as_ref().map_or(true, |(t0, _)| ts >= *t0) {
+            if p["rate_limits"].is_object() && newest.as_ref().is_none_or(|(t0, _)| ts >= *t0) {
                 newest = Some((ts, p["rate_limits"].clone()));
             }
         });
@@ -256,7 +256,7 @@ fn codex(home: &Path, now: i64) -> Tool {
                 ..Default::default()
             };
             // The window already reset since that line was written: it's empty now.
-            if m.resets_in.map_or(false, |s| s <= 0) {
+            if m.resets_in.is_some_and(|s| s <= 0) {
                 m.pct = 0.0;
                 m.resets_in = None;
             }
@@ -338,7 +338,7 @@ fn recent_files(root: &Path, ext: &str, now: i64, look_back: i64) -> Vec<PathBuf
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else if p.extension().map_or(false, |x| x == ext) && modified(&p).map_or(false, |m| now - m < look_back) {
+            } else if p.extension().is_some_and(|x| x == ext) && modified(&p).is_some_and(|m| now - m < look_back) {
                 out.push(p);
             }
         }
@@ -378,7 +378,7 @@ pub fn parse_time(s: &str) -> Option<i64> {
     let days = era * 146097 + doe - 719468;
     let mut t = days * 86400 + h * 3600 + mi * 60 + se;
     // Time-zone offset at the end, like "+05:30".
-    if let Some(pos) = s[19..].find(|c| c == '+' || c == '-') {
+    if let Some(pos) = s[19..].find(['+', '-']) {
         let o = &s[19 + pos..];
         if let (Some(oh), Some(om)) = (o.get(1..3).and_then(|x| x.parse::<i64>().ok()), o.get(4..6).and_then(|x| x.parse::<i64>().ok())) {
             let off = oh * 3600 + om * 60;

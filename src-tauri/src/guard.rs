@@ -60,7 +60,7 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
             }
 
             // Every 2 s: move back to top-center if the screen setup changed.
-            if tick % 4 == 0 {
+            if tick.is_multiple_of(4) {
                 if let (Some(want), Ok(now)) = (target_position(&window), window.outer_position()) {
                     if (want.x - now.x).abs() > 1 || (want.y - now.y).abs() > 1 {
                         let _ = window.set_position(want);
@@ -85,7 +85,7 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
 
             // Every 2 s while visible: make sure we're still on top.
             #[cfg(windows)]
-            if shown && tick % 4 == 0 {
+            if shown && tick.is_multiple_of(4) {
                 if let Ok(hwnd) = window.hwnd() {
                     win::keep_on_top(hwnd.0 as _);
                 }
