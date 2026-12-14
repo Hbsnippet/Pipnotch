@@ -279,9 +279,15 @@ listen("approval-closed", (id) => {
 function renderApproval() {
   const card = state.approvals[0];
   if (!card) return;
-  // card.agent = "Claude" or "Codex" (both send approvals to Notchy).
+  // card.agent = "Claude", "Codex" or "Antigravity" (all send approvals to Notchy).
   $(".ask-agent").textContent = card.agent || "Claude";
+  // Antigravity has no terminal prompt: the "pass it back" button answers in its app.
+  const back = $('[data-decision="terminal"]');
+  const inApp = card.agent === "Antigravity";
+  back.textContent = inApp ? "In app" : "Terminal";
+  back.title = inApp ? "Answer in Antigravity instead" : "Answer in the terminal instead";
   $(".ask-project").textContent = card.project;
+  $(".ask-dot").hidden = !card.project; // no folder name → just "Codex", not "Codex · "
   $(".ask-summary").textContent = card.summary;
   $(".ask-summary").title = card.summary;
   const more = state.approvals.length - 1;
@@ -1224,6 +1230,12 @@ if (!tauri && demo) {
     state.approvals.push({
       id: 1, project: "api-server", tool: "Bash",
       summary: "Run: cargo test --workspace", can_always: true,
+    });
+  }
+  if (demo === "approval-agy") {
+    state.approvals.push({
+      id: 1, agent: "Antigravity", project: "web-shop", tool: "run_command",
+      summary: "Run: npm run build && npm test", can_always: false,
     });
   }
   render();

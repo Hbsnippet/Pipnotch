@@ -1,3 +1,4 @@
+mod antigravity_hooks;
 mod approvals;
 mod claude_hooks;
 mod codex_hooks;
@@ -22,6 +23,13 @@ use tauri::Manager;
 /// It has to fit the biggest expanded panel.
 pub const WIN_W: f64 = 560.0;
 pub const WIN_H: f64 = 260.0;
+
+/// Command-line modes that do a small job and exit instead of starting the app
+/// (`--agy-hook`, `--agy-unhook`: see antigravity_hooks.rs). None = start normally.
+pub fn cli_mode() -> Option<i32> {
+    let args: Vec<String> = std::env::args().collect();
+    antigravity_hooks::cli(&args)
+}
 
 pub fn run() {
     tauri::Builder::default()
@@ -71,6 +79,8 @@ pub fn run() {
             std::thread::spawn(claude_hooks::install);
             // Same for Codex CLI (only if it's installed): approvals + "finished" pop-ups.
             std::thread::spawn(codex_hooks::install);
+            // And Google Antigravity (only if installed). It runs our own exe as the hook.
+            std::thread::spawn(antigravity_hooks::install);
             let window = app.get_webview_window("notch").expect("notch window");
 
             // Top-center of the main screen. The page calls `ready` to show it.

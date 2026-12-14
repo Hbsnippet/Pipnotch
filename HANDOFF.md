@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.11: new approval button style)_
+_Last updated: 2026-12-14 (v0.9.12: Google Antigravity approvals + "finished" pop-ups)_
 
 ## Done
 ### v0.1
@@ -501,3 +501,36 @@ _Last updated: 2026-12-14 (v0.9.11: new approval button style)_
   6 px corners, white `allow`, outlined `terminal`/`always`, `deny` in a frosted pinkish-red.
   One card for Claude and Codex, so both get it. Old "calmer colours" override removed.
 - Verified here: `?demo=approval` screenshot in Chromium, no JS errors. NOT verified: real PC look.
+
+## v0.9.12: Google Antigravity approvals + "Antigravity finished" pop-ups (`antigravity_hooks.rs`)
+- Research (Dec 2026, docs antigravity.google/docs/hooks + LiteNotch/antigravity-notifier source):
+  Antigravity (desktop app 2.0, IDE and `agy` CLI) reads hooks from ONE global file,
+  `%USERPROFILE%\.gemini\config\hooks.json`, only at START. Format: `{ "<name>": { event: [...] } }`.
+  Events: SessionStart, PreInvocation, PreToolUse, PostToolUse, Stop. No permission/notification
+  event, only "command" hooks, camelCase JSON on stdin, `{"decision": ...}` on stdout.
+- Notchy adds a "notchy" entry (only if `.gemini\antigravity`, `antigravity-ide` or
+  `antigravity-cli` exists): PreToolUse with matcher `run_command` (terminal commands only) + Stop.
+- TRAP: PreToolUse is fail-closed (a failing hook BLOCKS the command). So the hook is NOT curl
+  (would block everything when Notchy is closed). It runs Notchy's own exe:
+  `notchy.exe --agy-hook pretool|stop` (main.rs → `antigravity_hooks::cli`, before any window).
+  It forwards stdin to the running Notchy; if Notchy is closed it prints the safe answer itself
+  (`allow` / `stop`) and always exits 0. Path with spaces → Windows short 8.3 path.
+- Uninstall: NSIS hook `src-tauri/windows/hooks.nsh` runs `notchy.exe --agy-unhook` first, so a
+  removed Notchy can't leave a hook that blocks Antigravity. (`tauri.conf.json` installerHooks.)
+- Card: "Antigravity · project", Run: <command>. allow → `auto_approve` (runs, no prompt),
+  deny → `deny`, "in app" button (was "terminal") / 590 s no click → `allow` (Antigravity's own
+  prompt or auto-run setting). No "always". Stop with `fullyIdle` true → "Finished" pop-up.
+- Also fixed: Codex/Antigravity cards said the agent twice ("Codex · Codex · api").
+- Verified here: `cargo test --release` 22 pass; Windows clippy clean; Linux end-to-end with a
+  fake `~/.gemini/antigravity`: hooks.json written, hook prints safe answers with Notchy closed,
+  run_command is held while the card waits, other tools pass instantly, `--agy-unhook` removes it;
+  `?demo=approval-agy` screenshot, no JS errors.
+- NOT verified (owner's PC): real Antigravity. Test: install the new Notchy, start it once,
+  check `%USERPROFILE%\.gemini\config\hooks.json` has "notchy", RESTART Antigravity, ask the
+  agent to run a terminal command → card in the notch. Risks: (1) a forum post says the IDE/app
+  may not run PreToolUse yet (CLI `agy` does), then only the CLI gets cards; (2) unknown whether
+  Antigravity runs the hook via cmd or PowerShell on Windows (we avoid quotes for that reason);
+  (3) if Antigravity also shows its own prompt after "allow", tell me.
+- Next ideas: Antigravity in the AI usage tab (`agy usage --json` gives real quota groups,
+  or the local language server's `RetrieveUserQuotaSummary`; tokens in
+  `.gemini\antigravity*\brain\<id>\.system_generated\logs\transcript_full.jsonl`).

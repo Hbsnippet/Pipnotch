@@ -47,6 +47,11 @@ black pill is drawn and clickable.
   terminal. User config: `hooks/claude-settings.json`.
 - `codex_hooks.rs`: adds Codex CLI hooks to `~/.codex/hooks.json` (curl commands → `/codex/permission`,
   `/codex/stop` on the same server). Codex asks the user once to trust new hooks.
+- `antigravity_hooks.rs`: adds a "notchy" entry to Antigravity's `~/.gemini/config/hooks.json`
+  (PreToolUse on `run_command` + Stop). The hook runs Notchy's own exe (`notchy.exe --agy-hook
+  pretool|stop`, handled in main.rs before the app starts) because Antigravity BLOCKS a tool when
+  its hook fails; the uninstaller runs `--agy-unhook` (`src-tauri/windows/hooks.nsh`).
+  Routes `/agy/pretool`, `/agy/stop` in approvals.rs.
 - `src/tools.js`: the one list of Convert-tab tools (ids, labels, icons), shared by main.js and
   settings.js. Settings `notch_tools` = the 4 shown; the rest sit behind "More".
 - `pdf.rs`: Convert tab tools (PDF: images→PDF, merge, split, compress, rotate, PDF→images;
@@ -71,7 +76,7 @@ black pill is drawn and clickable.
 - Linux run (headless): needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`,
   then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
   `curl http://127.0.0.1:47821/health`.
-- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new`
+- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|approval-agy`
   in Playwright/Chromium and screenshot it.
 - Installer: GitHub Actions `Build Windows` on push to `main`, which uploads the artifact
   `notchy-windows` (NSIS `.exe`).

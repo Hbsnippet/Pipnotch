@@ -4,6 +4,9 @@
 //! Codex CLI does the same through curl commands (see codex_hooks.rs):
 //!   PermissionRequest -> POST /codex/permission,  Stop -> POST /codex/stop
 //! Codex uses the same reply format; only "Always" isn't offered (Codex rejects it).
+//! Google Antigravity runs `notchy.exe --agy-hook ...` (see antigravity_hooks.rs), which
+//! forwards to:  PreToolUse(run_command) -> POST /agy/pretool,  Stop -> POST /agy/stop
+//! Its input/answer shapes differ (camelCase in, {"decision": ...} out): see `agy_pretool`.
 //!
 //! Claude's hooks are `http` hooks pointing at a tiny web server inside this app
 //! (only reachable from this PC, on 127.0.0.1):
@@ -108,6 +111,19 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
     let reply: Option<Value> = match (is_post, path.as_str()) {
         (true, "/permission") => permission(&app, &input, "Claude"),
         (true, "/codex/permission") => permission(&app, &input, "Codex"),
+        (true, "/agy/pretool") => Some(agy_pretool(&app, &input)),
+        (true, "/agy/stop") => {
+            // Stop also fires while background commands still run (fullyIdle false):
+            // only a fully idle agent is really "finished".
+            if input["fullyIdle"].as_bool() != Some(false) {
+                let _ = app.emit("claude-alert", json!({
+                    "kind": "done",
+                    "project": project_name(&agy_cwd(&input), "Antigravity"),
+                    "message": "Finished",
+                }));
+            }
+            Some(json!({ "decision": "stop" })) // = let the turn end normally
+        }
         (true, "/notify") => {
             let msg = input["message"].as_str().unwrap_or("Claude needs you").to_string();
             let _ = app.emit("claude-alert", json!({
@@ -205,28 +221,10 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
         return None;
     }
 
-    let approvals = app.state::<Approvals>();
-    let id = approvals.next_id.fetch_add(1, Ordering::Relaxed);
-
     // Codex sends no suggestions (and treats "updatedPermissions" as a deny), so no Always.
     let suggestions = input["permission_suggestions"].as_array().cloned().unwrap_or_default();
-    let card = ApprovalCard {
-        id,
-        agent: agent.to_string(),
-        project: project_name(input, agent),
-        tool: input["tool_name"].as_str().unwrap_or("Tool").to_string(),
-        summary: summarize(input),
-        can_always: !suggestions.is_empty(),
-    };
-
-    let (tx, rx) = channel();
-    approvals.waiting.lock().unwrap().insert(id, tx);
-    let _ = app.emit("approval", &card);
-
-    let decision = rx.recv_timeout(WAIT_LIMIT).unwrap_or(Decision::Terminal);
-    // Whatever happened, make sure the card goes away.
-    approvals.waiting.lock().unwrap().remove(&id);
-    let _ = app.emit("approval-closed", id);
+    let decision = ask(app, agent, project_name(input, agent),
+        input["tool_name"].as_str().unwrap_or("Tool"), summarize(input), !suggestions.is_empty());
 
     let decision_json = match decision {
         Decision::Allow => json!({ "behavior": "allow" }),
@@ -242,6 +240,64 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
             "decision": decision_json,
         }
     }))
+}
+
+/// Show a card in the notch and wait for a click (or WAIT_LIMIT → Terminal).
+fn ask(app: &AppHandle, agent: &str, project: String, tool: &str, summary: String,
+       can_always: bool) -> Decision {
+    let approvals = app.state::<Approvals>();
+    let id = approvals.next_id.fetch_add(1, Ordering::Relaxed);
+    // The card already shows the agent's name: "Codex · api" -> "api", "Codex" -> "".
+    let project = project.strip_prefix(&format!("{agent} · ")).unwrap_or(&project).to_string();
+    let project = if project == agent { String::new() } else { project };
+    let card = ApprovalCard {
+        id,
+        agent: agent.to_string(),
+        project,
+        tool: tool.to_string(),
+        summary,
+        can_always,
+    };
+
+    let (tx, rx) = channel();
+    approvals.waiting.lock().unwrap().insert(id, tx);
+    let _ = app.emit("approval", &card);
+
+    let decision = rx.recv_timeout(WAIT_LIMIT).unwrap_or(Decision::Terminal);
+    // Whatever happened, make sure the card goes away.
+    approvals.waiting.lock().unwrap().remove(&id);
+    let _ = app.emit("approval-closed", id);
+    decision
+}
+
+/// Antigravity's PreToolUse. Input (camelCase): {cwd, workspacePaths, toolCall:{name, args}}.
+/// Only terminal commands (`run_command`, args.CommandLine) get a card; anything else is
+/// handed straight back ("allow" = Antigravity decides as it normally would).
+/// Allow → "auto_approve" (runs now), Deny → "deny", "In app"/ignored → "allow"
+/// (Antigravity's own prompt, or its auto-run setting).
+fn agy_pretool(app: &AppHandle, input: &Value) -> Value {
+    let call = &input["toolCall"];
+    if call["name"].as_str() != Some("run_command") {
+        return json!({ "decision": "allow" });
+    }
+    let args = &call["args"];
+    let cmd = args["CommandLine"].as_str().or_else(|| args["command"].as_str()).unwrap_or("");
+    // Reuse the Claude summary code ("Run: npm test", one line, max 120 chars).
+    let summary = summarize(&json!({ "tool_name": "Bash", "tool_input": { "command": cmd } }));
+    let project = project_name(&agy_cwd(input), "Antigravity");
+    match ask(app, "Antigravity", project, "run_command", summary, false) {
+        Decision::Allow | Decision::Always => json!({ "decision": "auto_approve" }),
+        Decision::Deny => json!({ "decision": "deny", "reason": "The user denied this command." }),
+        Decision::Terminal => json!({ "decision": "allow" }),
+    }
+}
+
+/// Antigravity sends `cwd` and/or `workspacePaths`; make it look like Claude's {cwd}.
+fn agy_cwd(input: &Value) -> Value {
+    let cwd = input["cwd"].as_str().filter(|c| !c.is_empty())
+        .or_else(|| input["workspacePaths"][0].as_str())
+        .unwrap_or("");
+    json!({ "cwd": cwd })
 }
 
 /// "C:\\code\\api-server" -> "api-server"
