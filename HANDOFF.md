@@ -302,4 +302,6 @@ _Last updated: 2026-12-14 (v0.8.1 real Claude plan limits via the status line)_
   credentials file), then Notchy does (a) every ~2 min when the usage tab is open, refreshes
   the token when expired (check how CLI does it; never write the file if unsure), falls back
   to status line / guesses. Change the tab's "nothing is sent anywhere" footer.
+- VERIFIED on owner's PC (terminal Claude Code 2.1.346, Pro): status line shows
+  "Opus 5.5 · 5h 26% · week 11%". So the curl command + /statusline work on Windows.
 - Next: owner idea (2) more life/motion in the notch UI.
