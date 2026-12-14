@@ -9,7 +9,7 @@
 ## Always do
 - **Keep `HANDOFF.md` current.** Update it at the end of every task (what's done, what's
   half-done, what's next, open bugs) and commit it. A new session starts by reading it.
-- When context use gets high (around 100k tokens) or a feature is finished, update
+- When context use gets high (around 200k tokens; ~77k of that is fixed session setup, so 100k is still early) or a feature is finished, update
   `HANDOFF.md`, push, and suggest starting a fresh session.
 - One feature per session. Small commits that work.
 - Don't use real product names or branding (Perch, NotchBar, Apple, etc.) in the app.
