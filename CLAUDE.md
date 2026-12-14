@@ -31,8 +31,8 @@ black pill is drawn and clickable.
 
 ## Layout
 - `src/`: frontend. `main.js` picks the notch state: `idle`, `playing`, `alert`,
-  `counting` (timer running, collapsed), `expanded` (Media tab), `timer` (Timer tab), `tools`
-  (PDF tab) or `approval` (CSS classes on `#notch`). The sizes in `SIZES` (main.js) must match
+  `counting` (timer running, collapsed), `expanded` (Media tab), `timer` (Timer tab), `clip`
+  (Clip tab), `phone` (Phone tab), `tools` (PDF tab) or `approval` (CSS classes on `#notch`). The sizes in `SIZES` (main.js) must match
   styles.css.
 - `src-tauri/src/lib.rs`: window placement, tray icon (Quit), starts the threads below.
   `WIN_W`/`WIN_H` must match `tauri.conf.json` and `WIN_W` in main.js.
@@ -50,6 +50,11 @@ black pill is drawn and clickable.
   `pdf_reveal`. Output goes next to the input with a suffix, never overwrites.
   Test: `cargo test --release pdf` (set `NOTCHY_TEST_OUT=dir` to keep the files).
 
+- `clip.rs`: clipboard history thread (text, memory only) + `write_text`/`write_image` (arboard).
+- `shot.rs`: screenshots (GDI full screen → Pictures\Screenshots, or Windows snip overlay).
+- `phone.rs` + `phone.html`: LAN server on `0.0.0.0:47822` (random secret in the URL), QR code;
+  the phone uploads files (→ Downloads\Notchy) or text (→ clipboard). `cargo test phone`.
+- `pdf::allow_reveal` lets `pdf_reveal` open any file Notchy made (screenshots, uploads too).
 - `settings.rs` + `src/settings.html/.css/.js`: settings window (opened from the tray). Add new
   options to the `Settings` struct (with a default), the settings page, and `applySettings` in main.js.
 - `guard.rs`: full-screen hiding, re-centering, always-on-top, Win32 window styles, `ready`.
@@ -60,7 +65,7 @@ black pill is drawn and clickable.
 - Linux run (headless): needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`,
   then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
   `curl http://127.0.0.1:47821/health`.
-- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-staged|tools-done|timer|stopwatch|counting`
+- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-staged|tools-done|timer|stopwatch|counting|clip|phone`
   in Playwright/Chromium and screenshot it.
 - Installer: GitHub Actions `Build Windows` on push to `main`, which uploads the artifact
   `notchy-windows` (NSIS `.exe`).

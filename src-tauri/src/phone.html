@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Send to PC</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 18px; min-height: 100vh;
+    background: #0b0b0d; color: #fff;
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #9a9aa0; font-size: 14px; margin: 0 0 22px; }
+  .card { background: #17171a; border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+  .pick {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    height: 64px; border-radius: 14px; background: #30d158; color: #000;
+    font-weight: 700; font-size: 17px;
+  }
+  .pick input { display: none; }
+  textarea {
+    width: 100%; min-height: 90px; resize: vertical; border: 0; border-radius: 12px;
+    background: #0b0b0d; color: #fff; padding: 12px; font: inherit;
+  }
+  button {
+    margin-top: 10px; width: 100%; height: 48px; border: 0; border-radius: 12px;
+    background: #2e2e33; color: #fff; font: 600 16px inherit; font-family: inherit;
+  }
+  button:disabled { opacity: 0.4; }
+  .label { color: #9a9aa0; font-size: 13px; margin-bottom: 8px; }
+  .item { padding: 10px 0; border-top: 1px solid #242428; font-size: 14px; }
+  .item:first-child { border-top: 0; }
+  .row { display: flex; justify-content: space-between; gap: 10px; }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .state { color: #9a9aa0; flex: none; }
+  .ok .state { color: #30d158; }
+  .bad .state { color: #ff6b5e; }
+  .bar { height: 4px; background: #2c2c30; border-radius: 2px; margin-top: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: #30d158; }
+  #list:empty { display: none; }
+</style>
+</head>
+<body>
+  <h1>Send to PC</h1>
+  <p class="sub">Files go to Downloads › Notchy. Text is copied to the PC clipboard.</p>
+
+  <div class="card">
+    <label class="pick">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M11 16V7.8l-3.6 3.6L6 10l6-6 6 6-1.4 1.4L13 7.8V16zM5 20v-2h14v2z"/></svg>
+      Choose photos or files
+      <input id="files" type="file" multiple>
+    </label>
+  </div>
+
+  <div class="card" id="list"></div>
+
+  <div class="card">
+    <div class="label">Or send text / a link</div>
+    <textarea id="text" placeholder="Type or paste here"></textarea>
+    <button id="send" disabled>Send text</button>
+  </div>
+
+<script>
+  // Each file is sent alone, one after another, as the raw request body.
+  const list = document.getElementById("list");
+  const queue = [];
+  let busy = false;
+
+  document.getElementById("files").addEventListener("change", (e) => {
+    for (const f of e.target.files) queue.push({ file: f, row: addRow(f.name, "waiting") });
+    e.target.value = "";
+    next();
+  });
+
+  function addRow(name, state) {
+    const row = document.createElement("div");
+    row.className = "item";
+    row.innerHTML = '<div class="row"><span class="name"></span><span class="state"></span></div><div class="bar"><i></i></div>';
+    row.querySelector(".name").textContent = name;
+    row.querySelector(".state").textContent = state;
+    list.prepend(row);
+    return row;
+  }
+
+  function next() {
+    if (busy || !queue.length) return;
+    busy = true;
+    const { file, row } = queue.shift();
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "file?name=" + encodeURIComponent(file.name));
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const pct = Math.round((e.loaded / e.total) * 100);
+      row.querySelector(".bar i").style.width = pct + "%";
+      row.querySelector(".state").textContent = pct + "%";
+    };
+    xhr.onload = () => done(row, xhr.status === 200, xhr.responseText);
+    xhr.onerror = () => done(row, false, "PC not reachable");
+    xhr.send(file);
+  }
+
+  function done(row, ok, msg) {
+    row.classList.add(ok ? "ok" : "bad");
+    row.querySelector(".state").textContent = ok ? "✓ Sent" : (msg || "Failed");
+    row.querySelector(".bar").remove();
+    busy = false;
+    next();
+  }
+
+  const text = document.getElementById("text");
+  const send = document.getElementById("send");
+  text.addEventListener("input", () => (send.disabled = !text.value.trim()));
+  send.addEventListener("click", async () => {
+    send.disabled = true;
+    try {
+      const r = await fetch("text", { method: "POST", body: text.value });
+      if (!r.ok) throw new Error(await r.text());
+      text.value = "";
+      send.textContent = "✓ Copied on PC";
+    } catch (e) {
+      send.textContent = "Failed: " + (e.message || "PC not reachable");
+      send.disabled = false;
+    }
+    setTimeout(() => (send.textContent = "Send text"), 2500);
+  });
+</script>
+</body>
+</html>

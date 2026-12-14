@@ -42,6 +42,8 @@ html, body {
 #notch.expanded { width: 460px; height: 140px; --r: 26px; }
 #notch.tools    { width: 460px; height: 164px; --r: 26px; }
 #notch.timer    { width: 460px; height: 164px; --r: 26px; }
+#notch.clip     { width: 460px; height: 184px; --r: 26px; }
+#notch.phone    { width: 460px; height: 184px; --r: 26px; }
 #notch.counting { width: 210px; }
 #notch.approval { width: 480px; height: 124px; --r: 26px; }
 
@@ -60,7 +62,11 @@ html, body {
 #notch.counting .compact,
 #notch.tools .tools,
 #notch.timer .timer,
+#notch.clip .clip,
+#notch.phone .phone,
 #notch.expanded .header,
+#notch.clip .header,
+#notch.phone .header,
 #notch.tools .header,
 #notch.timer .header,
 #notch.approval .ask {
@@ -118,17 +124,19 @@ html, body {
   font-size: 12px; color: var(--text-dim); font-weight: 600;
   opacity: 0; pointer-events: none; transition: opacity 0.18s ease;
 }
-.header .date, .header .big-time { width: 86px; }
+.header .date, .header .big-time { width: 78px; }
 .big-time { color: #fff; text-align: right; }
 .tabs { display: flex; gap: 2px; background: #1a1a1d; border-radius: 999px; padding: 2px; }
 .tabs button {
   border: 0; background: transparent; color: var(--text-dim); cursor: pointer;
-  font: 600 11px inherit; font-family: inherit; padding: 3px 12px; border-radius: 999px;
+  font: 600 11px inherit; font-family: inherit; padding: 3px 9px; border-radius: 999px;
 }
 .tabs button:hover { color: #fff; }
 #notch.expanded .tabs [data-tab="media"],
 #notch.tools .tabs [data-tab="tools"],
-#notch.timer .tabs [data-tab="timer"] { background: #2e2e33; color: #fff; }
+#notch.timer .tabs [data-tab="timer"],
+#notch.clip .tabs [data-tab="clip"],
+#notch.phone .tabs [data-tab="phone"] { background: #2e2e33; color: #fff; }
 
 /* ---------- Expanded: Media tab ---------- */
 .big { padding: 28px 22px 16px; }
@@ -277,3 +285,63 @@ html, body {
 .tm-go .i-pause { display: none; }
 #notch.tm-running .tm-go .i-pause { display: block; }
 #notch.tm-running .tm-go .i-play { display: none; }
+
+/* ---------- Expanded: Clip tab (screenshots + clipboard history) ---------- */
+.clip { padding: 42px 14px 12px; display: grid; grid-template-columns: 112px 1fr; grid-template-rows: 1fr auto; gap: 8px 10px; }
+.shots { display: flex; flex-direction: column; gap: 6px; }
+.shots button {
+  flex: 1; border: 0; border-radius: 14px; cursor: pointer; background: #17171a; color: #fff;
+  display: flex; align-items: center; gap: 8px; padding: 0 12px;
+  font: 600 12px inherit; font-family: inherit; white-space: nowrap;
+}
+.shots button:hover { background: #242428; }
+.shots svg { width: 20px; height: 20px; fill: #64d2ff; flex: none; }
+.shots button.busy svg { animation: pulse 0.9s ease-in-out infinite; }
+.clips { min-width: 0; display: flex; flex-direction: column; background: #111113; border-radius: 14px; padding: 6px 6px 4px; }
+.clips-head { display: flex; justify-content: space-between; align-items: center; padding: 0 6px 4px; font-size: 11px; color: var(--text-dim); font-weight: 600; }
+.clips-clear { border: 0; background: none; color: var(--text-dim); cursor: pointer; font: 600 11px inherit; font-family: inherit; }
+.clips-clear:hover { color: #fff; }
+.clip-list { flex: 1; overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+.clip-list button {
+  display: block; width: 100%; text-align: left; border: 0; cursor: pointer;
+  background: transparent; color: #e6e6ea; border-radius: 8px; padding: 4px 8px;
+  font: 12px inherit; font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.clip-list button:hover { background: #222226; color: #fff; }
+.clip-list button.copied { color: var(--green); }
+.clip-empty { display: none; font-size: 12px; color: var(--text-dim); padding: 10px 8px; }
+.clips.empty .clip-empty { display: block; }
+.clips.empty .clip-list, .clips.empty .clips-clear { display: none; }
+.clips.off .clip-empty { display: block; }
+.shot-status {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; height: 20px;
+  padding: 0 6px; font-size: 12px; color: var(--text-dim);
+}
+.ss-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ss-text b { color: #fff; }
+.ss-show, .pg-show {
+  display: none; border: 0; cursor: pointer; font: 600 11.5px inherit; font-family: inherit;
+  color: #fff; background: #26262a; border-radius: 999px; padding: 3px 11px; flex: none;
+}
+.ss-show:hover, .pg-show:hover { background: #333338; }
+.shot-status.can-show .ss-show, .ph-got.can-show .pg-show { display: block; }
+
+/* ---------- Expanded: Phone tab (QR code to send files from a phone) ---------- */
+.phone { padding: 44px 22px 14px; display: flex; gap: 16px; align-items: center; }
+.qr {
+  width: 122px; height: 122px; flex: none; border-radius: 14px; background: #fff;
+  padding: 4px; display: grid; place-items: center; color: #000; font-size: 11px; text-align: center;
+}
+.qr svg { width: 100%; height: 100%; display: block; }
+.qr.err { background: #1d1112; color: #ff8a80; padding: 10px; }
+.ph-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ph-title { font-size: 15px; font-weight: 600; }
+.ph-steps { font-size: 12px; color: var(--text-dim); }
+.ph-url {
+  font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px; color: #6b6b72;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ph-got { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--text-dim); min-height: 22px; }
+.pg-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pg-text b { color: #fff; }
+.pg-text i { color: var(--green); font-style: normal; font-weight: 700; margin-right: 4px; }

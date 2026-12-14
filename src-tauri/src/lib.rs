@@ -1,9 +1,12 @@
 mod approvals;
+mod clip;
 mod guard;
 mod hover;
 mod media;
 mod pdf;
+mod phone;
 mod settings;
+mod shot;
 
 use std::sync::Arc;
 
@@ -34,6 +37,8 @@ pub fn run() {
         .manage(media::MediaCache::default())
         .manage(approvals::Approvals::default())
         .manage(pdf::Outputs::default())
+        .manage(clip::ClipHistory::default())
+        .manage(phone::PhoneState::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             hover::set_hit_rect,
@@ -47,6 +52,12 @@ pub fn run() {
             pdf::pdf_pick,
             pdf::pdf_run,
             pdf::pdf_reveal,
+            clip::clip_list,
+            clip::clip_copy,
+            clip::clip_forget,
+            shot::screenshot_full,
+            shot::screenshot_snip,
+            phone::phone_start,
         ])
         .setup(|app| {
             settings::load(app.handle());
@@ -78,6 +89,7 @@ pub fn run() {
             hover::start(handle.clone(), window.clone(), hover_state);
             guard::start(handle.clone(), window);
             media::start(handle.clone());
+            clip::start(handle.clone());
             approvals::start(handle);
             Ok(())
         })

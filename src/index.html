@@ -7,7 +7,7 @@
 </head>
 <body>
   <!-- The black notch. Its class says which state it's in:
-       idle / playing / alert / counting / expanded / timer / tools / approval -->
+       idle / playing / alert / counting / expanded / timer / clip / phone / tools / approval -->
   <div id="notch" class="idle">
 
     <!-- Collapsed: just the time, or art + bars when music plays -->
@@ -25,6 +25,8 @@
       <div class="tabs">
         <button data-tab="media">Media</button>
         <button data-tab="timer">Timer</button>
+        <button data-tab="clip">Clip</button>
+        <button data-tab="phone">Phone</button>
         <button data-tab="tools">PDF</button>
       </div>
       <span class="big-time"></span>
@@ -81,6 +83,46 @@
             <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>
             <svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Expanded on hover: "Clip" tab. Screenshots + clipboard history. -->
+    <div class="view clip">
+      <div class="shots">
+        <button data-shot="full" title="Save the whole screen and copy it">
+          <svg viewBox="0 0 24 24"><path d="M3 6h4l2-2h6l2 2h4v14H3zm9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z" fill-rule="evenodd"/></svg>
+          <span>Full screen</span>
+        </button>
+        <button data-shot="snip" title="Drag a box around what you want">
+          <svg viewBox="0 0 24 24"><path d="M3 3h5v2H5v3H3zm13 0h5v5h-2V5h-3zM3 16h2v3h3v2H3zm16 0h2v5h-5v-2h3zM9 9h6v6H9z"/></svg>
+          <span>Snip area</span>
+        </button>
+      </div>
+      <div class="clips">
+        <div class="clips-head">
+          <span class="clips-title">Copied</span>
+          <button class="clips-clear" title="Forget all">Clear</button>
+        </div>
+        <div class="clip-list"></div>
+        <div class="clip-empty">Copy some text and it shows up here</div>
+      </div>
+      <div class="shot-status">
+        <span class="ss-text"></span>
+        <button class="ss-show">Show</button>
+      </div>
+    </div>
+
+    <!-- Expanded on hover: "Phone" tab. Scan the QR code to send files from a phone. -->
+    <div class="view phone">
+      <div class="qr"></div>
+      <div class="ph-right">
+        <div class="ph-title">Send from your phone</div>
+        <div class="ph-steps">Scan with the phone camera. Same Wi-Fi as this PC.</div>
+        <div class="ph-url"></div>
+        <div class="ph-got">
+          <span class="pg-text"></span>
+          <button class="pg-show">Show</button>
         </div>
       </div>
     </div>

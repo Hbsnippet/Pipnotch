@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.5.1 click/stuck-mouse fix)_
+_Last updated: 2026-12-14 (v0.6 Clip + Phone tabs)_
 
 ## Done
 ### v0.1
@@ -51,6 +51,24 @@ _Last updated: 2026-12-14 (v0.5.1 click/stuck-mouse fix)_
 - Verified here: Windows `cargo check` clean; browser test clicking tabs + starting timer ok.
 - NOT verified: real feel on Windows (owner must test: click tabs, start timer, approvals).
 
+## v0.6: Clip tab + Phone tab (`clip.rs`, `shot.rs`, `phone.rs` + `phone.html`)
+- Tabs are now Media | Timer | Clip | Phone | PDF (tab padding/date width shrunk to fit).
+- **Clip tab** = screenshots + clipboard history.
+  - Full screen: GDI grab of all monitors → `Pictures\Screenshots\Screenshot <date>.png`,
+    also copied to the clipboard. "Show" opens it in Explorer.
+  - Snip area: opens Windows' own snipping overlay (`ms-screenclip:`), result → clipboard.
+  - The notch hides itself from captures for a moment (SetWindowDisplayAffinity
+    WDA_EXCLUDEFROMCAPTURE, needs Win10 2004+).
+  - History: last 20 TEXT copies, memory only. Click to copy again, Clear forgets all.
+    Uses GetClipboardSequenceNumber so we don't keep the clipboard open. Skips copies that
+    password managers mark private. Setting "Clipboard history" (default on).
+- **Phone tab** = send files/text from an Android (any phone) to the PC over Wi-Fi.
+  - Opening the tab starts a server on `0.0.0.0:47822` and shows a QR code.
+    URL has a random 32-hex secret, new each launch; anything else gets 404.
+  - Phone page (`phone.html`): pick files (uploaded one by one, progress bars) or send text.
+  - Files → `Downloads\Notchy\` (never overwrites, half uploads deleted). Text → PC clipboard.
+  - Notch shows "📱 Got photo.jpg" pill; Phone tab shows the last item + Show.
+
 ## Verified
 - `cargo check` for Windows: clean, no warnings.
 - Browser screenshots of all 5 states look right.
@@ -63,7 +81,13 @@ _Last updated: 2026-12-14 (v0.5.1 click/stuck-mouse fix)_
 - v0.5 Timer: browser test with a fake clock: count-down, +1m, pill while away, "Time's up".
 - Branch `claude/epic-bohr-6a7ejv` has main merged in; Windows `cargo check` clean.
 
+- v0.6: Windows `cargo check` clean; browser screenshots of Clip/Phone tabs + phone page ok.
+
 ## Not verified yet (needs the owner's Windows PC)
+- v0.6: Windows Firewall prompt on first Phone tab open (must allow "Private networks");
+  scanning the QR from the phone; upload of big videos; text arriving on the clipboard;
+  full-screen screenshot correct on multi-monitor/DPI; notch absent from screenshots;
+  Snip area overlay opens; clipboard history fills while copying in other apps.
 - v0.5: the chime is audible in the real app (WebView2 sound).
 - v0.3: Start with Windows survives a reboot; settings persist; toggles apply live.
 - v0.2: full-screen hiding (games, F11 browser, YouTube full screen), no focus steal on click,
@@ -77,11 +101,17 @@ _Last updated: 2026-12-14 (v0.5.1 click/stuck-mouse fix)_
 3. Keyboard shortcuts for approvals (careful: the notch window isn't focused).
 4. AI usage meter (Claude/Codex limits).
 5. Auto-update.
-6. Volume/brightness display, battery + Bluetooth levels, clipboard history, themes.
+6. Volume/brightness display, battery + Bluetooth levels, themes.
 7. More PDF tools: PDF → images (needs a renderer, e.g. pdfium), page numbers,
    extract/delete pages, password protect/unlock, reorder files before merging.
+8. Clip/Phone follow-ups: PC → phone sending, images in clipboard history, screenshot
+   hotkey, pin favourite clips, stop the phone server after a while.
 
 ## Known quirks
+- Phone: PC and phone must be on the same network. With a VPN on, the QR may show the VPN
+  address (we pick the address the PC would use for the internet). Guest Wi-Fi often blocks
+  devices from seeing each other. Server stays on until Notchy quits once the tab is opened.
+- Clipboard history is text only; pictures you copy aren't listed.
 - PDF: password-protected PDFs are refused; merge drops bookmarks; a mixed drop
   (pictures + PDFs) keeps only the kind of the first file.
 - Approvals wait up to 590 s, then fall back to the terminal prompt.

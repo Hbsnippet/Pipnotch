@@ -22,6 +22,8 @@ pub struct Settings {
     pub show_music: bool,
     /// "Claude finished" / "Claude needs you" pop-ups.
     pub claude_alerts: bool,
+    /// Remember the last 20 text copies (memory only, never saved to disk).
+    pub clipboard_history: bool,
 }
 
 impl Default for Settings {
@@ -32,6 +34,7 @@ impl Default for Settings {
             hover_delay_ms: 150,
             show_music: true,
             claude_alerts: true,
+            clipboard_history: true,
         }
     }
 }
@@ -95,7 +98,7 @@ pub fn open_window(app: &AppHandle) {
     }
     let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
         .title("Notchy Settings")
-        .inner_size(420.0, 450.0)
+        .inner_size(420.0, 500.0)
         .resizable(false)
         .maximizable(false)
         .minimizable(false)

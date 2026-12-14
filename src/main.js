@@ -7,6 +7,8 @@
 //   "approval-closed"  -> that request was answered/expired
 //   "claude-alert"     -> Claude is waiting / finished
 //   "tauri://drag-*"   -> files dragged onto the notch (PDF tab)
+//   "clipboard"        -> clipboard history changed (Clip tab)
+//   "phone-received"   -> a file/text arrived from the phone (Phone tab)
 // and we call Rust "commands" with invoke().
 
 const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
@@ -20,6 +22,8 @@ const SIZES = {
   expanded: [460, 140],
   tools: [460, 164],
   timer: [460, 164],
+  clip: [460, 184],
+  phone: [460, 184],
   counting: [210, 32],
   approval: [480, 124],
 };
@@ -38,13 +42,19 @@ const state = {
   art: {}, // track_id -> data URL
   approvals: [], // queue of cards; first one is shown
   alert: null, // { text, until }
-  tab: "media", // which expanded tab: "media", "timer" or "tools"
+  tab: "media", // which expanded tab: "media", "timer", "clip", "phone" or "tools"
   dragging: false, // files are being dragged over the notch
   staged: [], // dropped file paths waiting for a tool
   busy: null, // tool name while picking/working
   result: null, // { ok, message, detail, output } from the last job
+  clips: [], // clipboard history from Rust, newest first: { id, text }
+  copiedId: null, // entry just clicked (flashes green)
+  shotBusy: false, // full-screen screenshot being taken
+  shot: null, // { ok, message, detail, output } from the last screenshot
+  phone: null, // { url, qr } once the phone receiver runs, or { error }
+  received: null, // last thing from the phone: { kind, name, detail, output }
   // Defaults until Rust sends the saved settings.
-  settings: { hover_delay_ms: 150, show_music: true, claude_alerts: true },
+  settings: { hover_delay_ms: 150, show_music: true, claude_alerts: true, clipboard_history: true },
 };
 
 // The music to show, or null if there's none or Music is turned off.
@@ -65,7 +75,7 @@ invoke("get_settings").then(applySettings);
 // even though the mouse has moved away to the picker.
 function mode() {
   if (state.approvals.length) return "approval";
-  if (state.hovering || state.dragging || state.busy) {
+  if (state.hovering || state.dragging || state.busy || state.shotBusy) {
     return state.tab === "media" ? "expanded" : state.tab;
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
@@ -103,6 +113,8 @@ function render() {
   renderApproval();
   renderTools();
   renderClocks();
+  renderClip();
+  renderPhone();
   if (state.alert) {
     const icon = state.alert.icon || "✳";
     $(".alert-text").innerHTML = `<b>${icon}</b>${escapeHtml(state.alert.text)}`;
@@ -411,6 +423,7 @@ function fits(tool, paths) {
 document.querySelectorAll("[data-tab]").forEach((btn) =>
   btn.addEventListener("click", () => {
     state.tab = btn.dataset.tab;
+    if (state.tab === "phone") startPhone();
     render();
   })
 );
@@ -521,6 +534,160 @@ listen("tauri://drag-drop", (p) => {
   render();
 });
 
+// ---------- Clip tab: screenshots + clipboard history ----------
+// Rust watches the clipboard (src-tauri/src/clip.rs) and takes the
+// screenshots (src-tauri/src/shot.rs). Here we only show and click.
+listen("clipboard", (items) => {
+  state.clips = items || [];
+  render();
+});
+invoke("clip_list").then((items) => {
+  if (items) {
+    state.clips = items;
+    render();
+  }
+});
+
+let renderedClips = null;
+function renderClip() {
+  const box = $(".clips");
+  const off = !state.settings.clipboard_history;
+  box.classList.toggle("off", off);
+  box.classList.toggle("empty", off || !state.clips.length);
+  $(".clip-empty").textContent = off
+    ? "Clipboard history is off (Settings)"
+    : "Copy some text and it shows up here";
+  // Only rebuild the list when it changed (keeps the scroll position).
+  if (renderedClips !== state.clips) {
+    renderedClips = state.clips;
+    const list = $(".clip-list");
+    list.textContent = "";
+    for (const item of state.clips) {
+      const b = document.createElement("button");
+      // One line, spaces squashed; the full text is in the tooltip.
+      b.textContent = item.text.replace(/\s+/g, " ").trim();
+      b.title = item.text.length > 400 ? item.text.slice(0, 400) + "…" : item.text;
+      b.dataset.id = item.id;
+      list.append(b);
+    }
+  }
+  document.querySelectorAll(".clip-list button").forEach((b) =>
+    b.classList.toggle("copied", +b.dataset.id === state.copiedId)
+  );
+
+  const st = $(".shot-status");
+  const r = state.shot;
+  let html = "Copy text and it lands in the list · click one to copy it again";
+  if (state.shotBusy) html = "Taking screenshot…";
+  else if (r && r.ok) html = `<b>${escapeHtml(r.message)}</b>${r.detail ? " · " + escapeHtml(r.detail) : ""}`;
+  else if (r) html = "! " + escapeHtml(r.message);
+  st.querySelector(".ss-text").innerHTML = html;
+  st.classList.toggle("can-show", !!(r && r.output) && !state.shotBusy);
+  document.querySelector('[data-shot="full"]').classList.toggle("busy", state.shotBusy);
+}
+
+// Click an entry: copy it again (it moves to the top).
+$(".clip-list").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const id = +b.dataset.id;
+  invoke("clip_copy", { id }).then(() => {
+    state.copiedId = id;
+    render();
+    setTimeout(() => {
+      if (state.copiedId === id) state.copiedId = null;
+      render();
+    }, 900);
+  });
+});
+$(".clips-clear").addEventListener("click", () => invoke("clip_forget", { id: null }));
+
+// "2026-12-14 15.30.12" in local time (Windows file names can't have ":").
+function stamp() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`;
+}
+
+async function takeShot(kind) {
+  if (state.shotBusy) return;
+  if (kind === "snip") {
+    try {
+      await invoke("screenshot_snip");
+      state.shot = { ok: true, message: "Drag a box", detail: "the snip is copied to your clipboard" };
+    } catch (err) {
+      state.shot = { ok: false, message: String(err) };
+    }
+    render();
+    return;
+  }
+  state.shotBusy = true;
+  state.shot = null;
+  render();
+  try {
+    const r = await invoke("screenshot_full", { stamp: stamp() });
+    state.shot = { ok: true, ...r };
+    if (!state.hovering) state.alert = { text: r.message, until: Date.now() + 4000, icon: "✓" };
+  } catch (err) {
+    state.shot = { ok: false, message: String(err) };
+  } finally {
+    state.shotBusy = false;
+    render();
+  }
+}
+document.querySelectorAll("[data-shot]").forEach((b) =>
+  b.addEventListener("click", () => takeShot(b.dataset.shot))
+);
+$(".ss-show").addEventListener("click", () => {
+  if (state.shot?.output) invoke("pdf_reveal", { path: state.shot.output });
+});
+
+// ---------- Phone tab: send files/text from a phone ----------
+// The receiver (src-tauri/src/phone.rs) starts the first time this tab opens.
+let phoneStarting = false;
+async function startPhone() {
+  if (phoneStarting || (state.phone && !state.phone.error)) return;
+  phoneStarting = true;
+  try {
+    state.phone = await invoke("phone_start");
+  } catch (err) {
+    state.phone = { error: String(err) };
+  } finally {
+    phoneStarting = false;
+    render();
+  }
+}
+
+listen("phone-received", (r) => {
+  state.received = r;
+  const text = r.kind === "text" ? "Text from phone copied" : `Got ${r.name}`;
+  state.alert = { text, until: Date.now() + 5000, icon: "📱" };
+  render();
+});
+
+let renderedQr = null;
+function renderPhone() {
+  const qr = $(".qr");
+  const p = state.phone;
+  if (renderedQr !== p) {
+    renderedQr = p;
+    qr.classList.toggle("err", !!p?.error);
+    if (!p) qr.textContent = "Starting…";
+    else if (p.error) qr.textContent = p.error;
+    else qr.innerHTML = p.qr; // an <svg> made by Rust from our own address
+  }
+  $(".ph-url").textContent = p?.url || "";
+  const got = $(".ph-got");
+  const r = state.received;
+  got.querySelector(".pg-text").innerHTML = r
+    ? `<i>✓</i><b>${escapeHtml(r.name || "Text")}</b> · ${escapeHtml(r.detail)}`
+    : "Files go to Downloads › Notchy";
+  got.classList.toggle("can-show", !!r?.output);
+}
+$(".pg-show").addEventListener("click", () => {
+  if (state.received?.output) invoke("pdf_reveal", { path: state.received.output });
+});
+
 // ---------- Helpers ----------
 // Shown when the app gives no album art: a music note on dark grey.
 const NO_ART =
@@ -546,7 +713,7 @@ function escapeHtml(s) {
 // ---------- Browser preview ----------
 // Open src/index.html in a normal browser with
 // ?demo=idle|playing|expanded|approval|alert|tools|tools-staged|tools-done|
-//       timer|stopwatch|counting
+//       timer|stopwatch|counting|clip|phone
 // to see each state without running the app.
 const demo = new URLSearchParams(location.search).get("demo");
 if (!tauri && demo) {
@@ -569,6 +736,25 @@ if (!tauri && demo) {
     if (demo === "stopwatch") {
       clocks.stopwatch = { running: true, elapsedMs: 0, startAt: Date.now() - 83000 };
     }
+  }
+  if (demo === "clip") {
+    state.hovering = true;
+    state.tab = "clip";
+    state.clips = [
+      { id: 3, text: "https://example.com/docs/getting-started" },
+      { id: 2, text: "cargo check --target x86_64-pc-windows-gnu" },
+      { id: 1, text: "Meeting moved to 3:30 tomorrow, same room" },
+    ];
+    state.shot = { ok: true, message: "Screenshot saved", detail: "2560×1440 · 1.8 MB · copied", output: "x" };
+  }
+  if (demo === "phone") {
+    state.hovering = true;
+    state.tab = "phone";
+    state.phone = {
+      url: "http://192.168.1.23:47822/3f9a…/",
+      qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M1 1h3v3H1zM6 1h3v3H6zM1 6h3v3H1zM5 5h1v1H5zM7 6h1v2H7z"/></svg>',
+    };
+    state.received = { kind: "file", name: "IMG_2041.jpg", detail: "3.2 MB", output: "x" };
   }
   if (demo === "counting") {
     clocks.timer = { running: true, setMs: 1500000, leftMs: 0, endAt: Date.now() + 754000 };

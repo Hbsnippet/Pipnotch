@@ -30,6 +30,13 @@ use tauri_plugin_dialog::DialogExt;
 #[derive(Default)]
 pub struct Outputs(Mutex<HashSet<PathBuf>>);
 
+/// Let `pdf_reveal` show this file too (screenshots, phone uploads use it).
+pub fn allow_reveal(app: &AppHandle, path: &Path) {
+    if let Some(outputs) = app.try_state::<Outputs>() {
+        outputs.0.lock().unwrap().insert(path.to_path_buf());
+    }
+}
+
 /// What the frontend shows when a job finishes.
 #[derive(serde::Serialize)]
 pub struct JobResult {
@@ -626,7 +633,7 @@ fn first_dir(paths: &[PathBuf]) -> PathBuf {
 
 /// "<dir>/<stem><suffix>.<ext>", or "... (2).<ext>" etc. if that exists.
 /// An empty ext makes a folder name.
-fn unique_path(dir: PathBuf, stem: &str, suffix: &str, ext: &str) -> PathBuf {
+pub fn unique_path(dir: PathBuf, stem: &str, suffix: &str, ext: &str) -> PathBuf {
     let dot = if ext.is_empty() { String::new() } else { format!(".{ext}") };
     let mut path = dir.join(format!("{stem}{suffix}{dot}"));
     let mut n = 2;
@@ -637,7 +644,7 @@ fn unique_path(dir: PathBuf, stem: &str, suffix: &str, ext: &str) -> PathBuf {
     path
 }
 
-fn human_size(bytes: u64) -> String {
+pub fn human_size(bytes: u64) -> String {
     let b = bytes as f64;
     if b >= 1024.0 * 1024.0 {
         format!("{:.1} MB", b / 1024.0 / 1024.0)
