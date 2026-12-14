@@ -718,6 +718,8 @@ $(".clip-list").addEventListener("click", (e) => {
   invoke("clip_copy", { id }).then(() => {
     state.copiedId = id;
     render();
+    // The copied item moves to the top of the list: scroll up so the "lift" is visible.
+    $(".clip-list").scrollTo({ top: 0, behavior: "smooth" });
     setTimeout(() => {
       if (state.copiedId === id) state.copiedId = null;
       render();
@@ -1054,6 +1056,8 @@ if (!tauri && demo) {
       { id: 3, text: "https://example.com/docs/getting-started" },
       { id: 2, text: "cargo check --target x86_64-pc-windows-gnu" },
       { id: 1, text: "Meeting moved to 3:30 tomorrow, same room" },
+      // Extra rows so the demo shows the list scrolling (Rust keeps max 20).
+      ...Array.from({ length: 12 }, (_, i) => ({ id: 100 + i, text: `Older copied text #${i + 1}` })),
     ];
     state.shot = { ok: true, message: "Screenshot saved", detail: "2560×1440 · 1.8 MB · copied", output: "x" };
   }

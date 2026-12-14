@@ -332,8 +332,10 @@ html, body {
 #notch.tm-running .tm-go .i-play { display: none; }
 
 /* ---------- Expanded: Clip tab (screenshots + clipboard history) ---------- */
-.clip { padding: 42px 14px 12px; display: grid; grid-template-columns: 112px 1fr; grid-template-rows: 1fr auto; gap: 8px 10px; }
-.shots { display: flex; flex-direction: column; gap: 6px; }
+/* minmax(0,1fr): the row can't grow past the notch, so a long list scrolls inside .clip-list
+   instead of pushing the screenshot buttons out of view. */
+.clip { padding: 42px 14px 12px; display: grid; grid-template-columns: 112px 1fr; grid-template-rows: minmax(0, 1fr) auto; gap: 8px 10px; }
+.shots { min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 .shots button {
   flex: 1; border: 0; border-radius: 14px; cursor: pointer; background: #17171a; color: #fff;
   display: flex; align-items: center; gap: 8px; padding: 0 12px;
@@ -342,18 +344,26 @@ html, body {
 .shots button:hover { background: #242428; }
 .shots svg { width: 20px; height: 20px; fill: #64d2ff; flex: none; }
 .shots button.busy svg { animation: pulse 0.9s ease-in-out infinite; }
-.clips { min-width: 0; display: flex; flex-direction: column; background: #111113; border-radius: 14px; padding: 6px 6px 4px; }
+.clips { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #111113; border-radius: 14px; padding: 6px 6px 4px; }
 .clips-head { display: flex; justify-content: space-between; align-items: center; padding: 0 6px 4px; font-size: 11px; color: var(--text-dim); font-weight: 600; }
 .clips-clear { border: 0; background: none; color: var(--text-dim); cursor: pointer; font: 600 11px inherit; font-family: inherit; }
 .clips-clear:hover { color: #fff; }
-.clip-list { flex: 1; overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+.clip-list { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; padding-top: 3px; scrollbar-width: thin; scrollbar-color: #333 transparent; }
 .clip-list button {
   display: block; width: 100%; text-align: left; border: 0; cursor: pointer;
   background: transparent; color: #e6e6ea; border-radius: 8px; padding: 4px 8px;
   font: 12px inherit; font-family: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .clip-list button:hover { background: #222226; color: #fff; }
-.clip-list button.copied { color: var(--green); }
+.clip-list button { transition: background 0.15s; }
+/* Just copied: the row pops up (lifts) for a moment, no color change. */
+.clip-list button.copied { animation: clip-lift 0.9s ease-out; position: relative; z-index: 1; }
+@keyframes clip-lift {
+  0%   { transform: translateY(0) scale(1); box-shadow: none; }
+  20%  { transform: translateY(-3px) scale(1.03); background: #2a2a2f; box-shadow: 0 6px 14px rgba(0,0,0,0.6); }
+  70%  { transform: translateY(-3px) scale(1.03); background: #2a2a2f; box-shadow: 0 6px 14px rgba(0,0,0,0.6); }
+  100% { transform: translateY(0) scale(1); box-shadow: none; }
+}
 .clip-empty { display: none; font-size: 12px; color: var(--text-dim); padding: 10px 8px; }
 .clips.empty .clip-empty { display: block; }
 .clips.empty .clip-list, .clips.empty .clips-clear { display: none; }

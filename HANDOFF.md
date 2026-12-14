@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.8 Convert tab: more tools, pick 4, "More" grid)_
+_Last updated: 2026-12-14 (Clip tab fix: list scrolls, lift animation on copy)_
 
 ## Done
 ### v0.1
@@ -267,3 +267,11 @@ _Last updated: 2026-12-14 (v0.8 Convert tab: more tools, pick 4, "More" grid)_
 - Next ideas from owner: (1) real live Claude quota % via Claude Code's status line (it gets
   5h/week % + reset times; forward to Notchy). (2) Notch feels "dead": more life/motion in UI.
   (3) Maybe: no uninstall yet (removing Notchy leaves the hooks; harmless, they just fail fast).
+
+## Clip tab fix (2026-12-14)
+- Bug: many copies made the list grow and pushed the screenshot buttons out of the notch.
+  Fixed in styles.css (`grid-template-rows: minmax(0, 1fr) auto` + `min-height: 0`): the list
+  now scrolls inside its box. History is capped at 20 (`MAX_ITEMS` in clip.rs, oldest dropped).
+- Click an entry: it lifts up for a moment (`clip-lift` animation, no color) and the list
+  scrolls to the top where the copied item moves. Demo `?demo=clip` now has 15 rows.
+- Verified in Chromium preview only; test on Windows.
