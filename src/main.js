@@ -101,12 +101,64 @@ function mode() {
   return "idle";
 }
 
+// ---------- Smooth size changes (v0.9.4) ----------
+// The notch used to animate width/height in CSS. That makes the browser re-do the layout
+// every frame, so whenever the page was busy (new usage numbers, music update…) the notch
+// froze for a few frames and then jumped. Now:
+//   1. #notch gets its size at once (inline style; growing = the new size, shrinking =
+//      stays big until the animation ends, so old content doesn't squash);
+//   2. the black shape (.bg) starts scaled to look like the OLD size and animates
+//      transform: scale to the NEW size. Transforms run on the GPU compositor, at the
+//      screen's refresh rate, without waiting for JavaScript.
+let shape = null; // { w, h, r } = the layout size #notch has right now
+let shapeTimer = 0;
+let sizeAnim = ""; // "growing" / "shrinking" while the shape animates (CSS uses it)
+const RESIZE_MS = 420; // same as the 0.42s in the transition below
+function resizeNotch(w, h, r) {
+  const bg = notch.querySelector(".bg");
+  const set = (sw, sh, sr) => {
+    notch.style.width = sw + "px";
+    notch.style.height = sh + "px";
+    notch.style.setProperty("--r", sr + "px");
+    shape = { w: sw, h: sh, r: sr };
+  };
+  clearTimeout(shapeTimer);
+  if (!shape) { set(w, h, r); return; } // first draw: no animation
+  // What the user sees right now (mid-animation included).
+  const box = bg.getBoundingClientRect();
+  const vw = Math.max(1, box.width), vh = Math.max(1, box.height);
+  // Layout box for the animation: big enough for both old and new looks.
+  const lw = Math.max(vw, w), lh = Math.max(vh, h);
+  const grows = lw === w && lh === h;
+  set(Math.round(lw), Math.round(lh), grows ? r : shape.r);
+  // Going down to a small pill: hide the new small content until the shape is small.
+  // growing: content waits a moment so it doesn't stick out of the still-small shape.
+  // shrinking to a small pill: new small content waits until the shape is small.
+  notch.classList.remove("growing", "shrinking");
+  sizeAnim = grows ? "growing" : h <= 40 ? "shrinking" : "";
+  if (sizeAnim) notch.classList.add(sizeAnim);
+  bg.style.transition = "none";
+  bg.style.transform = `scale(${vw / shape.w}, ${vh / shape.h})`;
+  bg.getBoundingClientRect(); // apply the start size before animating
+  bg.style.transition = `transform ${RESIZE_MS}ms var(--ease)`;
+  bg.style.transform = `scale(${w / shape.w}, ${h / shape.h})`;
+  shapeTimer = setTimeout(() => {
+    // Animation done: real size = target size, no scale.
+    bg.style.transition = "none";
+    bg.style.transform = "none";
+    set(w, h, r);
+    sizeAnim = "";
+    notch.classList.remove("growing", "shrinking");
+  }, RESIZE_MS + 20);
+}
+
 let lastMode = null;
 let lastRect = "";
 let lastPinned = null;
 function render() {
   const m = mode();
   notch.className = m;
+  if (sizeAnim) notch.classList.add(sizeAnim); // className just wiped it
   notch.classList.toggle("is-playing", !!music()?.playing);
   notch.classList.toggle("no-media", !music());
   notch.classList.toggle("dragging", state.dragging);
@@ -137,6 +189,7 @@ function render() {
     lastMode = m;
     lastRect = SIZES[m].join();
     const [w, h] = SIZES[m];
+    resizeNotch(w, h, m === "line" ? 6 : h <= 40 ? 14 : 26);
     // Tell Rust which rectangle is "the notch" (for hover + click-through).
     invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: 0, w, h } });
   }

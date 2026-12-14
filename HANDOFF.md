@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.3 fixes: Record, lag, slow usage tab)_
+_Last updated: 2026-12-14 (v0.9.4 GPU-smooth open/close)_
 
 ## Done
 ### v0.1
@@ -389,3 +389,16 @@ _Last updated: 2026-12-14 (v0.9.3 fixes: Record, lag, slow usage tab)_
 - Verified here: tests 18 pass, Windows clippy clean, Chromium: hidden animations paused,
   no JS errors. NOT verified (owner's PC): smoothness, Win+Shift+R starts recording (needs an
   up-to-date Windows 11 Snipping Tool), usage tab speed.
+
+## v0.9.4: smooth open/close (owner's video: notch froze half-open, then jumped)
+- Cause: the notch animated `width`/`height` in CSS = page layout every frame on the main
+  thread; any busy moment (usage data arriving, events) froze it, then it jumped.
+- Now (`resizeNotch` in main.js, `.bg` in index.html/styles.css): #notch gets its size at
+  once (inline style), the black shape `.bg` animates `transform: scale` from old to new size
+  (GPU compositor, runs even if JS is busy). Shrinking keeps the big layout until the end.
+  Classes `growing` (content fades in 0.17 s later so it doesn't stick out) and `shrinking`
+  (small content hidden until the shape is small). #notch no longer clips; each `.view` clips.
+  CSS width/height per class are only the first-draw fallback; JS sizes win.
+- Removed the "line grows on hover" effect (it was a width/height change).
+- Verified here: Chromium video, open stays smooth even with a 150 ms main-thread block;
+  all demos render, no JS errors. NOT verified: feel on the owner's PC (WebView2).

@@ -9,6 +9,9 @@
   <!-- The black notch. Its class says which state it's in:
        idle / playing / alert / counting / expanded / timer / clip / phone / tools / approval -->
   <div id="notch" class="idle">
+    <!-- The black shape. It is resized with a GPU "scale" animation (see resizeNotch in
+         main.js), so it stays smooth even while the page is busy. -->
+    <div class="bg"></div>
 
     <!-- Collapsed: just the time, or art + bars when music plays -->
     <div class="view compact">

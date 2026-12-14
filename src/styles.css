@@ -24,17 +24,13 @@ html, body {
   top: 0;
   left: 50%;
   transform: translateX(-50%);
-  background: #000;
-  overflow: hidden;
   /* Flat top (glued to the screen edge), round bottom: like a real notch. */
   border-radius: 0 0 var(--r) var(--r);
-  /* Soft shadow + a faint light edge at the bottom so it reads as an object, not a hole. */
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
-  transition:
-    width 0.42s var(--ease),
-    height 0.42s var(--ease),
-    border-radius 0.42s var(--ease);
-  /* Sizes per state (JS reads the same numbers from SIZES). */
+  /* NO width/height transition here (v0.9.4). Animating width/height re-lays-out the page
+     every frame, so any busy moment froze the notch and then it jumped (owner's video).
+     Now main.js (resizeNotch) sets the size at once and animates .bg with transform:
+     scale, which the GPU runs on its own = smooth even when the page is busy.
+     Sizes per state (JS reads the same numbers from SIZES; JS sets them inline). */
   --r: 14px;
   width: 190px;
   height: 32px;
@@ -50,7 +46,23 @@ html, body {
 #notch.counting { width: 210px; }
 #notch.approval { width: 480px; height: 124px; --r: 26px; }
 /* Auto-hide: just a small plain black notch at the top. Hover it to open. */
-#notch.line { width: 120px; height: 8px; --r: 6px; box-shadow: none; }
+#notch.line { width: 120px; height: 8px; --r: 6px; }
+#notch .bg {
+  position: absolute; inset: 0; background: #000;
+  border-radius: 0 0 var(--r) var(--r);
+  /* Soft shadow + a faint light edge at the bottom so it reads as an object, not a hole. */
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  transform-origin: 50% 0; /* grows down and to both sides, top stays glued */
+  will-change: transform;
+}
+#notch.line .bg { box-shadow: none; }
+/* Each view clips its own content to the rounded shape (#notch itself doesn't clip,
+   so the springy overshoot of .bg isn't cut off). */
+#notch .view { overflow: hidden; border-radius: 0 0 var(--r) var(--r); }
+/* Shrinking to a small pill: the new small content waits until the shape has shrunk
+   (it's laid out in the big box until then). */
+#notch.shrinking .view { opacity: 0 !important; transition: none; }
+#notch.growing .view { transition-delay: 0.17s !important; }
 
 /* Each "view" is stacked on top of the others; only the active one shows. */
 .view {
@@ -557,8 +569,6 @@ html, body {
 /* The header (tabs) stays put while switching tabs: no slide, only fade. */
 .header { transform: none; }
 
-/* Auto-hide notch: grows a touch under the mouse, so you know it's there. */
-#notch.line:hover { width: 136px; height: 10px; }
 
 /* Tabs: one pill slides behind the active icon (instead of jumping). Order in
    index.html: media, timer, clip, phone, usage, tools (30px buttons + 2px gap). */
