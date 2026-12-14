@@ -276,9 +276,10 @@ _Last updated: 2026-12-14 (Clip tab fix: list scrolls, lift animation on copy)_
   scrolls to the top where the copied item moves. Demo `?demo=clip` now has 15 rows.
 - Verified in Chromium preview only; test on Windows.
 
-## Roadmap (agreed 2026-12-14; one per session, in this order)
-1. Notch header: **power button** (quit Notchy, same as tray Quit) + **settings gear** (opens settings window).
-2. **System tab**: live CPU %, RAM %, network down/up speed (`sysinfo` crate, poll 1 s only while the tab is open). GPU later, maybe (Windows PDH counters, more work).
-3. **Focus timer + Tasks**: Focus/Break modes on the Timer tab + a small task list saved to disk.
-4. **Screen recorder**: full screen / area, system sound + mic toggles. Big job (Windows Graphics Capture + Media Foundation + WASAPI loopback); no bundled ffmpeg, keep it light.
-Skip (keep light): weather, lyrics, Bluetooth battery, quick-launch bar, pop-out desktop screen, mascot/Pro upsell stuff.
+## Roadmap (owner confirmed 2026-12-14; one per session, in this order)
+1. **Power button** in the notch header: turns Notchy off (same as tray Quit). Also a small settings gear that opens the settings window.
+2. **Tasks in the Timer tab**: Focus/Break modes + a task list (add with Enter, tick done, delete), saved to disk. Owner wants this to look really good.
+3. **CPU + RAM** live usage (`sysinfo` crate, poll 1 s only while visible). No network, no GPU.
+4. **Screen recorder**: full screen / area, system sound + mic toggles. Big job (Windows Graphics Capture + Media Foundation + WASAPI loopback); no bundled ffmpeg.
+5. **UI polish** pass over all tabs.
+Do NOT add: weather, lyrics, Bluetooth battery, quick launch, pop-out screen, network speed, GPU, mascot/Pro stuff.
