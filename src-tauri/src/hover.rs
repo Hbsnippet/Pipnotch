@@ -40,11 +40,12 @@ const SLOP: f64 = 6.0;
 pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
     thread::spawn(move || {
         let mut inside_before = false;
-        // Start click-through.
-        let _ = window.set_ignore_cursor_events(true);
+        // Is the window currently taking mouse input? Start click-through.
+        let mut clickable = false;
+        set_clickable(&window, false);
 
         loop {
-            thread::sleep(Duration::from_millis(40));
+            thread::sleep(Duration::from_millis(30));
             // Hidden (e.g. a full-screen game is in front): nothing to hover.
             if !window.is_visible().unwrap_or(false) {
                 continue;
@@ -73,13 +74,29 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
 
             if inside != inside_before {
                 inside_before = inside;
-                let _ = window.set_ignore_cursor_events(!(inside || pinned));
                 let _ = app.emit("hover", inside);
-            } else if pinned {
-                let _ = window.set_ignore_cursor_events(false);
+            }
+
+            // This thread is the ONLY place that switches click-through on/off,
+            // and only when the answer actually changes. (Before, other code
+            // also flipped it, e.g. clicking a tab made the window click-through
+            // while the mouse was still on it, so clicks fell to the desktop.)
+            let want = inside || pinned;
+            if want != clickable {
+                clickable = want;
+                set_clickable(&window, want);
             }
         }
     });
+}
+
+/// Turn mouse input on/off for the whole window.
+/// Tauri's `set_ignore_cursor_events` rewrites ALL the window's extended
+/// styles, which wipes our "no focus steal / not in Alt+Tab" styles, so we
+/// put them back right after.
+fn set_clickable(window: &WebviewWindow, on: bool) {
+    let _ = window.set_ignore_cursor_events(!on);
+    crate::guard::setup_window(window);
 }
 
 #[tauri::command]
@@ -89,13 +106,11 @@ pub fn set_hit_rect(rect: Rect, app: AppHandle) {
     }
 }
 
+/// Keep the window clickable even when the mouse is away (approval card).
+/// Only stores the wish; the hover thread applies it within ~30 ms.
 #[tauri::command]
 pub fn set_pinned(pinned: bool, app: AppHandle) {
     if let Some(state) = app.try_state::<Arc<HoverState>>() {
         *state.pinned.lock().unwrap() = pinned;
-    }
-    if let Some(w) = app.get_webview_window("notch") {
-        // Unpinning: go back to click-through until the cursor is on the pill.
-        let _ = w.set_ignore_cursor_events(!pinned);
     }
 }

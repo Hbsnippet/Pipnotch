@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (PDF tab + Timer merged to main)_
+_Last updated: 2026-12-14 (v0.5.1 click/stuck-mouse fix)_
 
 ## Done
 ### v0.1
@@ -40,6 +40,16 @@ _Last updated: 2026-12-14 (PDF tab + Timer merged to main)_
 - While running and the mouse is away, the small pill shows ⏱ and the time left.
 - When the timer ends: "⏱ Time's up" pill for 12 s and a 3-beep chime (made in code).
 - Not saved: closing Notchy forgets a running timer.
+
+## v0.5.1: fix for clicks/tabs/timer not working (`hover.rs`, `main.js` render)
+- Bug: any mode change (e.g. clicking the Timer tab) called `set_pinned(false)`, which made the
+  window click-through while the mouse was still on it, so later clicks went to the desktop
+  (no pointer, "stuck" mouse, tabs/timer dead). Also, while an approval was open, Rust re-set
+  click-through 25x/sec, and each Tauri call wipes our Win32 styles (NOACTIVATE/TOOLWINDOW).
+- Fix: only the hover thread turns click-through on/off, only when it changes, then re-applies
+  our window styles. `set_pinned` just stores a flag; main.js sends it only when it changes.
+- Verified here: Windows `cargo check` clean; browser test clicking tabs + starting timer ok.
+- NOT verified: real feel on Windows (owner must test: click tabs, start timer, approvals).
 
 ## Verified
 - `cargo check` for Windows: clean, no warnings.

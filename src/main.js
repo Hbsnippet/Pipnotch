@@ -75,6 +75,7 @@ function mode() {
 }
 
 let lastMode = null;
+let lastPinned = null;
 function render() {
   const m = mode();
   notch.className = m;
@@ -90,7 +91,12 @@ function render() {
     // Tell Rust which rectangle is "the notch" (for hover + click-through).
     invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: 0, w, h } });
     // While asking for approval, stay clickable even if the mouse is away.
-    invoke("set_pinned", { pinned: m === "approval" });
+    // Only tell Rust when it actually changes (not on every tab switch).
+    const pinned = m === "approval";
+    if (pinned !== lastPinned) {
+      lastPinned = pinned;
+      invoke("set_pinned", { pinned });
+    }
   }
 
   renderMedia();
