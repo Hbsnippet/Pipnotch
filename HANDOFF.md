@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (PDF tab + Timer on branch `claude/epic-bohr-6a7ejv`, not on main yet)_
+_Last updated: 2026-12-14 (PDF tab + Timer merged to main)_
 
 ## Done
 ### v0.1
