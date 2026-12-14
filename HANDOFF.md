@@ -23,22 +23,21 @@ _Last updated: 2026-12-14_
 - `cargo check` for Windows: clean, no warnings.
 - Browser screenshots of all 5 states look right.
 - Hook server on Linux: `/health` ok, `/notify` 200, `/permission` waits for a decision.
-
+- GitHub Actions Windows build: v0.1 passed.
 - v0.2 Windows `cargo check` clean; Linux run ok. Single instance NOT testable here (no D-Bus).
 
 ## Not verified yet (needs the owner's Windows PC)
 - v0.2: full-screen hiding (games, F11 browser, YouTube full screen), no focus steal on click,
   absent from Alt+Tab, second launch does nothing, re-center after changing resolution.
-- Whether the first GitHub Actions build succeeds.
 - Real music reading/controls, hover + click-through feel, DPI/multi-monitor placement.
 - Clicking Allow/Deny/Always in a real Claude Code session.
 
 ## Ideas for next
 1. Timer / stopwatch / alarm (like the reference screenshots).
-3. Start with Windows (autostart) + a small settings panel.
-4. File shelf (drop files on the notch, drag them back out).
-5. Keyboard shortcuts for approvals (careful: the notch window isn't focused).
-6. AI usage meter (Claude/Codex limits).
+2. Start with Windows (autostart) + a small settings panel.
+3. File shelf (drop files on the notch, drag them back out).
+4. Keyboard shortcuts for approvals (careful: the notch window isn't focused).
+5. AI usage meter (Claude/Codex limits).
 
 ## Known quirks
 - Approvals wait up to 590 s, then fall back to the terminal prompt.
