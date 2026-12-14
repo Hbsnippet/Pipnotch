@@ -1,6 +1,7 @@
 /* The page is transparent; only #notch is drawn. */
 :root {
-  --ease: cubic-bezier(0.32, 1.25, 0.5, 1); /* slight overshoot = "springy" */
+  --ease: cubic-bezier(0.3, 1.12, 0.4, 1); /* tiny overshoot: smooth, a little springy */
+  --soft: cubic-bezier(0.22, 1, 0.36, 1); /* no overshoot, for fades/slides */
   --green: #30d158;
   --text-dim: #9a9aa0;
 }
@@ -27,11 +28,13 @@ html, body {
   overflow: hidden;
   /* Flat top (glued to the screen edge), round bottom: like a real notch. */
   border-radius: 0 0 var(--r) var(--r);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  /* Soft shadow + a faint light edge at the bottom so it reads as an object, not a hole. */
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
   transition:
-    width 0.42s var(--ease),
-    height 0.42s var(--ease),
-    border-radius 0.42s var(--ease);
+    width 0.5s var(--ease),
+    height 0.5s var(--ease),
+    border-radius 0.5s var(--ease),
+    box-shadow 0.3s ease;
   /* Sizes per state (JS reads the same numbers from SIZES). */
   --r: 14px;
   width: 190px;
@@ -154,7 +157,7 @@ html, body {
 #notch.timer .tabs [data-tab="timer"],
 #notch.clip .tabs [data-tab="clip"],
 #notch.phone .tabs [data-tab="phone"],
-#notch.usage .tabs [data-tab="usage"] { background: #2e2e33; color: #fff; }
+#notch.usage .tabs [data-tab="usage"] { color: #fff; } /* pill: .tabs::before below */
 
 /* ---------- Expanded: Media tab ---------- */
 .big { padding: 28px 22px 16px; }
@@ -516,3 +519,76 @@ html, body {
 .us-hint { font-size: 9.5px; color: #66666c; margin-top: 1px; }
 .us-row.missing { opacity: 0.45; }
 .us-foot { font-size: 9.5px; color: #55555c; text-align: center; margin-top: auto; }
+
+/* ---------- v0.9 polish: subtle motion ----------
+   Small, calm movements so the notch feels alive without being distracting.
+   Everything here is CSS only; turned off for "reduce motion" users at the end. */
+
+/* Views slide/blur in a few pixels instead of just fading. */
+.view { transform: translateY(-4px) scale(0.985); filter: blur(3px);
+  transition: opacity 0.2s ease, transform 0.35s var(--soft), filter 0.25s ease; }
+#notch.idle .compact, #notch.playing .compact, #notch.alert .compact,
+#notch.expanded .big, #notch.counting .compact, #notch.tools .tools,
+#notch.timer .timer, #notch.clip .clip, #notch.phone .phone, #notch.usage .usage,
+#notch.approval .ask { transform: none; filter: none; transition-delay: 0.1s; }
+/* The header (tabs) stays put while switching tabs: no slide, only fade. */
+.header { transform: none; filter: none; }
+
+/* Auto-hide notch: grows a touch under the mouse, so you know it's there. */
+#notch.line:hover { width: 136px; height: 10px; }
+
+/* Tabs: one pill slides behind the active icon (instead of jumping). Order in
+   index.html: media, timer, clip, phone, usage, tools (30px buttons + 2px gap). */
+.tabs { position: relative; }
+.tabs::before {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 30px; height: 22px;
+  border-radius: 999px; background: #2e2e33;
+  transform: translateX(calc(var(--ti, 0) * 32px));
+  transition: transform 0.38s var(--ease);
+}
+.tabs button { z-index: 1; }
+#notch.timer .tabs { --ti: 1; } #notch.clip .tabs { --ti: 2; } #notch.phone .tabs { --ti: 3; }
+#notch.usage .tabs { --ti: 4; } #notch.tools .tabs { --ti: 5; }
+.tabs svg { transition: transform 0.2s var(--soft); }
+.tabs button:active svg { transform: scale(0.85); }
+
+/* Buttons: a soft press, a gentle hover. */
+.controls button, .ask-buttons button, .tool-grid button {
+  transition: background 0.15s, filter 0.15s, transform 0.15s var(--soft), opacity 0.15s, box-shadow 0.15s;
+}
+.controls button:active, .ask-buttons button:active, .tool-grid button:active { transform: scale(0.94); }
+.tool-grid button:hover svg { transform: translateY(-1px); }
+.tool-grid svg { transition: transform 0.2s var(--soft); }
+
+/* Approval card: calmer colours (owner wanted it subtle). */
+.ask-buttons .deny { background: #2a1514; color: #f2918a; }
+.ask-buttons .ghost { background: #1c1c20; color: #e6e6ea; }
+.ask-buttons .allow { background: #1e8a4c; }
+.ask-buttons button:hover { filter: brightness(1.15); }
+/* The ✳ turns slowly while Claude waits, and the buttons arrive one by one. */
+.spark { display: inline-block; animation: spark-turn 6s linear infinite; }
+@keyframes spark-turn { to { transform: rotate(360deg); } }
+#notch.approval .ask-buttons button { animation: rise 0.4s var(--soft) both; }
+#notch.approval .ask-buttons button:nth-child(2) { animation-delay: 0.05s; }
+#notch.approval .ask-buttons button:nth-child(3) { animation-delay: 0.1s; }
+#notch.approval .ask-buttons button:nth-child(4) { animation-delay: 0.15s; }
+@keyframes rise { from { opacity: 0; transform: translateY(5px); } }
+
+/* "Claude finished" pill: the ✳ gives one small twist when it appears. */
+#notch.alert .alert-text b { display: inline-block; animation: spark-pop 0.7s var(--ease) 0.15s both; }
+@keyframes spark-pop { from { transform: rotate(-90deg) scale(0.4); opacity: 0; } }
+
+/* Music: the bars move at slightly different speeds (less robotic). */
+.bars i:nth-child(2) { animation-duration: 1.05s; }
+.bars i:nth-child(4) { animation-duration: 0.8s; }
+.art { transition: transform 0.4s var(--soft); }
+#notch.expanded.is-playing .art { transform: scale(1); }
+#notch.expanded:not(.is-playing) .art { transform: scale(0.94); opacity: 0.85; }
+
+/* Clock digits don't jiggle as they change. */
+.compact-time, .big-time, .times { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important; }
+}

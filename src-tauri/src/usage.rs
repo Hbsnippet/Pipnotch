@@ -67,14 +67,21 @@ pub struct Tool {
 pub struct Usage {
     pub now: i64,
     pub tools: Vec<Tool>,
+    /// Claude login check (claude_login.rs): "ok", "none", "expired", "failed" or "".
+    pub login: &'static str,
 }
 
 #[tauri::command]
 pub async fn usage_read() -> Usage {
     // File reading can take a moment: keep it off the UI thread.
-    tauri::async_runtime::spawn_blocking(|| read_all(&home_dir(), now()))
-        .await
-        .unwrap_or(Usage { now: now(), tools: vec![] })
+    tauri::async_runtime::spawn_blocking(|| {
+        let home = home_dir();
+        // Ask Anthropic for the real % first (throttled), so read_all sees it.
+        let login = crate::claude_login::refresh(&claude_dir(&home), now());
+        Usage { login: login.as_str(), ..read_all(&home, now()) }
+    })
+    .await
+    .unwrap_or(Usage { now: now(), tools: vec![], login: "" })
 }
 
 pub fn read_all(home: &Path, now: i64) -> Usage {
@@ -85,18 +92,19 @@ pub fn read_all(home: &Path, now: i64) -> Usage {
 fn read_with(home: &Path, now: i64, live: ClaudeLive) -> Usage {
     let mut c = claude(home, now);
     apply_live(&mut c, live, now);
-    Usage { now, tools: vec![c, codex(home, now), opencode(home, now)] }
+    Usage { now, tools: vec![c, codex(home, now), opencode(home, now)], login: "" }
+}
+
+/// ~/.claude, or wherever CLAUDE_CONFIG_DIR moves it.
+pub fn claude_dir(home: &Path) -> PathBuf {
+    std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| home.join(".claude"))
 }
 
 // ---------- Claude Code ----------
 
 fn claude(home: &Path, now: i64) -> Tool {
     let mut t = Tool { id: "claude".into(), name: "Claude Code".into(), ..Default::default() };
-    // CLAUDE_CONFIG_DIR moves the whole ~/.claude folder.
-    let root = std::env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".claude"))
-        .join("projects");
+    let root = claude_dir(home).join("projects");
     if !root.is_dir() {
         return t;
     }
@@ -294,7 +302,7 @@ pub struct ClaudeLive {
 
 /// resets_at should be whole unix seconds, but accept a decimal number, milliseconds,
 /// or a date text too: on the owner's PC the week bar worked but the 5h one didn't.
-fn reset_time(v: &Value) -> Option<i64> {
+pub fn reset_time(v: &Value) -> Option<i64> {
     let n = match v {
         Value::Number(n) => n.as_f64()? as i64,
         Value::String(s) => return s.parse::<f64>().ok().map(|f| f as i64).or_else(|| parse_time(s)),

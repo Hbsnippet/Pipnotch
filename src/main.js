@@ -860,6 +860,14 @@ function renderUsage(m) {
   usage.drewAt = Date.now();
   $(".us-list").classList.toggle("anim", opened);
   const d = usage.data;
+  // Footer says where Claude's % comes from (claude_login.rs asks Anthropic with
+  // your Claude Code login; everything else is read from log files on this PC).
+  $(".us-foot").textContent = {
+    ok: "Claude % live from your Claude login · rest from logs on this PC",
+    expired: "Claude login expired · open Claude Code once to renew it",
+    none: "Log in to terminal Claude Code once for the real Claude %",
+    failed: "Couldn't reach Claude for live % · showing estimates",
+  }[d.login] || "From logs on this PC";
   const passed = (Date.now() - usage.at) / 1000; // time since Rust measured
   const nowSec = d.now + passed;
   // Only tools that are actually installed get a row. If none are, show

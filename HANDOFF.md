@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.8.1 real Claude plan limits via the status line)_
+_Last updated: 2026-12-14 (v0.9 real Claude % from your login + subtle motion)_
 
 ## Done
 ### v0.1
@@ -314,4 +314,24 @@ _Last updated: 2026-12-14 (v0.8.1 real Claude plan limits via the status line)_
 - Clip tab fix: a long clipboard list grew below the notch (cut off, no scrollbar). Grid row is
   now `minmax(0,1fr)` + `.clips{min-height:0}`, so the list scrolls; visible 6px scrollbar.
   Preview `?demo=clip-full` (12 items). Verified in Chromium (list 70px tall, scrolls).
-- Next: owner idea (2) more life/motion in the notch UI.
+- Owner confirmed on PC: the Allow/Deny approval card shows up and works.
+
+## v0.9: real Claude % from your login (`src-tauri/src/claude_login.rs`) + subtle motion
+- Usage tab now asks Anthropic directly: reads `accessToken` from `~/.claude/.credentials.json`
+  (made when terminal Claude Code logs in), `GET https://api.anthropic.com/api/oauth/usage`
+  (`anthropic-beta: oauth-2025-04-20`) via curl.exe, token sent through stdin (`-K -`), no
+  console window. At most every 2 min (10 min after an error), only while the usage tab is open.
+  Result goes through `usage::set_live` (same path as the status line). UNOFFICIAL endpoint.
+- Never refreshes the token (refresh tokens are single-use: doing it without saving would log
+  Claude Code out). Expired → footer "Claude login expired · open Claude Code once to renew it".
+- Footer (`renderUsage`) shows the source: ok / expired / no login / failed (`Usage.login`).
+- Motion/UI (CSS only, end of styles.css "v0.9 polish"): gentler spring, views slide+unblur in,
+  sliding pill behind the active tab, auto-hide line grows under the mouse, button press,
+  calmer approval colours, ✳ slowly turns while waiting, buttons rise in one by one, alert ✳
+  twists in, paused album art shrinks a bit. All off with Windows "reduce motion" (animation effects off).
+- Verified here: `cargo test --release` 16 pass (`login_*` tests), Windows clippy clean,
+  Chromium demos (tabs pill in every tab, approval, usage), no JS errors.
+- NOT verified (owner's PC): real call to Anthropic (blocked from this cloud). Test: open the AI
+  usage tab → footer should say "Claude % live from your Claude login" and bars have no "~".
+  If it says "failed": the endpoint may need other headers (check with curl by hand).
+- Ideas next: token refresh that saves back to the file safely; idle "breathing"; themes.

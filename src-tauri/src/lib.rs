@@ -1,5 +1,6 @@
 mod approvals;
 mod claude_hooks;
+mod claude_login;
 mod clip;
 mod guard;
 mod hover;
