@@ -99,6 +99,7 @@ function mode() {
 }
 
 let lastMode = null;
+let lastRect = "";
 let lastPinned = null;
 function render() {
   const m = mode();
@@ -118,8 +119,15 @@ function render() {
   // While asking for approval or a PDF choice (or working on one), stay
   // clickable even if the mouse is away.
   const pinned = m === "approval" || (m === "tools" && stayOpen());
-  if (m !== lastMode) {
+  // AI usage tab: height fits the tools actually found (1 tool = short notch,
+  // no big empty gap). Each row is 40px + 6px gap; 64px = top tabs + footer.
+  // No tools found -> the tall "nothing found" card, so keep 200.
+  const found = usage.data ? usage.data.tools.filter((t) => t.found).length : 0;
+  SIZES.usage[1] = found ? Math.min(200, 64 + 46 * found) : 200;
+  notch.style.setProperty("--us-h", SIZES.usage[1] + "px");
+  if (m !== lastMode || SIZES[m].join() !== lastRect) {
     lastMode = m;
+    lastRect = SIZES[m].join();
     const [w, h] = SIZES[m];
     // Tell Rust which rectangle is "the notch" (for hover + click-through).
     invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: 0, w, h } });

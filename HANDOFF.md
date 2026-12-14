@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.7.2 memory leak check)_
+_Last updated: 2026-12-14 (v0.7.3 usage tab fits its rows)_
 
 ## Done
 ### v0.1
@@ -159,6 +159,15 @@ _Last updated: 2026-12-14 (v0.7.2 memory leak check)_
 - Left for later (small): approval card can stay up to 590 s if Claude Code is killed;
   progress bar redraws 60x/s even when collapsed (CPU only); phone server handles one
   upload at a time with no timeout.
+
+## v0.7.3: usage tab height fits the tools found
+- `render()` in main.js sets `SIZES.usage` height = 64 + 46 per found tool (max 200) and the
+  CSS var `--us-h`, so with only Claude Code there's no empty gap. Hit rect updates too
+  (`lastRect`). Verified in Chromium demo (1 tool = 110px, none = 200px). Owner: check on PC.
+
+## Next feature (asked by owner, not started)
+- More converter tools in the PDF tab (image convert/resize/compress, etc.) + a setting to
+  choose which ~4 tools show in the tab, the rest behind a "More" button.
 
 ## Verified
 - `cargo check` for Windows: clean, no warnings.

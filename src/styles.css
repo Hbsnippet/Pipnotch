@@ -44,7 +44,7 @@ html, body {
 #notch.timer    { width: 460px; height: 164px; --r: 26px; }
 #notch.clip     { width: 460px; height: 184px; --r: 26px; }
 #notch.phone    { width: 460px; height: 196px; --r: 26px; }
-#notch.usage    { width: 460px; height: 200px; --r: 26px; }
+#notch.usage    { width: 460px; height: var(--us-h, 200px); --r: 26px; } /* set by main.js */
 #notch.counting { width: 210px; }
 #notch.approval { width: 480px; height: 124px; --r: 26px; }
 /* Auto-hide: just a small plain black notch at the top. Hover it to open. */
