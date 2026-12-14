@@ -1,11 +1,27 @@
-//! PDF tools: the "Files" tab of the notch.
+//! File converter: the "Convert" tab of the notch (PDF + picture tools).
 //!
-//! Everything runs on your PC, in pure Rust (no uploads, no extra programs):
-//!   - images  -> PDF   (JPG, PNG, WebP, BMP, GIF, TIFF; one page per image)
-//!   - merge   -> PDF   (two or more PDFs, in the order you picked them)
-//!   - split   -> PDFs  (one file per page, in a new folder)
-//!   - compress-> PDF   (shrinks big pictures inside the PDF)
-//!   - rotate  -> PDF   (every page 90° clockwise)
+//! Everything runs on your PC, in pure Rust (no uploads, no extra programs).
+//! Tool ids (the same ids are listed for the UI in src/tools.js).
+//!
+//! PDF tools:
+//!   - images     -> PDF    (JPG, PNG, WebP, BMP, GIF, TIFF; one page per image)
+//!   - merge      -> PDF    (two or more PDFs, in the order you picked them)
+//!   - split      -> PDFs   (one file per page, in a new folder)
+//!   - compress   -> PDF    (shrinks big pictures inside the PDF)
+//!   - rotate     -> PDF    (every page 90° clockwise)
+//!   - pdf-images -> pictures (copies the pictures stored inside a PDF into a folder)
+//!
+//! Picture tools (one or more pictures; one result per picture):
+//!   - to-jpg / to-png / to-webp   change the file type
+//!   - resize-50 / resize-25       half / quarter width and height
+//!   - resize-1280                 at most 1280 px wide
+//!   - shrink-img                  smaller file: JPEG quality 70
+//!
+//! Why "pdf-images" doesn't draw whole pages: turning a page (text, shapes,
+//! fonts) into a picture needs a full PDF drawing engine, which is huge and
+//! not in pure Rust. Scanned PDFs are just pictures, so for those this gives
+//! you the pages. (Later idea: Windows has a built-in page renderer,
+//! Windows.Data.Pdf, that could draw real pages.)
 //!
 //! Results are saved next to the first input file, with a suffix like
 //! "-compressed", and never overwrite an existing file.
@@ -60,6 +76,7 @@ type Res<T> = Result<T, String>;
 pub async fn pdf_pick(tool: String, app: AppHandle) -> Res<Vec<String>> {
     let (label, exts, many): (&str, &[&str], bool) = match tool.as_str() {
         "images" => ("Images", IMAGE_EXTS, true),
+        t if is_image_tool(t) => ("Images", IMAGE_EXTS, true),
         "merge" => ("PDF files", &["pdf"], true),
         _ => ("PDF file", &["pdf"], false),
     };
@@ -154,8 +171,21 @@ pub fn run_tool(tool: &str, paths: &[PathBuf]) -> Res<JobResult> {
         "split" => split(first),
         "compress" => compress(first),
         "rotate" => rotate(first),
+        "pdf-images" => pdf_images(first),
+        "to-jpg" => convert(paths, image::ImageFormat::Jpeg),
+        "to-png" => convert(paths, image::ImageFormat::Png),
+        "to-webp" => convert(paths, image::ImageFormat::WebP),
+        "resize-50" => resize(paths, Shrink::Percent(50)),
+        "resize-25" => resize(paths, Shrink::Percent(25)),
+        "resize-1280" => resize(paths, Shrink::MaxWidth(1280)),
+        "shrink-img" => shrink_images(paths),
         _ => Err(format!("Unknown tool: {tool}")),
     }
+}
+
+/// Tools that take pictures in and give pictures out.
+fn is_image_tool(tool: &str) -> bool {
+    tool.starts_with("to-") || tool.starts_with("resize-") || tool == "shrink-img"
 }
 
 /// Every picture becomes one page. The page is A4 (portrait or landscape to
@@ -346,6 +376,262 @@ fn rotate(path: &Path) -> Res<JobResult> {
     save(&mut doc, &out)?;
     let n = pages.len();
     Ok(done(&out, format!("{n} page{} turned 90°", plural(n))))
+}
+
+// ---------------------------------------------------------------------------
+// Picture tools
+// ---------------------------------------------------------------------------
+
+/// Copy the pictures stored inside a PDF into a new folder "<name>-images".
+/// JPEG pictures are copied byte for byte (no quality loss); others become PNG.
+fn pdf_images(path: &Path) -> Res<JobResult> {
+    let doc = load(path)?;
+    // Walk the pages in order so the pictures come out in reading order.
+    let mut seen = HashSet::new();
+    let mut ids = Vec::new();
+    for page_id in doc.get_pages().into_values() {
+        let Some(Object::Dictionary(res)) = inherited(&doc, page_id, b"Resources") else { continue };
+        let xobjects = match res.get(b"XObject") {
+            Ok(Object::Reference(r)) => doc.get_dictionary(*r).ok(),
+            Ok(Object::Dictionary(d)) => Some(d),
+            _ => None,
+        };
+        for (_, obj) in xobjects.into_iter().flat_map(|d| d.iter()) {
+            if let Object::Reference(id) = obj {
+                if seen.insert(*id) {
+                    ids.push(*id);
+                }
+            }
+        }
+    }
+
+    // (bytes, extension) for each picture we can save.
+    let mut pictures = Vec::new();
+    for id in ids {
+        let Ok(stream) = doc.get_object(id).and_then(Object::as_stream) else { continue };
+        if let Some(picture) = picture_bytes(&doc, stream) {
+            pictures.push(picture);
+        }
+    }
+    if pictures.is_empty() {
+        return Err("No pictures inside this PDF (text pages can't become pictures offline)".into());
+    }
+
+    let folder = unique_path(first_dir(&[path.to_path_buf()]), &stem(path), "-images", "");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let name = stem(path);
+    let digits = pictures.len().to_string().len().max(2);
+    for (i, (bytes, ext)) in pictures.iter().enumerate() {
+        let file = folder.join(format!("{name}-{:0digits$}.{ext}", i + 1));
+        std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    }
+    let n = pictures.len();
+    Ok(JobResult {
+        message: format!("Saved {n} picture{}", plural(n)),
+        detail: format!("in {}", file_name(&folder)),
+        output: folder.to_string_lossy().into_owned(),
+    })
+}
+
+/// One PDF picture as file bytes + extension, or None if it's not a picture
+/// we understand (or too tiny to matter, like a 1 px line).
+fn picture_bytes(doc: &Document, s: &Stream) -> Option<(Vec<u8>, &'static str)> {
+    if s.dict.get(b"Subtype").and_then(Object::as_name).ok()? != b"Image" {
+        return None;
+    }
+    let w = s.dict.get(b"Width").and_then(Object::as_i64).ok()? as u32;
+    let h = s.dict.get(b"Height").and_then(Object::as_i64).ok()? as u32;
+    if w < 16 || h < 16 {
+        return None;
+    }
+    let filters: Vec<Vec<u8>> = s.filters().ok().unwrap_or_default().into_iter().map(|f| f.to_vec()).collect();
+    if filters.len() == 1 && filters[0] == b"DCTDecode" {
+        // Already a JPEG file inside the PDF.
+        return Some((s.content.clone(), "jpg"));
+    }
+    let colors = image_colors(doc, s)?;
+    let raw = if filters.is_empty() {
+        s.content.clone()
+    } else {
+        s.decompressed_content_with_limit(MAX_STREAM).ok()?
+    };
+    let need = (w as usize) * (h as usize) * colors as usize;
+    let raw = raw.get(..need)?.to_vec();
+    let img = if colors == 3 {
+        DynamicImage::ImageRgb8(image::RgbImage::from_raw(w, h, raw)?)
+    } else {
+        DynamicImage::ImageLuma8(image::GrayImage::from_raw(w, h, raw)?)
+    };
+    let bytes = encode_image(&img, image::ImageFormat::Png, 0).ok()?;
+    Some((bytes, "png"))
+}
+
+/// Change the file type of each picture (to JPG, PNG or WebP).
+fn convert(paths: &[PathBuf], to: image::ImageFormat) -> Res<JobResult> {
+    let name = format_name(to);
+    for_each_picture(paths, &format!("is already {name}"), |img, from| {
+        if from == to {
+            return Ok(None);
+        }
+        Ok(Some((img, to, "")))
+    })
+}
+
+#[derive(Clone, Copy)]
+enum Shrink {
+    /// Width and height times n/100.
+    Percent(u32),
+    /// At most this many pixels wide (taller pictures keep their shape).
+    MaxWidth(u32),
+}
+
+/// Make each picture smaller in pixels. Keeps the file type when it can.
+fn resize(paths: &[PathBuf], how: Shrink) -> Res<JobResult> {
+    let suffix = match how {
+        Shrink::Percent(50) => "-half".to_string(),
+        Shrink::Percent(25) => "-quarter".to_string(),
+        Shrink::Percent(p) => format!("-{p}pct"),
+        Shrink::MaxWidth(w) => format!("-{w}px"),
+    };
+    let skip = match how {
+        Shrink::MaxWidth(w) => format!("is already {w} px wide or less"),
+        Shrink::Percent(_) => "is too small to shrink".to_string(),
+    };
+    for_each_picture(paths, &skip, |img, from| {
+        let (w, h) = (img.width(), img.height());
+        let (nw, nh) = match how {
+            Shrink::Percent(p) => (w * p / 100, h * p / 100),
+            Shrink::MaxWidth(max) if w > max => (max, (h as u64 * max as u64 / w as u64) as u32),
+            Shrink::MaxWidth(_) => (0, 0),
+        };
+        if nw == 0 || nh == 0 {
+            return Ok(None);
+        }
+        let small = img.resize_exact(nw, nh, image::imageops::FilterType::Lanczos3);
+        Ok(Some((small, keepable(from), suffix.as_str())))
+    })
+}
+
+/// Smaller files: save as JPEG at quality 70. Skips pictures that wouldn't
+/// get smaller. See-through parts become white (JPEG has no transparency).
+fn shrink_images(paths: &[PathBuf]) -> Res<JobResult> {
+    for_each_picture(paths, "is already small", |img, _| {
+        Ok(Some((img, image::ImageFormat::Jpeg, "-small")))
+    })
+}
+
+/// What a picture tool returns for one picture: the new picture, its file
+/// type and the name suffix. None = skip this picture.
+type Step<'a> = Option<(DynamicImage, image::ImageFormat, &'a str)>;
+
+/// Shared loop for the picture tools: read each picture, let `step` change
+/// it, save it next to the original (never overwriting), and sum up.
+/// `skip_why` finishes "photo.png ..." when a picture is skipped.
+fn for_each_picture<'a>(
+    paths: &[PathBuf],
+    skip_why: &str,
+    step: impl Fn(DynamicImage, image::ImageFormat) -> Res<Step<'a>>,
+) -> Res<JobResult> {
+    let mut outputs = Vec::new();
+    let (mut before, mut after) = (0u64, 0u64);
+    let mut skipped = Vec::new();
+    for path in paths {
+        let name = file_name(path);
+        let (img, from, size) = read_picture(path).map_err(|e| format!("{name}: {e}"))?;
+        let Some((img, to, suffix)) = step(img, from)? else {
+            skipped.push(name);
+            continue;
+        };
+        let quality = if suffix == "-small" { 70 } else { 90 };
+        let bytes = encode_image(&img, to, quality).map_err(|e| format!("{name}: {e}"))?;
+        // "Shrink" that doesn't shrink: keep the original, say so.
+        if suffix == "-small" && bytes.len() as u64 >= size {
+            skipped.push(name);
+            continue;
+        }
+        let ext = to.extensions_str()[0];
+        let out = unique_path(first_dir(std::slice::from_ref(path)), &stem(path), suffix, ext);
+        std::fs::write(&out, &bytes).map_err(|e| format!("Couldn't save: {e}"))?;
+        before += size;
+        after += bytes.len() as u64;
+        outputs.push((out, img.width(), img.height()));
+    }
+
+    let Some((first, w, h)) = outputs.first() else {
+        return Err(match skipped.as_slice() {
+            [one] => format!("{one} {skip_why}"),
+            _ => format!("Nothing to do: every picture {skip_why}"),
+        });
+    };
+    let mut detail = format!("{w}×{h} · {} → {}", human_size(before), human_size(after));
+    let n = outputs.len();
+    let mut result = done(first, String::new());
+    if n > 1 {
+        result.message = format!("Saved {n} pictures");
+        detail = format!("{} → {} in total", human_size(before), human_size(after));
+    }
+    if !skipped.is_empty() {
+        detail += &format!(" · skipped {}", skipped.len());
+    }
+    result.detail = detail;
+    Ok(result)
+}
+
+/// Read a picture file, turned upright (phone photos), with its file type
+/// and size in bytes.
+fn read_picture(path: &Path) -> Res<(DynamicImage, image::ImageFormat, u64)> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let reader = ImageReader::new(Cursor::new(&bytes))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
+    let format = reader.format().ok_or("Not a picture Notchy can read")?;
+    let mut decoder = reader.into_decoder().map_err(|_| "Not a picture Notchy can read")?;
+    let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
+    img.apply_orientation(orientation);
+    Ok((img, format, bytes.len() as u64))
+}
+
+/// Keep JPG/PNG/WebP as they are; other types (BMP, GIF, TIFF) become PNG.
+fn keepable(f: image::ImageFormat) -> image::ImageFormat {
+    use image::ImageFormat::*;
+    match f {
+        Jpeg | Png | WebP => f,
+        _ => Png,
+    }
+}
+
+fn format_name(f: image::ImageFormat) -> &'static str {
+    match f {
+        image::ImageFormat::Jpeg => "JPG",
+        image::ImageFormat::Png => "PNG",
+        image::ImageFormat::WebP => "WebP",
+        _ => "that type",
+    }
+}
+
+/// Picture -> file bytes. `quality` only matters for JPEG.
+/// WebP is saved lossless (the only kind the pure-Rust encoder makes).
+fn encode_image(img: &DynamicImage, to: image::ImageFormat, quality: u8) -> Res<Vec<u8>> {
+    match to {
+        image::ImageFormat::Jpeg => encode_jpeg(img, !img.color().has_color(), quality),
+        image::ImageFormat::WebP => {
+            let mut out = Vec::new();
+            let enc = image::codecs::webp::WebPEncoder::new_lossless(&mut out);
+            let r = if img.color().has_alpha() {
+                img.to_rgba8().write_with_encoder(enc)
+            } else {
+                img.to_rgb8().write_with_encoder(enc)
+            };
+            r.map_err(|e| e.to_string())?;
+            Ok(out)
+        }
+        _ => {
+            let mut out = Cursor::new(Vec::new());
+            img.write_to(&mut out, to).map_err(|e| e.to_string())?;
+            Ok(out.into_inner())
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -730,5 +1016,82 @@ mod tests {
         // Wrong input gives a friendly error, not a crash
         assert!(run_tool("merge", &[made.clone()]).is_err());
         assert!(run_tool("compress", &[png.clone()]).is_err());
+
+        // PDF -> pictures: the two pictures come back out (the JPEG as-is).
+        let r = run_tool("pdf-images", &[made.clone()]).unwrap();
+        println!("pdf-images: {} | {}", r.message, r.detail);
+        let mut files: Vec<_> = std::fs::read_dir(&r.output).unwrap().map(|f| f.unwrap().path()).collect();
+        files.sort();
+        assert_eq!(files.len(), 2);
+        assert!(files[0].to_string_lossy().ends_with("-01.png"));
+        assert!(files[1].to_string_lossy().ends_with("-02.jpg"));
+        assert_eq!(image::image_dimensions(&files[0]).unwrap(), (2400, 1600));
+    }
+
+    #[test]
+    fn picture_tools() {
+        let dir = out_dir().join("pictures");
+        std::fs::create_dir_all(&dir).unwrap();
+        let png = dir.join("logo.png");
+        let jpg = dir.join("photo.jpg");
+        // PNG with a see-through half, to check JPEG paints it white.
+        image::RgbaImage::from_fn(400, 300, |x, y| {
+            image::Rgba([(x / 2) as u8, (y / 2) as u8, 90, if x < 200 { 255 } else { 0 }])
+        })
+        .save(&png)
+        .unwrap();
+        DynamicImage::ImageRgb8(picture()).save(&jpg).unwrap();
+        let fmt = |p: &str| image::ImageReader::open(p).unwrap().with_guessed_format().unwrap().format().unwrap();
+
+        // Change file type
+        let r = run_tool("to-jpg", &[png.clone()]).unwrap();
+        println!("to-jpg: {} | {}", r.message, r.detail);
+        assert!(r.output.ends_with("logo.jpg"));
+        assert_eq!(fmt(&r.output), image::ImageFormat::Jpeg);
+        let px = image::open(&r.output).unwrap().to_rgb8().get_pixel(390, 10).0;
+        assert!(px.iter().all(|&c| c > 240), "see-through part should be white, got {px:?}");
+
+        let r = run_tool("to-webp", &[png.clone(), jpg.clone()]).unwrap();
+        println!("to-webp: {} | {}", r.message, r.detail);
+        assert_eq!(r.message, "Saved 2 pictures");
+        assert_eq!(fmt(&r.output), image::ImageFormat::WebP);
+        assert_eq!(image::image_dimensions(&r.output).unwrap(), (400, 300));
+
+        let r = run_tool("to-png", &[jpg.clone()]).unwrap();
+        assert!(r.output.ends_with("photo.png"));
+        // Already PNG: a friendly error, nothing written.
+        let e = run_tool("to-png", &[png.clone()]).err().unwrap();
+        assert_eq!(e, "logo.png is already PNG");
+
+        // Resize
+        let r = run_tool("resize-50", &[jpg.clone()]).unwrap();
+        println!("resize-50: {} | {}", r.message, r.detail);
+        assert!(r.output.ends_with("photo-half.jpg"));
+        assert_eq!(image::image_dimensions(&r.output).unwrap(), (1200, 800));
+        let r = run_tool("resize-25", &[png.clone()]).unwrap();
+        assert!(r.output.ends_with("logo-quarter.png"));
+        assert_eq!(image::image_dimensions(&r.output).unwrap(), (100, 75));
+        let r = run_tool("resize-1280", &[jpg.clone(), png.clone()]).unwrap();
+        println!("resize-1280: {} | {}", r.message, r.detail);
+        assert!(r.detail.contains("skipped 1"), "small logo is skipped");
+        assert_eq!(image::image_dimensions(&r.output).unwrap(), (1280, 853));
+
+        // Shrink: a quality-70 JPEG of a big PNG is much smaller.
+        let big = dir.join("big.png");
+        DynamicImage::ImageRgb8(picture()).save(&big).unwrap();
+        let r = run_tool("shrink-img", &[big.clone()]).unwrap();
+        println!("shrink-img: {} | {}", r.message, r.detail);
+        assert!(r.output.ends_with("big-small.jpg"));
+        assert!(std::fs::metadata(&r.output).unwrap().len() < std::fs::metadata(&big).unwrap().len());
+
+        // Never overwrites
+        let again = run_tool("resize-50", &[jpg.clone()]).unwrap();
+        assert!(again.output.ends_with("photo-half (2).jpg"));
+
+        // Not a picture: an error, not a crash
+        let fake = dir.join("fake.png");
+        std::fs::write(&fake, b"hello").unwrap();
+        assert!(run_tool("to-jpg", &[fake]).is_err());
+        assert!(run_tool("pdf-images", &[png.clone()]).is_err());
     }
 }

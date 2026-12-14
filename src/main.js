@@ -22,7 +22,7 @@ const SIZES = {
   playing: [250, 32],
   alert: [320, 32],
   expanded: [460, 140],
-  tools: [460, 164],
+  tools: [460, 164], // grows when "More" shows all tools (see toolLayout)
   timer: [460, 164],
   clip: [460, 184],
   phone: [460, 196],
@@ -48,7 +48,8 @@ const state = {
   tab: "media", // which expanded tab: "media", "timer", "clip", "phone", "usage" or "tools"
   dragging: false, // files are being dragged over the notch
   staged: [], // dropped file paths waiting for a tool
-  busy: null, // tool name while picking/working
+  busy: null, // tool id while picking/working
+  toolsMore: false, // Convert tab shows all tools instead of the chosen 4
   picking: false, // the file picker is open (nothing is being worked on yet)
   result: null, // { ok, message, detail, output } from the last job
   dropAt: 0, // when files were last dropped (to ignore the drop's own mouse-up)
@@ -60,7 +61,8 @@ const state = {
   phone: null, // { url, qr } once the phone receiver runs, or { error }
   received: [], // things from the phone, newest first (max 20): { kind, name, detail, output }
   // Defaults until Rust sends the saved settings.
-  settings: { auto_hide: true, hover_delay_ms: 150, show_music: true, claude_alerts: true, clipboard_history: true },
+  settings: { auto_hide: true, hover_delay_ms: 150, show_music: true, claude_alerts: true, clipboard_history: true,
+    notch_tools: DEFAULT_NOTCH_TOOLS },
 };
 
 // The music to show, or null if there's none or Music is turned off.
@@ -119,6 +121,11 @@ function render() {
   // While asking for approval or a PDF choice (or working on one), stay
   // clickable even if the mouse is away.
   const pinned = m === "approval" || (m === "tools" && stayOpen());
+  // Convert tab: "More" closes again once the notch closes.
+  if (m !== "tools") state.toolsMore = false;
+  // Convert tab height: one row of big buttons, or a taller grid of all tools.
+  SIZES.tools[1] = toolLayout().height;
+  notch.style.setProperty("--tl-h", SIZES.tools[1] + "px");
   // AI usage tab: height fits the tools actually found (1 tool = short notch,
   // no big empty gap). Each row is 40px + 6px gap; 64px = top tabs + footer.
   // No tools found -> the tall "nothing found" card, so keep 200.
@@ -445,36 +452,83 @@ function ring() {
   }
 }
 
-// ---------- PDF tools ----------
+// ---------- Convert tab (PDF + picture tools) ----------
 // Rust does the work (src-tauri/src/pdf.rs). Here we only pick files,
-// show progress and show the result.
+// show progress and show the result. The tool list lives in src/tools.js.
 const IMAGE_RE = /\.(jpe?g|png|webp|bmp|gif|tiff?)$/i;
 const PDF_RE = /\.pdf$/i;
-const BUSY_TEXT = {
-  images: "Making PDF…", merge: "Merging…", split: "Splitting…",
-  compress: "Compressing…", rotate: "Rotating…",
+const toolById = Object.fromEntries(TOOLS.map((t) => [t.id, t]));
+// The two extra buttons that open / close the "all tools" grid.
+const MORE_BUTTONS = {
+  more: { label: "More", title: "Show all tools",
+    icon: '<circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>' },
+  less: { label: "Less", title: "Back to your 4 tools",
+    icon: '<path d="M12 7l7 7-1.6 1.6L12 10.2l-5.4 5.4L5 14z"/>' },
 };
 
 // Can this tool use these files as they are?
 function fits(tool, paths) {
-  if (!paths.length) return false;
+  const t = toolById[tool];
+  if (!t || !paths.length) return false;
+  if (t.takes === "img") return paths.every((p) => IMAGE_RE.test(p));
   const pdfs = paths.every((p) => PDF_RE.test(p));
-  if (tool === "images") return paths.every((p) => IMAGE_RE.test(p));
-  if (tool === "merge") return pdfs && paths.length >= 2;
+  if (t.takes === "pdfs") return pdfs && paths.length >= 2;
   return pdfs && paths.length === 1;
+}
+
+// Which buttons the Convert tab shows, and how tall the notch must be.
+//  - files dropped: only the tools that fit them
+//  - "More" open:   every tool + "Less"
+//  - normally:      the 4 tools chosen in Settings + "More"
+// Up to 5 buttons: one row of big buttons (164px, like before).
+// More than 5: a grid of small tiles, 5 per row. Each row is 46px + 6px gap;
+// 84px = tabs on top + status line + padding. Must match styles.css.
+function toolLayout() {
+  let ids;
+  if (state.staged.length) ids = TOOLS.filter((t) => fits(t.id, state.staged)).map((t) => t.id);
+  else if (state.toolsMore) ids = [...TOOLS.map((t) => t.id), "less"];
+  else ids = [...notchTools(state.settings.notch_tools), "more"];
+  const compact = ids.length > 5;
+  const height = compact ? 84 + 52 * Math.ceil(ids.length / 5) : 164;
+  return { ids, compact, height };
+}
+
+// Rebuild the buttons only when the list changes (keeps hover states calm).
+let gridKey = "";
+function buildToolGrid({ ids, compact }) {
+  const key = ids.join() + compact;
+  if (key === gridKey) return;
+  gridKey = key;
+  const grid = $(".tool-grid");
+  grid.classList.toggle("compact", compact);
+  grid.innerHTML = ids.map((id) => {
+    const t = toolById[id] || MORE_BUTTONS[id];
+    return `<button data-tool="${id}" title="${escapeHtml(t.title)}">` +
+      `<svg viewBox="0 0 24 24">${t.icon}</svg><span>${escapeHtml(t.label)}</span></button>`;
+  }).join("");
 }
 
 document.querySelectorAll("[data-tab]").forEach((btn) =>
   btn.addEventListener("click", () => {
     state.tab = btn.dataset.tab;
+    state.toolsMore = false;
     if (state.tab === "phone") startPhone();
     render();
   })
 );
 
-document.querySelectorAll("[data-tool]").forEach((btn) =>
-  btn.addEventListener("click", () => runTool(btn.dataset.tool))
-);
+// One click handler for the whole grid (its buttons are rebuilt often).
+$(".tool-grid").addEventListener("click", (e) => {
+  const id = e.target.closest("[data-tool]")?.dataset.tool;
+  if (!id) return;
+  if (MORE_BUTTONS[id]) {
+    if (state.busy) return;
+    state.toolsMore = id === "more";
+    render();
+    return;
+  }
+  runTool(id);
+});
 
 async function runTool(tool) {
   if (state.busy) return;
@@ -533,6 +587,7 @@ $(".ts-clear").addEventListener("click", () => {
 
 function renderTools() {
   const staged = state.staged;
+  buildToolGrid(toolLayout());
   document.querySelectorAll("[data-tool]").forEach((btn) => {
     const t = btn.dataset.tool;
     const ok = fits(t, staged);
@@ -545,11 +600,11 @@ function renderTools() {
   const r = state.result;
   let icon = "", html, canShow = false, canClear = false;
   if (state.picking) {
-    const name = document.querySelector(`[data-tool="${state.busy}"]`)?.textContent.trim() || "";
+    const name = toolById[state.busy]?.label || "";
     html = `Pick files for <b>${escapeHtml(name)}</b> in the window that opened`;
   } else if (state.busy) {
     const what = state.busyWhat ? ` <b>${escapeHtml(state.busyWhat)}</b>` : "";
-    html = escapeHtml(BUSY_TEXT[state.busy] || "Working…").replace(/…$/, "") + what + "…";
+    html = escapeHtml(toolById[state.busy]?.busy || "Working…").replace(/…$/, "") + what + "…";
   } else if (state.dragging) {
     html = "Drop to add";
   } else if (staged.length) {
@@ -967,8 +1022,8 @@ function escapeHtml(s) {
 
 // ---------- Browser preview ----------
 // Open src/index.html in a normal browser with
-// ?demo=idle|playing|expanded|approval|alert|tools|tools-staged|tools-done|
-//       tools-working|timer|stopwatch|counting|clip|phone|usage
+// ?demo=idle|playing|expanded|approval|alert|tools|tools-more|tools-staged|
+//       tools-staged-images|tools-done|tools-working|timer|stopwatch|counting|clip|phone|usage
 // to see each state without running the app.
 const demo = new URLSearchParams(location.search).get("demo");
 if (!tauri && demo) {
@@ -1055,6 +1110,8 @@ if (!tauri && demo) {
     clocks.timer = { running: true, setMs: 1500000, leftMs: 0, endAt: Date.now() + 754000 };
   }
   if (demo === "tools-staged") state.staged = ["C:\\Users\\me\\Downloads\\invoice.pdf"];
+  if (demo === "tools-staged-images") state.staged = ["C:\\Users\\me\\a.jpg", "C:\\Users\\me\\b.png"];
+  if (demo === "tools-more") state.toolsMore = true;
   if (demo === "line") {
     state.media = { playing: true, title: "x", artist: "y", track_id: "t" };
   }

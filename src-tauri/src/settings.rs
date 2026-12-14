@@ -26,6 +26,9 @@ pub struct Settings {
     pub claude_alerts: bool,
     /// Remember the last 20 text copies (memory only, never saved to disk).
     pub clipboard_history: bool,
+    /// Convert tab: ids of the 4 tools shown in the notch (the rest are behind
+    /// "More"). The ids are listed in src/tools.js; unknown ones are ignored.
+    pub notch_tools: Vec<String>,
 }
 
 impl Default for Settings {
@@ -38,6 +41,7 @@ impl Default for Settings {
             show_music: true,
             claude_alerts: true,
             clipboard_history: true,
+            notch_tools: ["images", "merge", "compress", "rotate"].map(String::from).to_vec(),
         }
     }
 }
@@ -101,7 +105,7 @@ pub fn open_window(app: &AppHandle) {
     }
     let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
         .title("Notchy Settings")
-        .inner_size(420.0, 500.0)
+        .inner_size(420.0, 640.0)
         .resizable(false)
         .maximizable(false)
         .minimizable(false)

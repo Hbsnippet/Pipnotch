@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.7.3 usage tab fits its rows)_
+_Last updated: 2026-12-14 (v0.8 Convert tab: more tools, pick 4, "More" grid)_
 
 ## Done
 ### v0.1
@@ -165,9 +165,28 @@ _Last updated: 2026-12-14 (v0.7.3 usage tab fits its rows)_
   CSS var `--us-h`, so with only Claude Code there's no empty gap. Hit rect updates too
   (`lastRect`). Verified in Chromium demo (1 tool = 110px, none = 200px). Owner: check on PC.
 
-## Next feature (asked by owner, not started)
-- More converter tools in the PDF tab (image convert/resize/compress, etc.) + a setting to
-  choose which ~4 tools show in the tab, the rest behind a "More" button.
+## v0.8: Convert tab (was "PDF"): 13 offline tools, pick 4, "More" grid
+- Tool list lives in ONE place: `src/tools.js` (id, label, icon, what files it takes).
+  Used by the notch (`main.js`) and the settings page. Ids must match `run_tool` in `pdf.rs`.
+- New tools in `pdf.rs` (pure Rust, next to the input, never overwrite):
+  To JPG / To PNG / To WebP (WebP is lossless: the pure-Rust encoder can't do lossy),
+  Resize 50% / 25% (`-half`, `-quarter`), Max 1280 px (`-1280px`), Shrink image (JPEG q70,
+  `-small`, skipped if not smaller), PDF → Images (copies pictures stored in the PDF into
+  `<name>-images/`; JPEGs byte for byte). Picture tools take many files at once.
+- PDF → Images does NOT draw text pages: that needs a full PDF renderer (not in pure Rust).
+  Scans work (each page is a picture). Idea: Windows' built-in `Windows.Data.Pdf` could
+  render real pages (Windows-only, untestable from Linux).
+- Notch: 4 chosen tools + "More" (same 164px row). "More" shows all 13 + "Less" as small
+  tiles, 5 per row; notch grows to 84 + 52×rows px (240px), via `--tl-h` like the usage tab.
+  Dropped files: only the tools that fit (many → small grid). "More" closes when the notch closes.
+- Settings: "Convert tab → Tools shown in the notch": click chips, exactly 4 (others lock at
+  4/4). `Settings.notch_tools` (default images, merge, compress, rotate). Fewer than 4 picked
+  → notch fills with defaults. Settings window now 420×640 (page scrolls).
+- Verified here: `cargo test --release` (9 pass, new `picture_tools` test + pdf-images in
+  `all_tools`), clippy 0 warnings (Windows target + Linux), Chromium demos `?demo=tools`,
+  `tools-more`, `tools-staged`, `tools-staged-images`, More/Less clicks, settings chips.
+- NOT verified (owner's PC): real file pickers for picture tools, drag-drop of pictures,
+  settings change updating the notch live, WebView2 look of the 5-column grid.
 
 ## Verified
 - `cargo check` for Windows: clean, no warnings.
@@ -200,6 +219,8 @@ _Last updated: 2026-12-14 (v0.7.3 usage tab fits its rows)_
 - Clicking Allow/Deny/Always in a real Claude Code session.
 
 ## Ideas for next
+0. Convert tab follow-ups: real page rendering for PDF → Images (Windows.Data.Pdf), lossy
+   WebP, custom resize width in Settings.
 1. Alarm at a clock time (timer tab), remember timer across restarts.
 2. File shelf (drop files on the notch, drag them back out).
 3. Keyboard shortcuts for approvals (careful: the notch window isn't focused).
