@@ -1,0 +1,201 @@
+//! Claude Code approvals.
+//!
+//! Claude Code can call "hooks" at certain moments. We use three of them,
+//! all as `http` hooks pointing at a tiny web server inside this app
+//! (only reachable from this PC, on 127.0.0.1):
+//!
+//!   PermissionRequest -> POST /permission  (Claude wants to run something)
+//!   Notification      -> POST /notify      (Claude is waiting for you)
+//!   Stop              -> POST /stop        (Claude finished its turn)
+//!
+//! For /permission we hold the HTTP request open, show a card in the notch,
+//! and answer only when you click Allow / Always / Deny. If you ignore it,
+//! or pick "Terminal", we answer with an empty body and Claude Code shows
+//! its normal prompt in the terminal instead. If this app isn't running at
+//! all, the connection fails and Claude Code also falls back to the terminal.
+
+use std::collections::HashMap;
+use std::io::Read;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Sender};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, Manager};
+use tiny_http::{Header, Method, Response, Server};
+
+pub const PORT: u16 = 47821;
+
+/// Claude Code waits up to 600 s by default; answer a bit before that.
+const WAIT_LIMIT: Duration = Duration::from_secs(590);
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Decision {
+    Allow,
+    Always,
+    Deny,
+    /// Let the normal terminal prompt handle it.
+    Terminal,
+}
+
+/// What the frontend shows on the card.
+#[derive(Clone, Debug, Serialize)]
+pub struct ApprovalCard {
+    pub id: u64,
+    pub project: String,
+    pub tool: String,
+    /// One line describing the action, e.g. "Run: cargo test --workspace".
+    pub summary: String,
+    pub can_always: bool,
+}
+
+#[derive(Default)]
+pub struct Approvals {
+    next_id: AtomicU64,
+    waiting: Mutex<HashMap<u64, Sender<Decision>>>,
+}
+
+#[tauri::command]
+pub fn resolve_approval(id: u64, decision: Decision, app: AppHandle) {
+    let approvals = app.state::<Approvals>();
+    let tx = approvals.waiting.lock().unwrap().remove(&id);
+    if let Some(tx) = tx {
+        let _ = tx.send(decision);
+    }
+}
+
+pub fn start(app: AppHandle) {
+    std::thread::spawn(move || {
+        let server = match Server::http(("127.0.0.1", PORT)) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("notchy: can't listen on port {PORT}: {e}");
+                return;
+            }
+        };
+        for request in server.incoming_requests() {
+            let app = app.clone();
+            // One thread per request, because /permission waits for a click.
+            std::thread::spawn(move || handle(app, request));
+        }
+    });
+}
+
+fn handle(app: AppHandle, mut req: tiny_http::Request) {
+    let path = req.url().to_string();
+    let is_post = *req.method() == Method::Post;
+
+    let mut body = String::new();
+    let _ = req.as_reader().take(1_000_000).read_to_string(&mut body);
+    let input: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+
+    let reply: Option<Value> = match (is_post, path.as_str()) {
+        (true, "/permission") => permission(&app, &input),
+        (true, "/notify") => {
+            let msg = input["message"].as_str().unwrap_or("Claude needs you").to_string();
+            let _ = app.emit("claude-alert", json!({
+                "kind": "waiting",
+                "project": project_name(&input),
+                "message": msg,
+            }));
+            None
+        }
+        (true, "/stop") => {
+            let _ = app.emit("claude-alert", json!({
+                "kind": "done",
+                "project": project_name(&input),
+                "message": "Finished",
+            }));
+            None
+        }
+        (false, "/health") => Some(json!({ "ok": true })),
+        _ => {
+            let _ = req.respond(Response::empty(404));
+            return;
+        }
+    };
+
+    // Empty 200 = "no decision", which Claude Code treats as "carry on normally".
+    let text = reply.map(|v| v.to_string()).unwrap_or_default();
+    let header = Header::from_bytes("Content-Type", "application/json").unwrap();
+    let _ = req.respond(Response::from_string(text).with_header(header));
+}
+
+fn permission(app: &AppHandle, input: &Value) -> Option<Value> {
+    let approvals = app.state::<Approvals>();
+    let id = approvals.next_id.fetch_add(1, Ordering::Relaxed);
+
+    let suggestions = input["permission_suggestions"].as_array().cloned().unwrap_or_default();
+    let card = ApprovalCard {
+        id,
+        project: project_name(input),
+        tool: input["tool_name"].as_str().unwrap_or("Tool").to_string(),
+        summary: summarize(input),
+        can_always: !suggestions.is_empty(),
+    };
+
+    let (tx, rx) = channel();
+    approvals.waiting.lock().unwrap().insert(id, tx);
+    let _ = app.emit("approval", &card);
+
+    let decision = rx.recv_timeout(WAIT_LIMIT).unwrap_or(Decision::Terminal);
+    // Whatever happened, make sure the card goes away.
+    approvals.waiting.lock().unwrap().remove(&id);
+    let _ = app.emit("approval-closed", id);
+
+    let decision_json = match decision {
+        Decision::Allow => json!({ "behavior": "allow" }),
+        // "Always" = accept the rule Claude Code itself suggested,
+        // e.g. "always allow `npm run lint` in this project".
+        Decision::Always => json!({ "behavior": "allow", "updatedPermissions": suggestions }),
+        Decision::Deny => json!({ "behavior": "deny", "message": "Denied from the notch." }),
+        Decision::Terminal => return None,
+    };
+    Some(json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PermissionRequest",
+            "decision": decision_json,
+        }
+    }))
+}
+
+/// "C:\\code\\api-server" -> "api-server"
+fn project_name(input: &Value) -> String {
+    let cwd = input["cwd"].as_str().unwrap_or("");
+    cwd.trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Claude")
+        .to_string()
+}
+
+/// Turn the tool call into one readable line.
+fn summarize(input: &Value) -> String {
+    let tool = input["tool_name"].as_str().unwrap_or("");
+    let ti = &input["tool_input"];
+    let s = |k: &str| ti[k].as_str().unwrap_or("").to_string();
+    let file = |k: &str| {
+        let p = s(k);
+        p.rsplit(['/', '\\']).next().unwrap_or(&p).to_string()
+    };
+    let line = match tool {
+        "Bash" | "PowerShell" => format!("Run: {}", s("command")),
+        "Write" => format!("Create {}", file("file_path")),
+        "Edit" | "MultiEdit" => format!("Edit {}", file("file_path")),
+        "Read" => format!("Read {}", file("file_path")),
+        "WebFetch" => format!("Open {}", s("url")),
+        "WebSearch" => format!("Search: {}", s("query")),
+        _ => tool.to_string(),
+    };
+    // Keep it to one line in the notch.
+    let line = line.lines().next().unwrap_or("").to_string();
+    if line.chars().count() > 120 {
+        line.chars().take(117).collect::<String>() + "..."
+    } else {
+        line
+    }
+}

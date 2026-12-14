@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Notchy</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- The black notch. Its class says which state it's in:
+       idle / playing / alert / expanded / approval -->
+  <div id="notch" class="idle">
+
+    <!-- Collapsed: just the time, or art + bars when music plays -->
+    <div class="view compact">
+      <img class="mini-art" alt="" />
+      <span class="compact-time"></span>
+      <span class="alert-text"></span>
+      <div class="bars"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+
+    <!-- Expanded on hover -->
+    <div class="view big">
+      <div class="top-row">
+        <span class="date"></span>
+        <span class="big-time"></span>
+      </div>
+      <div class="player">
+        <img class="art" alt="" />
+        <div class="meta">
+          <div class="title"></div>
+          <div class="artist"></div>
+          <div class="progress"><div class="fill"></div></div>
+          <div class="times"><span class="pos">0:00</span><span class="dur">0:00</span></div>
+        </div>
+        <div class="controls">
+          <button data-media="previous" title="Previous">
+            <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+          </button>
+          <button data-media="toggle" class="play" title="Play / pause">
+            <svg class="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>
+            <svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+          </button>
+          <button data-media="next" title="Next">
+            <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="nothing">Nothing playing</div>
+    </div>
+
+    <!-- Claude Code wants permission -->
+    <div class="view ask">
+      <div class="ask-head">
+        <span class="spark">✳</span>
+        <div>
+          <div class="ask-title">Claude · <b class="ask-project"></b><span class="ask-more"></span></div>
+          <div class="ask-summary"></div>
+        </div>
+      </div>
+      <div class="ask-buttons">
+        <button data-decision="deny" class="deny">Deny</button>
+        <button data-decision="terminal" class="ghost" title="Answer in the terminal instead">Terminal</button>
+        <button data-decision="always" class="ghost always">Always</button>
+        <button data-decision="allow" class="allow">Allow</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="main.js"></script>
+</body>
+</html>
