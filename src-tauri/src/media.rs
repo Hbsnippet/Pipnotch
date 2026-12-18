@@ -74,7 +74,7 @@ pub fn start(app: AppHandle) {
                     let art = platform::read_art().ok().flatten();
                     last_art = Some((state.track_id.clone(), art));
                     art_tries = 10;
-                } else if art_tries > 0 || tick % 10 == 0 {
+                } else if art_tries > 0 || tick.is_multiple_of(10) {
                     art_tries = art_tries.saturating_sub(1);
                     if let Ok(Some(art)) = platform::read_art() {
                         if let Some((_, old)) = last_art.as_mut() {
