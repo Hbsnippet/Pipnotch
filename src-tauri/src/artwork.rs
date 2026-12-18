@@ -41,10 +41,12 @@ fn matches(song: &media::MediaState, item: &Value) -> bool {
     lyrics::guesses(&song.title, &song.artist)
         .iter()
         .any(|(name, by)| {
-            let name = normalized(name);
+            // A music video often adds a movie name after a separator.
+            // Never treat an arbitrary prefix as a complete track name.
+            let name = normalized(name.split(" - ").next().unwrap_or(name));
             let by = normalized(by);
             !title.is_empty()
-                && (name == title || (title.chars().count() >= 8 && name.starts_with(&title)))
+                && name == title
                 && (close || (!by.is_empty() && (artist == by || artist.starts_with(&by))))
         })
 }
@@ -53,7 +55,13 @@ fn lookup(song: &media::MediaState) -> Option<String> {
     let (name, by) = lyrics::guesses(&song.title, &song.artist)
         .into_iter()
         .next()?;
-    let term = lyrics::enc(&format!("{name} {by}"));
+    // YouTube often credits the label instead of the singer. Search by
+    // name when a duration is available to disambiguate the results.
+    let term = if song.duration_ms > 0 {
+        lyrics::enc(name.split(" - ").next().unwrap_or(&name))
+    } else {
+        lyrics::enc(&format!("{name} {by}"))
+    };
     let (200, body) = curl(&format!(
         "url = \"https://itunes.apple.com/search?entity=song&limit=12&term={term}\"\n"
     ))?
@@ -108,6 +116,20 @@ fn lookup(song: &media::MediaState) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn label_channel_can_match_movie_soundtrack() {
+        let song = media::MediaState {
+            title: "Baatein Ye Kabhi Na - Khamoshiyan | Video".into(),
+            artist: "Sony Music India".into(),
+            duration_ms: 301000,
+            ..Default::default()
+        };
+        assert!(matches(
+            &song,
+            &serde_json::json!({"trackName":"Baatein Ye Kabhi Na (From Khamoshiyan)", "trackTimeMillis":300000})
+        ));
+    }
+
     #[test]
     fn rejects_unrelated_covers() {
         let song = media::MediaState {
