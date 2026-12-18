@@ -741,6 +741,6 @@ _Last updated: 2026-12-18 (v0.11.7: connect-your-accounts setup screen)_
 - No more 4-minute limit (window closed while fetching the email code). Polls every 1 s.
 - Hint bar on claude.ai/login: type the email CODE here (the link signs in your browser instead).
 - Success → `claude-connected` event → notch pill "Claude connected · live limits on".
-- NOT verified: Windows build check was interrupted (not compiled yet!) — run
-  `cargo clippy --target x86_64-pc-windows-gnu` first next session. Owner: test Reconnect on PC.
+- Verified here: Windows clippy clean (only the old approvals.rs doc warning).
+  NOT verified (owner's PC): Reconnect flow end to end.
 - Google sign-in may still be refused inside an app window (Google's rule), can't fix here.
