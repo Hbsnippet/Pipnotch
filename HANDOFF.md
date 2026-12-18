@@ -648,3 +648,26 @@ _Last updated: 2026-12-18 (v0.10: island look, Home tab with widgets, right-clic
   the sessionKey cookie decrypts. NEXT debug log should show "claude.ai organizations: HTTP 200"
   then "claude.ai usage: HTTP 200", footer "Live % from your Claude app login". If it shows
   "sessionKey row: value N chars…" lines instead, the cookie layout differs — send that log.
+
+## v0.11.3: "Connect Claude" button + hover fix + settings guard (owner's bugs)
+- **Hover too eager** ("notch opens when I get close"): the small resting pill's hover zone
+  included the 8px gap above it + 6px slop. Now small pills (line/idle/playing/counting) have
+  NO top gap in the hit rect (`main.js` set_hit_rect: y=top, h=h for small), and `hover.rs`
+  SLOP 6→2. Big open panels still include the top gap so a flick to the edge opens them.
+- **Connect Claude** (new, `claude_connect.rs`): the usage-tab footer now shows a "Connect Claude"
+  button whenever there's no live login (locked/expired/none/failed). It opens a claude.ai sign-in
+  window; Rust reads the `sessionKey` cookie with Tauri's own `cookies_for_url` (no file copying,
+  so the Claude-app-locked-file problem doesn't matter), saves it DPAPI-encrypted to
+  `%APPDATA%\dev.notchy.app\claude_session.bin` (survives restart), then refreshes. This is the
+  reliable fallback the owner OK'd. `claude_desktop::{set_session,load_saved,forget}` +
+  `claude_login::force_soon`. Codex isn't connectable this way (it uses a bearer token in
+  auth.json, not a cookie) — it already works when Codex is installed + logged in.
+- **Settings window blank/white on the owner's PC**: COULD NOT reproduce here (loads clean in
+  Chromium, all JS `node --check` passes, capabilities list "settings", CSP allows self scripts).
+  Added a small guard (`if (tauri && tauri.event)` before listen). STILL UNDIAGNOSED — need from
+  the owner: does the tray-icon "Settings…" also open blank, or only the notch gear? Any error if
+  they right-click the blank window → Inspect? Everything in Settings is also reachable from the
+  notch (right-click → Customise Home for widgets).
+- Verified here: Windows cargo check/clippy clean, `cargo test --release` 27 pass, `?demo=usage-connect`
+  shows the button. NOT verified (owner's PC): the sign-in window grabs the cookie, saved login
+  survives restart, hover feels right, settings still blank or not.

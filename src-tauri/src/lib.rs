@@ -4,6 +4,7 @@ mod approvals;
 mod claude_hooks;
 mod codex_hooks;
 mod claude_desktop;
+mod claude_connect;
 mod claude_login;
 mod codex_login;
 mod clip;
@@ -80,6 +81,7 @@ pub fn run() {
             system::sys_stats,
             system::open_settings,
             system::quit_app,
+            claude_connect::claude_connect,
             audio_level::set_level_watch,
             lyrics::lyrics_get,
         ])

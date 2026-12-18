@@ -177,7 +177,13 @@ function render() {
     // Island look: the pill floats TOP px below the screen edge, but the hover area
     // starts at the very top, so flicking the mouse up to the edge still opens it.
     const top = m === "line" ? TOP_LINE : TOP;
-    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: 0, w, h: h + top } });
+    // Hover zone = the visible pill ONLY (plus the gap above it so a flick to the very
+    // top edge still opens it). Small pills get NO top gap, so the notch doesn't pop
+    // open just from the mouse passing near the top of the screen (owner's bug).
+    const small = SIZES[m][1] < 60;
+    const hy = small ? top : 0;
+    const hh = small ? h : h + top;
+    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: hy, w, h: hh } });
   }
   {
     // Only tell Rust when it actually changes (not on every tab switch).
@@ -1016,6 +1022,13 @@ $(".ss-show").addEventListener("click", () => {
   if (state.shot?.output) invoke("pdf_reveal", { path: state.shot.output });
 });
 
+// "Connect Claude" (usage tab footer): opens a sign-in window; Rust grabs the login.
+$(".us-foot").addEventListener("click", (e) => {
+  if (!e.target.closest(".us-connect")) return;
+  e.target.closest(".us-connect").textContent = "Opening sign-in…";
+  invoke("claude_connect");
+});
+
 // ---------- AI usage tab ----------
 // Rust (src-tauri/src/usage.rs) reads the Claude Code / Codex / OpenCode log
 // files and returns { now, tools: [{ id, name, found, meters, block_tokens,
@@ -1122,14 +1135,18 @@ function renderUsage(m) {
   const d = usage.data;
   // Footer says where Claude's % comes from (claude_login.rs asks Anthropic with
   // your Claude Code login; everything else is read from log files on this PC).
-  $(".us-foot").textContent = {
-    desktop: "Live % from your Claude app login · updates every 2 min",
+  const foot = {
+    desktop: "Live % from your Claude login · updates every 2 min",
     ok: "Live % from your Claude Code login · updates every 2 min",
-    locked: "Claude app is busy · live % shows after it restarts once",
-    expired: "Claude login expired · open Claude once to log in again",
-    none: "Log in to the Claude app for your real Claude %",
+    locked: "Couldn't read the Claude app login automatically",
+    expired: "Your saved Claude login expired",
+    none: "Connect Claude once to see your real limits",
     failed: "Couldn't reach Claude for live % · showing estimates",
   }[d.login] || "Checking your Claude login…"; // "" = first check still running
+  // When there's no live login, offer a one-time "Connect Claude" button.
+  const needConnect = ["locked", "expired", "none", "failed"].includes(d.login);
+  $(".us-foot").innerHTML =
+    escapeHtml(foot) + (needConnect ? ' <button class="us-connect">Connect Claude</button>' : "");
   const passed = (Date.now() - usage.at) / 1000; // time since Rust measured
   const nowSec = d.now + passed;
   // Only tools that are actually installed get a row. If none are, show
@@ -1375,12 +1392,12 @@ if (!tauri && demo) {
           { label: "week", kind: "learning", tokens: 69000 }] },
     ] };
   }
-  if (demo === "usage") {
+  if (demo === "usage" || demo === "usage-connect") {
     state.hovering = true;
     state.tab = "usage";
     const now = Math.floor(Date.now() / 1000);
     usage.at = Date.now();
-    usage.data = { now, tools: [
+    usage.data = { login: demo === "usage-connect" ? "none" : "desktop", now, tools: [
       { id: "claude", name: "Claude Code", found: true, block_tokens: 2.1e6, week_tokens: 48.3e6, last_active: now - 20,
         meters: [{ label: "5h", pct: 62, real: false, resets_in: 7800 }, { label: "week", pct: 55, real: false }] },
       { id: "codex", name: "Codex", found: true, block_tokens: 3.2e5, week_tokens: 4.1e6, last_active: now - 4000,

@@ -67,6 +67,11 @@ pub fn last() -> Login {
     STATE.lock().unwrap_or_else(|e| e.into_inner()).last
 }
 
+/// Let the next `refresh` run right away (used after "Connect Claude").
+pub fn force_soon() {
+    STATE.lock().unwrap_or_else(|e| e.into_inner()).next_try = 0;
+}
+
 /// True if `refresh` would really ask Anthropic now (not throttled).
 pub fn due(now: i64) -> bool {
     now >= STATE.lock().unwrap_or_else(|e| e.into_inner()).next_try

@@ -35,7 +35,7 @@ pub struct HoverState {
 
 /// Extra pixels around the pill that still count as "on the notch", so it's
 /// easy to hit when you slam the mouse into the top edge of the screen.
-const SLOP: f64 = 6.0;
+const SLOP: f64 = 2.0; // tight: open only when the mouse is really on the pill (owner: "opens when close")
 
 /// While you drag files (mouse button held), this bigger area at the top
 /// center accepts them, even if the notch is only a thin line. Windows only

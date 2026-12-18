@@ -588,7 +588,13 @@ html, body {
 .us-none { font-size: 10.5px; color: var(--text-dim); }
 .us-hint { font-size: 9.5px; color: #66666c; margin-top: 1px; }
 .us-row.missing { opacity: 0.45; }
-.us-foot { font-size: 9.5px; color: #55555c; text-align: center; margin-top: auto; }
+.us-foot { font-size: 9.5px; color: #55555c; text-align: center; margin-top: auto;
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 18px; }
+.us-connect { border: 0; cursor: pointer; border-radius: 999px; padding: 3px 11px;
+  background: #d97757; color: #fff; font: 600 10px inherit; font-family: inherit;
+  transition: background 0.15s, transform 0.15s var(--soft); }
+.us-connect:hover { background: #e4855f; }
+.us-connect:active { transform: scale(0.94); }
 
 /* ---------- v0.9 polish: subtle motion ----------
    Small, calm movements so the notch feels alive without being distracting.

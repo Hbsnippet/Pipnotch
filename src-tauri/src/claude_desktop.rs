@@ -29,9 +29,14 @@ pub enum Miss {
 
 static CACHE: Mutex<Option<String>> = Mutex::new(None);
 
-/// The claude.ai session key of the desktop app (cached in memory once found).
+/// The claude.ai session key: from memory, then the one you saved with "Connect Claude"
+/// (claude_connect.rs), then the Claude desktop app's own cookie file.
 pub fn session_key() -> Result<String, Miss> {
     if let Some(k) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        return Ok(k);
+    }
+    if let Some(k) = load_saved() {
+        *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(k.clone());
         return Ok(k);
     }
     let k = read()?;
@@ -39,9 +44,71 @@ pub fn session_key() -> Result<String, Miss> {
     Ok(k)
 }
 
-/// claude.ai said the key is no good any more (logged out): read the file again next time.
+/// Keep a session key the user signed in for ("Connect Claude"), in memory and on disk
+/// (DPAPI-encrypted, only this Windows user can read it), so it survives a restart.
+pub fn set_session(key: String) {
+    save(&key);
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(key);
+}
+
+/// claude.ai said the key is no good any more (logged out): drop it and read fresh next time.
 pub fn forget() {
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    if let Some(p) = saved_path() {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
+/// %APPDATA%\dev.notchy.app\claude_session.bin (the saved "Connect Claude" login).
+fn saved_path() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME"))?;
+    Some(std::path::PathBuf::from(base).join("dev.notchy.app").join("claude_session.bin"))
+}
+
+fn save(key: &str) {
+    let Some(path) = saved_path() else { return };
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let bytes = protect(key.as_bytes());
+    let _ = std::fs::write(path, bytes);
+}
+
+fn load_saved() -> Option<String> {
+    let raw = std::fs::read(saved_path()?).ok()?;
+    let plain = unprotect(&raw)?;
+    let s = String::from_utf8(plain).ok()?;
+    s.starts_with("sk-ant-").then_some(s)
+}
+
+#[cfg(windows)]
+fn protect(data: &[u8]) -> Vec<u8> {
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Cryptography::{CryptProtectData, CRYPT_INTEGER_BLOB};
+    let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
+    let mut out = CRYPT_INTEGER_BLOB::default();
+    unsafe {
+        if CryptProtectData(&input, None, None, None, None, 0, &mut out).is_err() {
+            return Vec::new();
+        }
+        let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+        let _ = LocalFree(Some(HLOCAL(out.pbData as *mut _)));
+        bytes
+    }
+}
+
+#[cfg(windows)]
+fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
+    dpapi_decrypt(data)
+}
+
+#[cfg(not(windows))]
+fn protect(data: &[u8]) -> Vec<u8> {
+    data.to_vec()
+}
+#[cfg(not(windows))]
+fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
+    Some(data.to_vec())
 }
 
 /// Writes one line to %TEMP%\notchy-claude-debug.txt so the owner can tell us which

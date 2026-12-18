@@ -101,7 +101,7 @@ tabBox.addEventListener("change", () => {
 });
 
 // The notch's "Customise Home" also saves settings: keep this page in step.
-if (tauri) tauri.event.listen("settings", (e) => {
+if (tauri && tauri.event) tauri.event.listen("settings", (e) => {
   settings = e.payload;
   show();
   showPicks();
