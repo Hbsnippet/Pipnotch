@@ -750,3 +750,16 @@ _Last updated: 2026-12-18 (v0.11.7: connect-your-accounts setup screen)_
   `fitWidgets` (unknown ids), so old settings are fine. Chromium `?demo=home-edit|home-more`: no errors.
 - Owner asked next: "polished" lyrics. Lyrics exist since v0.12 (lrclib.net, 2 lines in Media tab +
   Home music widget). Ask the owner what they see on their PC before changing it.
+
+## v0.11.10: lyrics never showed on the owner's PC → smarter lookup + debug log (`lyrics.rs`)
+- Likely causes (lrclib is blocked in the cloud, so not confirmed): YouTube titles
+  ("Artist - Song (Official Video)" from channel "ArtistVEVO"/"Artist - Topic"), extra bits
+  ("[4K]", "| Movie", "ft. X"), or songs with no SYNCED lyrics (plain ones aren't shown).
+- Now: `clean_title`/`clean_artist`, `guesses()` tries (title, artist) and the "Artist - Song"
+  split (first when the left side matches the channel), each with exact `/api/get` then
+  `/api/search`; last a free-text `/api/search?q=`. Stops at the first synced result.
+- Log: `%TEMP%\notchy-lyrics-debug.txt` (song, duration, each request's HTTP code, outcome).
+  NEXT: ask the owner for this file if lyrics still don't show. Watch for "(0 s)": then the
+  player gives no timeline, and main.js `tickProgress` never calls `showLyric` (needs duration).
+- Verified here: `cargo test --lib lyrics` passes (new cases), Windows clippy clean.
+- After lyrics work: owner wants them "polished" (idea: full scrolling lyrics view).
