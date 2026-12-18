@@ -28,6 +28,17 @@ pub async fn claude_connect(app: AppHandle) {
     .inner_size(460.0, 720.0)
     .center()
     .focused(true)
+    // "Continue with Google/Apple" opens a small pop-up window. Tauri blocks ALL
+    // pop-ups by default, so claude.ai said "Google didn't open" (owner's bug).
+    // Allow pop-ups to the sign-in sites only; WebView2 then opens its own pop-up
+    // that stays linked to this window, so the login finishes back here.
+    .on_new_window(|url, _features| {
+        if sign_in_popup_ok(&url) {
+            tauri::webview::NewWindowResponse::Allow
+        } else {
+            tauri::webview::NewWindowResponse::Deny
+        }
+    })
     .build()
     {
         Ok(w) => w,
@@ -64,6 +75,15 @@ pub async fn claude_connect(app: AppHandle) {
     });
 }
 
+/// Pop-ups the sign-in window may open: https pages of Google, Apple or Claude only.
+fn sign_in_popup_ok(url: &tauri::Url) -> bool {
+    let host = url.host_str().unwrap_or("");
+    let ok_site = |site: &str| host == site || host.ends_with(&format!(".{site}"));
+    url.scheme() == "https"
+        && (ok_site("google.com") || ok_site("apple.com") || ok_site("claude.ai")
+            || ok_site("anthropic.com"))
+}
+
 /// The claude.ai `sessionKey` cookie value from the sign-in window, if present and valid.
 fn grab_key(win: &tauri::WebviewWindow) -> Option<String> {
     let url = "https://claude.ai".parse().ok()?;
@@ -77,4 +97,20 @@ fn grab_key(win: &tauri::WebviewWindow) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn connect_popups() {
+        let ok = |u: &str| sign_in_popup_ok(&u.parse().unwrap());
+        assert!(ok("https://accounts.google.com/o/oauth2/v2/auth?x=1"));
+        assert!(ok("https://appleid.apple.com/auth/authorize"));
+        assert!(ok("https://claude.ai/login"));
+        assert!(!ok("http://accounts.google.com/"));
+        assert!(!ok("https://evilgoogle.com/"));
+        assert!(!ok("https://google.com.evil.io/"));
+    }
 }

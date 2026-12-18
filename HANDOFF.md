@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (v0.11.4: sign-in/settings window freeze fixed, hover intent)_
+_Last updated: 2026-12-18 (v0.11.5: Google/Apple sign-in pop-ups allowed in Connect Claude)_
 
 ## Done
 ### v0.1
@@ -690,3 +690,16 @@ _Last updated: 2026-12-18 (v0.11.4: sign-in/settings window freeze fixed, hover 
   gear → Settings opens normally; hover feel. Sign-in tip: Google login may be refused inside an
   app window (Google's rule); use email. If the email sends a LINK only (opens in Chrome, not in
   Notchy's window), report it: next step would be a "paste code"/other route.
+
+## v0.11.5: "Google didn't open" in the Connect Claude window
+- v0.11.4 fixed the freeze: owner's screenshot shows claude.ai loading. But "Continue with Google"
+  said "Google didn't open": Tauri (wry) DENIES every pop-up unless `on_new_window` is set.
+- `claude_connect.rs`: `.on_new_window` → `Allow` (WebView2's own pop-up, linked to the opener) for
+  https google.com / apple.com / claude.ai / anthropic.com (+ subdomains) only. Test `connect_popups`.
+- Verified here: Windows clippy clean, 29 tests pass. NOT verified (owner's PC): Google may still
+  refuse sign-in inside an app ("browser may not be secure"); Apple or email should work.
+- Owner asked: "can't it log in through my normal browser?" Possible via Claude's OAuth (the
+  browser opens, you click Authorize, it comes back to Notchy, then `api/oauth/usage`, which
+  claude_login.rs already uses). Caveat: there's no public OAuth app for third parties; it would
+  reuse Claude Code's login app id, which Anthropic's terms may not allow for other products.
+  Reading Chrome's cookies instead is blocked by Chrome's app-bound encryption. Not built yet.
