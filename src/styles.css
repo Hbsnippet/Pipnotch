@@ -595,6 +595,21 @@ html, body {
   transition: background 0.15s, transform 0.15s var(--soft); }
 .us-connect:hover { background: #e4855f; }
 .us-connect:active { transform: scale(0.94); }
+/* Setup screen ("See your real limits"): one row per account + Connect button. */
+.us-head { display: flex; flex-direction: column; gap: 1px; padding: 0 2px 2px; }
+.us-head b { font-size: 12.5px; }
+.us-head span { font-size: 10px; color: var(--text-dim); }
+.us-crow { grid-template-columns: 1fr auto; }
+.us-crow.live .us-sub { color: #7ad69a; }
+.us-skip { border: 0; background: none; color: #9a9aa2; cursor: pointer; padding: 0;
+  font-family: inherit; font-size: 9.5px; text-decoration: underline; text-underline-offset: 2px; }
+.us-skip:hover { color: #fff; }
+.us-row:not(.us-crow) .us-link { padding: 0 6px; font-size: 8.5px; margin-right: 5px; vertical-align: 1px; }
+.us-link:disabled { opacity: 0.7; cursor: default; }
+/* dot on the AI usage tab icon while an account still needs connecting */
+.tabs [data-tab="usage"] { position: relative; }
+.tabs [data-tab="usage"].needs::before { content: ""; position: absolute; top: 4px; right: 5px;
+  width: 5px; height: 5px; border-radius: 50%; background: #d97757; }
 /* "live" tag / Connect button next to a tool's name (Claude, Codex). */
 .us-tag { font: 500 8px/1 "Geist Mono", ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.06em;
   color: #7ad69a; background: rgba(122, 214, 154, 0.12); padding: 3px 5px; border-radius: 4px; }

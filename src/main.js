@@ -155,7 +155,9 @@ function render() {
   // no big empty gap). Each row is 40px + 6px gap; 64px = top tabs + footer.
   // No tools found -> the tall "nothing found" card, so keep 200.
   const found = usage.data ? usage.data.tools.filter((t) => t.found).length : 0;
-  SIZES.usage[1] = found ? Math.min(200, 64 + 46 * found) : 200;
+  const setup = usageSetup();
+  SIZES.usage[1] = setup ? (setup.length > 1 ? 200 : 158)
+    : found ? Math.min(200, 64 + 46 * found) : 200;
   notch.style.setProperty("--us-h", SIZES.usage[1] + "px");
   // Media tab grows a little when the song has lyrics (two lines under the player).
   const hasLyrics = !!(lyr.lines && lyr.lines.length && state.settings.lyrics !== false && music());
@@ -1022,27 +1024,7 @@ $(".ss-show").addEventListener("click", () => {
   if (state.shot?.output) invoke("pdf_reveal", { path: state.shot.output });
 });
 
-// "Connect Claude" (usage tab footer): opens a sign-in window; Rust grabs the login.
-$(".us-foot").addEventListener("click", (e) => {
-  if (!e.target.closest(".us-connect")) return;
-  e.target.closest(".us-connect").textContent = "Opening sign-in…";
-  invoke("claude_connect");
-});
 
-// "Connect Codex" (Codex row): runs Codex's own `codex login`, which opens your browser.
-$(".us-list").addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-connect='codex']");
-  if (!b) return;
-  b.textContent = "Opening…";
-  try {
-    await invoke("codex_connect");
-    b.textContent = "Sign in in browser…";
-  } catch (err) {
-    // e.g. Codex command-line tool not installed: say so right there.
-    b.textContent = "Not installed";
-    b.title = String(err);
-  }
-});
 
 // ---------- AI usage tab ----------
 // Rust (src-tauri/src/usage.rs) reads the Claude Code / Codex / OpenCode log
@@ -1066,6 +1048,7 @@ function loadUsage() {
       // still being read, its "claude-limits" signal was dropped, and the tab stayed on
       // "From logs on this PC" with guesses. Now we just read again.
       if (usage.again) { usage.at = 0; loadUsage(); }
+      maybeNudgeConnect();
       render();
     });
 }
@@ -1127,8 +1110,102 @@ function buddySvg(id, cls = "us-buddy") {
 // re-read now if the tab is open, otherwise on the next open.
 listen("claude-limits", () => {
   usage.at = 0;
-  if (lastMode === "usage" || usage.loading) loadUsage();
+  // Also re-read while the first automatic checks are still running (startup), so the
+  // "connect" dot on the tab and the setup screen know the real answer.
+  if (lastMode === "usage" || usage.loading || !usageSettled()) loadUsage();
 });
+
+// ---------- Connecting accounts (live % for Claude + Codex) ----------
+// Order (owner's wish): 1) try the automatic way first (Claude app login on this PC,
+// Codex's own auth.json); 2) only if that fails, ask the user to connect.
+// Each account tool on this PC gets one of: "live", "checking", "connect", "offline".
+function connState(t, d) {
+  if (t.id === "claude") {
+    if (d.login === "desktop" || d.login === "ok") return "live";
+    return d.login ? "connect" : "checking"; // "" = first check still running
+  }
+  if (t.id === "codex") {
+    const c = d.codex_login;
+    if (c === "live") return "live";
+    if (c === "failed") return "offline"; // network hiccup: signing in won't help
+    return c ? "connect" : "checking";
+  }
+  return null; // OpenCode: no account limits to connect
+}
+// Claude + Codex rows that are on this PC.
+function usageAccounts() {
+  const d = usage.data;
+  if (!d) return [];
+  return d.tools.filter((t) => t.found && connState(t, d)).map((t) => ({ t, st: connState(t, d) }));
+}
+// Have the automatic checks answered for every account on this PC?
+function usageSettled() {
+  return !!usage.data && usageAccounts().every((a) => a.st !== "checking");
+}
+// The "connect your accounts" screen shows (instead of the bars) the first time an
+// account needs connecting, until everything is live or the user picks "Use estimates".
+const SETUP_SKIP = "notchy.connectSkipped";
+function usageSetup() {
+  const acc = usageAccounts();
+  if (!acc.some((a) => a.st === "connect")) return null;
+  if (localStorage.getItem(SETUP_SKIP) === "1") return null;
+  return acc;
+}
+// Small dot on the AI usage tab icon while an account still needs connecting.
+function usageNeedsDot() {
+  return usageAccounts().some((a) => a.st === "connect");
+}
+// What the status line under an account says on the setup screen.
+function connText(t, st, d) {
+  if (st === "live") return "Connected · live %";
+  if (st === "checking") return "Checking automatically…";
+  if (st === "offline") return "Couldn't reach OpenAI · will retry";
+  if (t.id === "claude") return { locked: "Couldn't read the Claude app login", expired: "Login expired",
+    failed: "Couldn't check automatically" }[d.login] || "Not connected yet";
+  return d.codex_login === "expired" ? "Login expired" : "Not signed in yet";
+}
+function connButton(t, st, d) {
+  if (st !== "connect") return "";
+  const again = (t.id === "claude" && d.login === "expired") || (t.id === "codex" && d.codex_login === "expired");
+  const tip = t.id === "claude" ? "Opens a Claude sign-in window" : "Opens your browser to sign in to Codex";
+  return `<button class="us-link" data-connect="${t.id}" title="${tip}">${again ? "Reconnect" : "Connect"}</button>`;
+}
+
+// One click handler for every Connect button (setup screen, rows) + "Use estimates".
+$(".view.usage").addEventListener("click", async (e) => {
+  if (e.target.closest(".us-skip")) {
+    localStorage.setItem(SETUP_SKIP, "1");
+    usage.drawnAt = -1;
+    render();
+    return;
+  }
+  const b = e.target.closest("[data-connect]");
+  if (!b) return;
+  const who = b.dataset.connect;
+  b.disabled = true;
+  b.textContent = "Opening…";
+  try {
+    await invoke(who === "claude" ? "claude_connect" : "codex_connect");
+    b.textContent = who === "claude" ? "Sign in there…" : "Sign in in browser…";
+  } catch (err) {
+    // e.g. Codex command-line tool not installed: say so right there.
+    b.textContent = "Not installed";
+    b.title = String(err);
+  }
+});
+
+// First start: ask from the beginning. Read once a few seconds after launch (after the
+// automatic login checks), so the tab dot + a one-time hint can appear without opening it.
+setTimeout(() => { if (!usage.data && !demo) loadUsage(); }, 6000);
+const NUDGED = "notchy.connectNudged";
+function maybeNudgeConnect() {
+  if (demo || localStorage.getItem(NUDGED) || !usageSettled() || !usageNeedsDot()) return;
+  if (localStorage.getItem(SETUP_SKIP) === "1") return;
+  localStorage.setItem(NUDGED, "1");
+  const names = usageAccounts().filter((a) => a.st === "connect").map((a) => (a.t.id === "claude" ? "Claude" : "Codex"));
+  state.alert = { text: `Connect ${names.join(" & ")} for live limits · AI usage tab`, until: Date.now() + 7000, icon: "◔" };
+  render();
+}
 
 let wasUsage = false;
 function renderUsage(m) {
@@ -1137,6 +1214,7 @@ function renderUsage(m) {
   // Bars grow from 0 each time the tab opens (the "fill up" animation).
   const opened = showing && !wasUsage;
   wasUsage = showing;
+  $(".tabs [data-tab='usage']").classList.toggle("needs", usageNeedsDot());
   if (!showing || !usage.data) {
     if (!usage.data) $(".us-list").innerHTML = '<div class="us-none">Reading logs…</div>';
     return;
@@ -1148,20 +1226,27 @@ function renderUsage(m) {
   usage.drewAt = Date.now();
   $(".us-list").classList.toggle("anim", opened);
   const d = usage.data;
-  // Footer says where Claude's % comes from (claude_login.rs asks Anthropic with
-  // your Claude Code login; everything else is read from log files on this PC).
-  const foot = {
-    desktop: "Live % from your Claude login · updates every 2 min",
-    ok: "Live % from your Claude Code login · updates every 2 min",
-    locked: "Couldn't read the Claude app login automatically",
-    expired: "Your saved Claude login expired",
-    none: "Connect Claude once to see your real limits",
-    failed: "Couldn't reach Claude for live % · showing estimates",
-  }[d.login] || "Checking your Claude login…"; // "" = first check still running
-  // When there's no live login, offer a one-time "Connect Claude" button.
-  const needConnect = ["locked", "expired", "none", "failed"].includes(d.login);
-  $(".us-foot").innerHTML =
-    escapeHtml(foot) + (needConnect ? ' <button class="us-connect">Connect Claude</button>' : "");
+  // Setup screen: "See your real limits" with a Connect button per account
+  // (only shown when the automatic way failed; see usageSetup()).
+  const setup = usageSetup();
+  $(".view.usage").classList.toggle("setup", !!setup);
+  if (setup) {
+    $(".us-list").innerHTML = `<div class="us-head"><b>See your real limits</b>
+        <span>Live % from your accounts: counts this PC, web and cloud</span></div>` +
+      setup.map(({ t, st }) => `<div class="us-row us-crow ${st}" data-id="${escapeHtml(t.id)}">
+        <div class="us-who">${buddySvg(t.id)}<div class="us-txt">
+          <div class="us-name">${t.id === "claude" ? "Claude" : "Codex"}${st === "live" ? '<span class="us-tag">live</span>' : ""}</div>
+          <div class="us-sub">${escapeHtml(connText(t, st, d))}</div></div></div>
+        <div class="us-act">${connButton(t, st, d)}</div></div>`).join("");
+    $(".us-foot").innerHTML = `<button class="us-skip">Use estimates for now</button> · your login stays on this PC`;
+    usage.drawnAt = usage.at;
+    return;
+  }
+  // Footer: where the numbers come from.
+  const accs = usageAccounts();
+  $(".us-foot").textContent = accs.some((a) => a.st === "live")
+    ? "Live % from your accounts · updates every 2 min"
+    : accs.some((a) => a.st === "checking") ? "Checking your logins…" : "Estimates from logs on this PC";
   const passed = (Date.now() - usage.at) / 1000; // time since Rust measured
   const nowSec = d.now + passed;
   // Only tools that are actually installed get a row. If none are, show
@@ -1234,18 +1319,15 @@ function renderUsage(m) {
       }
       // Is this tool's % coming live from its account (covers PC + cloud + web + phone)?
       // Claude: the login check (footer has its Connect button). Codex: codex_login.rs.
+      const st = connState(t, d);
       let tag = "";
-      if (t.id === "claude" && ["desktop", "ok"].includes(d.login)) tag = `<span class="us-tag" title="Live % from your Claude account: counts the app, web, phone and cloud">live</span>`;
-      if (t.id === "codex") {
-        const cs = d.codex_login;
-        if (cs === "live") tag = `<span class="us-tag" title="Live % from your ChatGPT account: counts Codex on this PC and in the cloud">live</span>`;
-        else if (cs === "none" || cs === "expired")
-          tag = `<button class="us-link" data-connect="codex" title="Opens your browser to sign in to Codex">${cs === "expired" ? "Reconnect" : "Connect"}</button>`;
-        else if (cs === "failed") tag = `<span class="us-tag off" title="Couldn't reach OpenAI just now, trying again soon">offline</span>`;
-      }
+      if (st === "live") tag = `<span class="us-tag" title="Live % from your account: counts this PC, web and cloud">live</span>`;
+      else if (st === "offline") tag = `<span class="us-tag off" title="Couldn't reach OpenAI just now, trying again soon">offline</span>`;
+      // Connect button goes on the 2nd line (the name line is too narrow for it).
+      const btn = st === "connect" ? connButton(t, st, d) : "";
       return `<div class="us-row${live ? " live" : ""}${t.found ? "" : " missing"}" data-id="${escapeHtml(t.id)}">
         <div class="us-who">${buddySvg(t.id)}<div class="us-txt"><div class="us-name"><span class="us-dot"></span>${escapeHtml(t.name)}${tag}</div>
-        <div class="us-sub">${escapeHtml(sub)}</div></div></div>
+        <div class="us-sub">${btn}${escapeHtml(sub)}</div></div></div>
         <div class="us-meters">${meters}</div></div>`;
     })
     .join("");
@@ -1418,7 +1500,19 @@ if (!tauri && demo) {
           { label: "week", kind: "learning", tokens: 69000 }] },
     ] };
   }
+  if (demo === "usage-setup" || demo === "usage-setup1") {
+    state.hovering = true;
+    state.tab = "usage";
+    localStorage.removeItem(SETUP_SKIP);
+    const now = Math.floor(Date.now() / 1000);
+    usage.at = Date.now();
+    usage.data = { login: "locked", codex_login: demo === "usage-setup" ? "none" : "", now, tools: [
+      { id: "claude", name: "Claude Code", found: true, meters: [] },
+      { id: "codex", name: "Codex", found: demo === "usage-setup", meters: [] },
+    ] };
+  }
   if (demo === "usage" || demo === "usage-connect") {
+    localStorage.setItem(SETUP_SKIP, "1");
     state.hovering = true;
     state.tab = "usage";
     const now = Math.floor(Date.now() / 1000);

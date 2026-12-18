@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (v0.11.6: Codex live tag + Connect Codex, Google pop-ups)_
+_Last updated: 2026-12-18 (v0.11.7: connect-your-accounts setup screen)_
 
 ## Done
 ### v0.1
@@ -715,3 +715,19 @@ _Last updated: 2026-12-18 (v0.11.6: Codex live tag + Connect Codex, Google pop-u
 - Fixed the "Connect Claude" footer button being huge (invalid `font: … inherit` shorthand).
 - Verified here: Windows clippy clean, 29 tests pass, Chromium `?demo=usage` / `usage-connect`
   screenshots, no JS errors. NOT verified (owner's PC): the real `codex login` window/browser.
+
+## v0.11.7: "See your real limits" setup screen (owner: auto first, then ask to connect)
+- Order: automatic first (Claude app login on the PC, Codex's auth.json). Only if that FAILS,
+  the AI usage tab shows a setup screen: "See your real limits", one row per account found on
+  the PC (Claude / Codex) with status ("Checking automatically…", "Couldn't read the Claude app
+  login", "Not signed in yet", "Connected · live %") + Connect/Reconnect button, and
+  "Use estimates for now" (localStorage `notchy.connectSkipped`). Disappears when all are live.
+- Asked from the start: 6 s after launch the usage data is read once (no need to open the tab);
+  orange dot on the AI usage tab icon while an account needs connecting; ONE-TIME pill
+  "Connect Claude & Codex for live limits · AI usage tab" (`notchy.connectNudged`).
+- main.js "Connecting accounts": `connState` (live/checking/connect/offline), `usageSetup`,
+  one click handler for all `[data-connect]` buttons. Normal rows: Connect button on the 2nd line,
+  LIVE tag on the name line. `claude-limits` re-reads while checks are unsettled.
+- Previews: `?demo=usage-setup` (Claude+Codex), `usage-setup1` (Claude only), `usage-connect`.
+- Verified here: Chromium screenshots + click test (Connect, skip), no JS errors.
+  NOT verified (owner's PC): first-start pill + dot timing with real logins.
