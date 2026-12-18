@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (Home shortcuts and Windows playback controls)_
+_Last updated: 2026-12-18 (Clip file shelf and hover shortcuts)_
 
 ## Done
 ### v0.1
@@ -814,3 +814,36 @@ _Last updated: 2026-12-18 (Home shortcuts and Windows playback controls)_
 - Verified Windows cargo check --tests, Chromium tests/home.py with mocked Tauri, and
   desktop-sized previews. Test real background Brave playback, radio access and switching
   on Windows. Build Windows on GitHub Actions produces the notchy-windows artifact.
+
+## Clip file shelf and hover shortcuts
+- Continued from 9697e24 on codex/notchy-home-controls, the last successful test
+  installer. App changes in 7fd3d44. Playback, lyrics, radio controls and theme unchanged.
+- Default main row is Home, Music, Timer, Clip and Shortcuts. Hover the grid for
+  240 ms or click it. Audio opens the Windows volume mixer, Camera launches the
+  system camera, Calculator opens the system calculator and Capture holds full
+  screen, snip and record. Settings → Main tabs moves optional items between the
+  row and grid. Capture is always available in the grid. Older settings retain
+  existing opt-outs and initially tuck Phone, AI usage, Convert and Capture away.
+- Clip uses src/clip.js and clip.css. Search, scroll both rows with the wheel,
+  click to copy, right-click or use ••• for pin, details, remove and categories.
+  Private hides items from other filters only. It has no password or encryption.
+  Clear unpinned includes Private. The two-click confirmation expires after 2.5 s.
+- src-tauri/src/clip.rs keeps up to 40 entries in RAM including pins. No persistence.
+  History skips private clipboard markers, text over 20k characters and images over
+  48 MiB of RGBA. Total image budget 96 MiB. Only thumbnails go to the UI.
+  Turning off history clears monitored copies including pins, leaving manual drops.
+- Drag from Explorer onto the collapsed notch or Clip to park file paths. Drag a
+  file card out to copy via Windows OLE (drag crate), or click it to copy via
+  CF_HDROP. Originals must remain accessible. Removing entries never deletes files.
+  Open Convert before dropping to use the old PDF and picture workflow.
+- Checked cargo check --locked --tests --target x86_64-pc-windows-gnu and Chromium
+  tests/home.py and tests/clip.py with mocked Tauri. Also checked Settings changes,
+  both tab visibility extremes, private filtering, details and Convert PDF staging.
+- Still needs a real Windows 11 check for Explorer drag in/out and cancellation,
+  clipboard image and file round trips, camera, mixer, calculator and recording.
+- Isolated Rust checks passed for duplicate parking, pin retention at capacity,
+  thumbnail serialization and image eviction with five 4K copies.
+- [Build Windows 50407485890](https://github.com/Hbsnippet/notchy/actions/runs/50407485890)
+  succeeded for 7fd3d44. GitHub reports notchy-windows artifact 17275987392
+  (3,373,537 bytes). Storage host returned HTTP 403 here, so the installer was
+  not extracted or run. Follow-up changes are tests and handoff only.
