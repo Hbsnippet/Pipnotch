@@ -782,7 +782,6 @@ html, body {
 .w-focus    { --c1: #8b5cf6; --c2: #6a3be0; }
 .w-calendar { --c1: #e2508f; --c2: #c23472; }
 .w-clock    { --c1: #13a3a0; --c2: #0d7774; }
-.w-quote    { --c1: #4b4fd6; --c2: #3236ad; }
 
 /* Music (wide) */
 .w-music { flex-direction: row; align-items: center; gap: 12px; padding: 12px; }
@@ -881,11 +880,6 @@ html, body {
 .wk-time small { font-size: 13px; font-weight: 600; letter-spacing: 0; margin-left: 3px; }
 .wk-time { font-size: 30px; font-weight: 700; margin-top: 10px; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
 .wk-date { font-size: 11px; color: rgba(255, 255, 255, 0.8); }
-
-/* Quote */
-.wq-mark { font-size: 34px; line-height: 0.8; height: 18px; font-family: Georgia, serif; opacity: 0.7; }
-.wq-text { font-size: 12px; font-weight: 600; line-height: 1.3; margin-top: 2px; }
-.wq-by { font-size: 10px; color: rgba(255, 255, 255, 0.72); margin-top: auto; padding-bottom: 4px; }
 
 /* Nothing picked */
 .hm-empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 8px;

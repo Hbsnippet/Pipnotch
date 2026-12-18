@@ -23,30 +23,6 @@ function homeIds() {
   return fitWidgets(state.settings.home_widgets || DEFAULT_HOME_WIDGETS);
 }
 
-// Short, well-known public-domain lines. One per day (same all day).
-const QUOTES = [
-  ["Well begun is half done.", "Aristotle"],
-  ["The secret of getting ahead is getting started.", "Mark Twain"],
-  ["Simplicity is the ultimate sophistication.", "Leonardo da Vinci"],
-  ["Little by little, one travels far.", "J.R.R. Tolkien"],
-  ["Done is better than perfect.", "Proverb"],
-  ["What we think, we become.", "Buddha"],
-  ["Energy and persistence conquer all things.", "Benjamin Franklin"],
-  ["It always seems impossible until it's done.", "Nelson Mandela"],
-  ["Make each day your masterpiece.", "John Wooden"],
-  ["Stay hungry, stay foolish.", "Whole Earth Catalog"],
-  ["Act as if what you do makes a difference. It does.", "William James"],
-  ["The best way out is always through.", "Robert Frost"],
-  ["Quality is not an act, it is a habit.", "Aristotle"],
-  ["Every moment is a fresh beginning.", "T.S. Eliot"],
-  ["Nothing will work unless you do.", "Maya Angelou"],
-  ["Focus on being productive instead of busy.", "Tim Ferriss"],
-  ["Small deeds done are better than great deeds planned.", "Peter Marshall"],
-  ["Start where you are. Use what you have. Do what you can.", "Arthur Ashe"],
-  ["Dream big. Start small. Act now.", "Robin Sharma"],
-  ["Be so good they can't ignore you.", "Steve Martin"],
-];
-
 // ---------- Building the row ----------
 function widgetHtml(id) {
   switch (id) {
@@ -112,12 +88,6 @@ function widgetHtml(id) {
         <div class="w-head wk-day"></div>
         <div class="wk-time"></div>
         <div class="wk-date"></div>
-      </div>`;
-    case "quote":
-      return `<div class="w w-quote" data-w="quote">
-        <div class="wq-mark">“</div>
-        <div class="wq-text"></div>
-        <div class="wq-by"></div>
       </div>`;
   }
   return "";
@@ -251,14 +221,6 @@ function fillHome() {
     q(".wk-time").innerHTML = `${escapeHtml(hm)}<small>${escapeHtml(ap)}</small>`;
     q(".wk-day").textContent = now.toLocaleDateString([], { weekday: "long" });
     q(".wk-date").textContent = now.toLocaleDateString([], { day: "numeric", month: "long" });
-  }
-
-  // Quote of the day
-  if (q(".w-quote")) {
-    const dayNo = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 864e5);
-    const [text, by] = QUOTES[dayNo % QUOTES.length];
-    q(".wq-text").textContent = text;
-    q(".wq-by").textContent = by;
   }
 }
 
@@ -470,7 +432,7 @@ if (!tauri && demo && demo.startsWith("home")) {
   state.tab = "home";
   if (demo === "home-edit") home.editing = true;
   if (demo === "home-all") state.settings.home_widgets = ["focus", "calendar", "battery"];
-  if (demo === "home-more") state.settings.home_widgets = ["tasks", "clock", "quote"];
+  if (demo === "home-more") state.settings.home_widgets = ["tasks", "clock", "calendar"];
   if (demo === "home-empty") state.settings.home_widgets = [];
   if (!tasks.length) tasks = [
     { id: 1, text: "Reply to the design review", done: false },

@@ -21,8 +21,6 @@ const WIDGETS = [
     icon: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' },
   { id: "clock", label: "Clock", slots: 1, title: "Big clock with the date",
     icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>' },
-  { id: "quote", label: "Quote", slots: 1, title: "A new little quote every day",
-    icon: '<path d="M7 7h4v4c0 3-1.5 5-4 6M15 7h4v4c0 3-1.5 5-4 6"/>' },
 ];
 const DEFAULT_HOME_WIDGETS = ["music", "stats"]; // = 3 slots, full row
 

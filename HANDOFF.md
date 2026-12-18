@@ -744,3 +744,9 @@ _Last updated: 2026-12-18 (v0.11.7: connect-your-accounts setup screen)_
 - Verified here: Windows clippy clean (only the old approvals.rs doc warning).
   NOT verified (owner's PC): Reconnect flow end to end.
 - Google sign-in may still be refused inside an app window (Google's rule), can't fix here.
+
+## v0.11.9: Quote widget removed (owner's wish)
+- Gone from widgets.js, home.js, styles.css. A saved "quote" in `home_widgets` is dropped by
+  `fitWidgets` (unknown ids), so old settings are fine. Chromium `?demo=home-edit|home-more`: no errors.
+- Owner asked next: "polished" lyrics. Lyrics exist since v0.12 (lrclib.net, 2 lines in Media tab +
+  Home music widget). Ask the owner what they see on their PC before changing it.
