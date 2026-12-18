@@ -60,3 +60,10 @@ select {
 .tool-picks button.on svg { fill: #ff6b5e; }
 /* 4 already picked: the rest fade until one is un-picked */
 .tool-picks button:disabled { opacity: 0.4; cursor: default; }
+
+/* Home tab widgets: stroked icons, blue = picked, number = order */
+.widget-picks svg { fill: none; stroke: #8d8d95; }
+.widget-picks button { position: relative; }
+.widget-picks button.on { background: #18233a; box-shadow: inset 0 0 0 1.5px #5b8cff; }
+.widget-picks button.on svg { fill: none; stroke: #5b8cff; }
+.widget-picks .n { margin-left: auto; font-style: normal; font-size: 10px; font-weight: 700; color: #5b8cff; }

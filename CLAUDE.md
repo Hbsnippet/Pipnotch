@@ -30,7 +30,7 @@ no framework, no bundler). A transparent always-on-top window sits top-center; o
 black pill is drawn and clickable.
 
 ## Layout
-- `src/`: frontend. `main.js` picks the notch state: `idle`, `playing`, `alert`,
+- `src/`: frontend. `main.js` picks the notch state: `idle`, `line`, `playing`, `alert`,
   `counting` (timer running, collapsed), `expanded` (Media tab), `timer` (Timer tab), `clip`
   (Clip tab), `phone` (Phone tab), `tools` (Convert tab: PDF + picture tools), `usage` (AI usage tab) or `approval` (CSS classes on `#notch`). The sizes in `SIZES` (main.js) must match
   styles.css.
@@ -52,6 +52,8 @@ black pill is drawn and clickable.
   pretool|stop`, handled in main.rs before the app starts) because Antigravity BLOCKS a tool when
   its hook fails; the uninstaller runs `--agy-unhook` (`src-tauri/windows/hooks.nsh`).
   Routes `/agy/pretool`, `/agy/stop` in approvals.rs.
+- `src/home.js` + `src/widgets.js`: Home tab (state `home`) widgets, Customise picker, right-click
+  menu. `system.rs`: `sys_stats` (CPU/RAM/net/battery), `open_settings`, `quit_app`.
 - `src/tools.js`: the one list of Convert-tab tools (ids, labels, icons), shared by main.js and
   settings.js. Settings `notch_tools` = the 4 shown; the rest sit behind "More".
 - `pdf.rs`: Convert tab tools (PDF: images→PDF, merge, split, compress, rotate, PDF→images;

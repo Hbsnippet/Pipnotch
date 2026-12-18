@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (v0.9.13: usage tab gets the real Claude % on its own)_
+_Last updated: 2026-12-18 (v0.10: island look, Home tab with widgets, right-click menu)_
 
 ## Done
 ### v0.1
@@ -548,3 +548,33 @@ _Last updated: 2026-12-18 (v0.9.13: usage tab gets the real Claude % on its own)
 - Verified here: Windows `cargo check` clean, `cargo test --release` 22 pass.
 - NOT verified (owner's PC): restart PC → open usage tab → footer "Claude % live…", real bars.
   If the footer says "Log in to terminal Claude Code once…", the credentials file is missing.
+
+## v0.10: "dynamic island" look + Home tab + right-click menu (owner's request, inspo screenshots)
+- **Island look** (styles.css `#notch`, main.js `SIZES`/`TOP`): the notch is now a floating black
+  capsule 8 px below the screen edge, round on all corners, no border. Resting = EMPTY capsule
+  124×34 (no clock text, like a phone). Auto-hide ("line") now looks the same as idle. Open panels
+  use radius 36. Hover area starts at the screen edge (hit rect y=0, h+8) so flicking up still opens.
+- **Music live activity**: art left, 6-bar waveform right, coloured from the album art
+  (`pickAccent` in main.js), each bar on its own rhythm; art "beats" softly; island bounces on a
+  new song (`bump`, CSS `scale`). Paused = bars settle to dots.
+- **Live activities** setting (default ON): with auto-hide on, playing music / running timer still
+  show the pill. Off = old behaviour (only the resting island).
+- **Home tab** (new first tab, default when hovering): `src/widgets.js` (list, shared with settings)
+  + `src/home.js` (loaded after main.js). 3 slots per row; widgets: Music (wide), System (CPU/RAM/net),
+  Battery, Notepad (localStorage `notchy.note`, typing like the to-do box), Tasks (Timer tab's list),
+  Focus (25 min, uses the Timer tab's countdown), Calendar, Clock, Quote of the day. Coloured cards
+  with a pixel grass strip. Live parts refresh 1×/s ONLY while Home is open.
+- `src-tauri/src/system.rs`: `sys_stats` (sysinfo 0.40 for CPU/RAM/net, GetSystemPowerStatus for
+  battery), `open_settings`, `quit_app`. Called every ~1.5 s only while Home shows a System/Battery widget.
+- **Right-click the open notch** → menu inside the notch: Customise Home / Settings / Quit Notchy.
+  Customise = picker over the Home row (click order = widget order, Reset, Done), saved to
+  `Settings.home_widgets`. Settings window: "Home tab" widget chips + "Tabs" switches
+  (`Settings.hidden_tabs`) + "Live activities".
+- Previews: `?demo=home|home-edit|home-menu|home-all|home-more|home-empty|playing|counting`.
+- Verified here: Windows `cargo check`/clippy (only an old approvals.rs doc warning), `cargo test
+  --release` 23 pass (`pdf::picture_tools` failed once, passed on rerun: flaky), Chromium screenshots
+  of all demos + settings page, no JS errors.
+- NOT verified (owner's PC): real CPU/RAM/net/battery numbers, notepad typing focus, right-click
+  menu (WebView2 menu must not appear), album-art colour on real art, bounce feel, island position.
+- Ideas next (from the inspo): file shelf (drop files, drag out), weather, GitHub heatmap,
+  markets, Bluetooth device batteries, Alt+Space search, dev servers list, calendar events.

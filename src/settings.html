@@ -23,6 +23,10 @@
       <input type="checkbox" data-key="auto_hide" />
     </label>
     <label class="row">
+      <span><b>Live activities</b><small>With auto-hide on, still show playing music and running timers in the pill</small></span>
+      <input type="checkbox" data-key="live_activities" />
+    </label>
+    <label class="row">
       <span><b>Hover delay</b><small>How long to rest on the notch before it opens</small></span>
       <select data-key="hover_delay_ms" data-number>
         <option value="0">Instant</option>
@@ -50,6 +54,22 @@
   </section>
 
   <section>
+    <h2>Home tab</h2>
+    <div class="row tools-head">
+      <span><b>Widgets</b><small>Click in the order you want them. Music is wide (2 slots).</small></span>
+      <span class="pick-count" id="widget-count"></span>
+    </div>
+    <!-- Filled by settings.js from the shared list in widgets.js -->
+    <div class="tool-picks widget-picks" id="widget-picks"></div>
+  </section>
+
+  <section>
+    <h2>Tabs</h2>
+    <!-- One switch per tab (settings.js), saved as hidden_tabs -->
+    <div id="tab-toggles"></div>
+  </section>
+
+  <section>
     <h2>Convert tab</h2>
     <div class="row tools-head">
       <span><b>Tools shown in the notch</b><small>Pick 4. The others are under "More".</small></span>
@@ -61,6 +81,7 @@
 
   <p class="saved" id="saved">Saved</p>
   <script src="tools.js"></script>
+  <script src="widgets.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

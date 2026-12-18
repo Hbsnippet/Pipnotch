@@ -29,6 +29,14 @@ pub struct Settings {
     /// Convert tab: ids of the 4 tools shown in the notch (the rest are behind
     /// "More"). The ids are listed in src/tools.js; unknown ones are ignored.
     pub notch_tools: Vec<String>,
+    /// Home tab: ids of the widgets shown, in order (see WIDGETS in main.js).
+    /// Picked with right-click → "Customise Home" or in the settings window.
+    pub home_widgets: Vec<String>,
+    /// Island style: playing music / a running timer still show as the small pill
+    /// while auto-hide is on (otherwise only the thin bar).
+    pub live_activities: bool,
+    /// Tabs the user turned off (ids like "phone", "usage"). Home can't be hidden.
+    pub hidden_tabs: Vec<String>,
 }
 
 impl Default for Settings {
@@ -42,6 +50,9 @@ impl Default for Settings {
             claude_alerts: true,
             clipboard_history: true,
             notch_tools: ["images", "merge", "compress", "rotate"].map(String::from).to_vec(),
+            home_widgets: ["music", "stats"].map(String::from).to_vec(),
+            hidden_tabs: Vec::new(),
+            live_activities: true,
         }
     }
 }

@@ -57,15 +57,70 @@ picks.addEventListener("click", (e) => {
   // While fewer than 4 are picked the notch fills the gaps with defaults.
   save();
 });
+// Home tab widgets: click to add (in order) or remove; at most HOME_SLOTS slots.
+const wPicks = document.getElementById("widget-picks");
+wPicks.innerHTML = WIDGETS.map((w) =>
+  `<button data-id="${w.id}" title="${w.title}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${w.icon}</svg>${w.label}<i class="n"></i></button>`
+).join("");
+function showWidgetPicks() {
+  const ids = fitWidgets(settings.home_widgets);
+  const used = ids.reduce((n, id) => n + WIDGETS.find((w) => w.id === id).slots, 0);
+  wPicks.querySelectorAll("button").forEach((b) => {
+    const at = ids.indexOf(b.dataset.id);
+    const w = WIDGETS.find((x) => x.id === b.dataset.id);
+    b.classList.toggle("on", at >= 0);
+    b.querySelector(".n").textContent = at >= 0 ? at + 1 : "";
+    b.disabled = at < 0 && used + w.slots > HOME_SLOTS;
+  });
+  const count = document.getElementById("widget-count");
+  count.textContent = `${used} of ${HOME_SLOTS} slots`;
+  count.classList.toggle("full", used >= HOME_SLOTS);
+}
+wPicks.addEventListener("click", (e) => {
+  const id = e.target.closest("button")?.dataset.id;
+  if (!id) return;
+  const ids = fitWidgets(settings.home_widgets);
+  settings.home_widgets = ids.includes(id) ? ids.filter((x) => x !== id) : fitWidgets([...ids, id]);
+  showWidgetPicks();
+  save();
+});
+
+// Tabs: a switch per tab; off = listed in hidden_tabs.
+const tabBox = document.getElementById("tab-toggles");
+tabBox.innerHTML = OPTIONAL_TABS.map((t) =>
+  `<label class="row"><span><b>${t.label}</b></span><input type="checkbox" data-tab="${t.id}" /></label>`
+).join("");
+function showTabs() {
+  tabBox.querySelectorAll("input").forEach((el) => {
+    el.checked = !(settings.hidden_tabs || []).includes(el.dataset.tab);
+  });
+}
+tabBox.addEventListener("change", () => {
+  settings.hidden_tabs = [...tabBox.querySelectorAll("input")].filter((el) => !el.checked).map((el) => el.dataset.tab);
+  save();
+});
+
+// The notch's "Customise Home" also saves settings: keep this page in step.
+if (tauri) tauri.event.listen("settings", (e) => {
+  settings = e.payload;
+  show();
+  showPicks();
+  showWidgetPicks();
+  showTabs();
+});
+
 invoke("get_settings").then((s) => {
   // Browser preview (no Tauri): show the defaults.
   settings = s || {
     launch_at_startup: true, hide_in_fullscreen: true, auto_hide: true, hover_delay_ms: 150,
     show_music: true, claude_alerts: true, clipboard_history: true,
-    notch_tools: DEFAULT_NOTCH_TOOLS,
+    notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: [],
+    live_activities: true,
   };
   // Keep only tools that still exist (an old settings file may name others).
   settings.notch_tools = (settings.notch_tools || []).filter((id) => TOOLS.some((t) => t.id === id));
   show();
   showPicks();
+  showWidgetPicks();
+  showTabs();
 });

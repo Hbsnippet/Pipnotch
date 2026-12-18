@@ -17,19 +17,27 @@ const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
 // Same sizes as styles.css, so we can tell Rust where the notch is
 // without waiting for the animation to finish.
 const SIZES = {
-  line: [120, 8], // "auto-hide": just a thin line until you hover
-  idle: [190, 32],
-  playing: [250, 32],
-  alert: [320, 32],
+  // Island sizes (v0.10b). Resting island = an EMPTY black capsule, like a phone's.
+  // "line" (auto-hide) now looks the same as idle: the resting capsule.
+  line: [124, 34],
+  home: [460, 200], // Home tab: your widgets (home.js)
+  idle: [124, 34],
+  playing: [232, 34], // art left, waveform right (island "live activity")
+  alert: [320, 34],
   expanded: [460, 140],
   tools: [460, 164], // grows when "More" shows all tools (see toolLayout)
   timer: [460, 200], // timer left + to-do list right
   clip: [460, 184],
   phone: [460, 196],
   usage: [460, 200],
-  counting: [210, 32],
+  counting: [200, 34],
   approval: [480, 124],
 };
+
+// "Dynamic island" look: the pill floats this many px below the top of the screen
+// (same numbers as --top in styles.css).
+const TOP = 8;
+const TOP_LINE = 8; // same as TOP now: the auto-hide state is the resting island
 
 const tauri = window.__TAURI__;
 const invoke = (cmd, args) => (tauri ? tauri.core.invoke(cmd, args) : Promise.resolve(null));
@@ -45,7 +53,7 @@ const state = {
   art: {}, // track_id -> data URL
   approvals: [], // queue of cards; first one is shown
   alert: null, // { text, until }
-  tab: "media", // which expanded tab: "media", "timer", "clip", "phone", "usage" or "tools"
+  tab: "home", // which expanded tab: "home", "media", "timer", "clip", "phone", "usage" or "tools"
   dragging: false, // files are being dragged over the notch
   staged: [], // dropped file paths waiting for a tool
   busy: null, // tool id while picking/working
@@ -63,7 +71,8 @@ const state = {
   received: [], // things from the phone, newest first (max 20): { kind, name, detail, output }
   // Defaults until Rust sends the saved settings.
   settings: { auto_hide: true, hover_delay_ms: 150, show_music: true, claude_alerts: true, clipboard_history: true,
-    notch_tools: DEFAULT_NOTCH_TOOLS },
+    notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: [],
+    live_activities: true },
 };
 
 // The music to show, or null if there's none or Music is turned off.
@@ -72,6 +81,12 @@ const music = () => (state.settings.show_music ? state.media : null);
 function applySettings(s) {
   if (!s) return;
   state.settings = s;
+  // Tabs turned off in Settings disappear; if you were on one, go Home.
+  const hidden = s.hidden_tabs || [];
+  document.querySelectorAll(".tabs [data-tab]").forEach((b) => {
+    b.hidden = hidden.includes(b.dataset.tab) && b.dataset.tab !== "home";
+  });
+  if (hidden.includes(state.tab)) state.tab = "home";
   render();
 }
 listen("settings", applySettings);
@@ -95,7 +110,10 @@ function mode() {
   if (state.alert && Date.now() < state.alert.until) return "alert";
   // Auto-hide: shrink to a thin line so the notch never covers browser tabs
   // or close buttons. Hover it to open. Plain black, no colors.
-  if (state.settings.auto_hide) return "line";
+  // Live activities (island style, v0.10): music that is PLAYING or a running timer
+  // still shows as the small pill even with auto-hide on (setting, default on).
+  const live = state.settings.live_activities !== false && (activeClock() || music()?.playing);
+  if (state.settings.auto_hide && !live) return "line";
   if (activeClock()) return "counting";
   if (music()) return "playing";
   return "idle";
@@ -144,7 +162,10 @@ function render() {
     const [w, h] = SIZES[m];
     // Tell Rust which rectangle is "the notch" (hover + the window's clickable/drawn
     // area). Height/width themselves come from the CSS class (animated there).
-    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: 0, w, h } });
+    // Island look: the pill floats TOP px below the screen edge, but the hover area
+    // starts at the very top, so flicking the mouse up to the edge still opens it.
+    const top = m === "line" ? TOP_LINE : TOP;
+    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: 0, w, h: h + top } });
   }
   {
     // Only tell Rust when it actually changes (not on every tab switch).
@@ -161,6 +182,9 @@ function render() {
   renderClip();
   renderPhone();
   renderUsage(m);
+  // Home tab lives in home.js (loaded after this file, so not there on the first render).
+  if (typeof renderHome === "function") renderHome(m);
+  if (m === "line" || SIZES[m][1] < 100) document.querySelector(".ctx")?.classList.remove("show");
   if (state.alert) {
     const icon = state.alert.icon || "✳";
     $(".alert-text").innerHTML = `<b>${icon}</b>${escapeHtml(state.alert.text)}`;
@@ -228,10 +252,53 @@ function setMedia(m) {
 listen("media", setMedia);
 invoke("get_media").then((m) => m && setMedia(m));
 
+// The waveform takes its colour from the album art (like a phone's island does).
+// Average of the colourful pixels of a 12x12 copy; grey art -> soft white.
+let accentFor = "";
+function pickAccent(src) {
+  if (src === accentFor) return;
+  accentFor = src;
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const c = document.createElement("canvas");
+      c.width = c.height = 12;
+      const g = c.getContext("2d");
+      g.drawImage(img, 0, 0, 12, 12);
+      const d = g.getImageData(0, 0, 12, 12).data;
+      let r = 0, gr = 0, b = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+        if (mx < 50 || mx - mn < 40) continue; // skip dark and grey pixels
+        r += d[i]; gr += d[i + 1]; b += d[i + 2]; n++;
+      }
+      let col = "#e8e8ed";
+      if (n) {
+        // Brighten so it glows on black.
+        const k = 235 / Math.max(r / n, gr / n, b / n);
+        col = `rgb(${Math.round((r / n) * k)},${Math.round((gr / n) * k)},${Math.round((b / n) * k)})`;
+      }
+      notch.style.setProperty("--accent", col);
+    } catch { notch.style.setProperty("--accent", "#e8e8ed"); }
+  };
+  img.src = src;
+}
+// A new song: the island gives a small happy bounce.
+let lastTrack = null;
+function bumpIsland() {
+  notch.classList.remove("bump");
+  void notch.offsetWidth; // restart the animation
+  notch.classList.add("bump");
+}
+notch.addEventListener("animationend", (e) => { if (e.animationName === "island-bump") notch.classList.remove("bump"); });
+
 function renderMedia() {
   const m = music();
   if (!m) return;
   const art = state.art[m.track_id] || NO_ART;
+  pickAccent(art);
+  if (lastTrack !== null && m.track_id !== lastTrack) bumpIsland();
+  lastTrack = m.track_id;
   for (const img of [$(".art"), $(".mini-art")]) {
     if (img.getAttribute("src") !== art) img.src = art;
   }
@@ -1136,7 +1203,7 @@ if (!tauri && demo) {
       playing: true, position_ms: 62000, duration_ms: 214000, updated_at_ms: Date.now(),
     };
   }
-  if (demo === "expanded") state.hovering = true;
+  if (demo === "expanded") { state.hovering = true; state.tab = "media"; }
   if (demo.startsWith("tools")) {
     state.hovering = true;
     state.tab = "tools";

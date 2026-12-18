@@ -1,0 +1,475 @@
+// ---------- Home tab: your own little dashboard ----------
+// Loaded AFTER main.js (uses its state, render, invoke, clocks, tasks...).
+// The widgets come from src/widgets.js. Which ones show (and their order) is
+// state.settings.home_widgets, picked with right-click → "Customise Home" or in
+// the settings window. Up to HOME_SLOTS slots in one row (Music takes 2).
+//
+// Cheap on purpose: the row is only rebuilt when the chosen widgets change; the
+// live bits (clock, progress, CPU) are refreshed by a 1 s ticker that runs ONLY
+// while the Home tab is open.
+
+const home = {
+  editing: false, // "Customise Home" picker is open
+  built: "", // widget ids the row was last built for
+  stats: null, // last sys_stats() answer from Rust
+  ticker: null, // 1 s refresh while the Home tab shows
+  statsAt: 0,
+};
+
+const homeRow = $(".hm-row");
+const homeEdit = $(".hm-edit");
+
+function homeIds() {
+  return fitWidgets(state.settings.home_widgets || DEFAULT_HOME_WIDGETS);
+}
+
+// Short, well-known public-domain lines. One per day (same all day).
+const QUOTES = [
+  ["Well begun is half done.", "Aristotle"],
+  ["The secret of getting ahead is getting started.", "Mark Twain"],
+  ["Simplicity is the ultimate sophistication.", "Leonardo da Vinci"],
+  ["Little by little, one travels far.", "J.R.R. Tolkien"],
+  ["Done is better than perfect.", "Proverb"],
+  ["What we think, we become.", "Buddha"],
+  ["Energy and persistence conquer all things.", "Benjamin Franklin"],
+  ["It always seems impossible until it's done.", "Nelson Mandela"],
+  ["Make each day your masterpiece.", "John Wooden"],
+  ["Stay hungry, stay foolish.", "Whole Earth Catalog"],
+  ["Act as if what you do makes a difference. It does.", "William James"],
+  ["The best way out is always through.", "Robert Frost"],
+  ["Quality is not an act, it is a habit.", "Aristotle"],
+  ["Every moment is a fresh beginning.", "T.S. Eliot"],
+  ["Nothing will work unless you do.", "Maya Angelou"],
+  ["Focus on being productive instead of busy.", "Tim Ferriss"],
+  ["Small deeds done are better than great deeds planned.", "Peter Marshall"],
+  ["Start where you are. Use what you have. Do what you can.", "Arthur Ashe"],
+  ["Dream big. Start small. Act now.", "Robin Sharma"],
+  ["Be so good they can't ignore you.", "Steve Martin"],
+];
+
+// ---------- Building the row ----------
+function widgetHtml(id) {
+  switch (id) {
+    case "music":
+      return `<div class="w w-music" data-w="music">
+        <img class="wm-art" alt="" />
+        <div class="wm-meta">
+          <div class="wm-title">Nothing playing</div>
+          <div class="wm-artist">Play something to see it here</div>
+          <div class="wm-bar"><i class="wm-fill"></i></div>
+          <div class="wm-ctrl">
+            <button data-hm-media="previous" title="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+            <button data-hm-media="toggle" class="wm-play" title="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+            <button data-hm-media="next" title="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+          </div>
+        </div>
+      </div>`;
+    case "stats":
+      return `<div class="w w-stats" data-w="stats">
+        <div class="w-head">System</div>
+        <div class="ws-line"><span>CPU</span><b class="ws-cpu">–</b></div>
+        <div class="ws-bar"><i class="ws-cpu-bar"></i></div>
+        <div class="ws-line"><span>RAM</span><b class="ws-ram">–</b></div>
+        <div class="ws-bar"><i class="ws-ram-bar"></i></div>
+        <div class="ws-net"><span>↓ <b class="ws-down">–</b></span><span>↑ <b class="ws-up">–</b></span></div>
+      </div>`;
+    case "battery":
+      return `<div class="w w-battery" data-w="battery">
+        <div class="w-head">Battery</div>
+        <div class="wb-cell"><i class="wb-level"></i><svg class="wb-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+        <div class="wb-pct">–</div>
+        <div class="wb-state">Checking…</div>
+      </div>`;
+    case "notes":
+      return `<div class="w w-notes" data-w="notes">
+        <div class="w-head">Notepad</div>
+        <textarea class="wn-text" maxlength="2000" placeholder="Type a note…" spellcheck="false"></textarea>
+        <div class="wn-foot">0 words</div>
+      </div>`;
+    case "tasks":
+      return `<div class="w w-tasks" data-w="tasks">
+        <div class="w-head">Today's tasks <span class="wt-count"></span></div>
+        <div class="wt-list"></div>
+      </div>`;
+    case "focus":
+      return `<div class="w w-focus" data-w="focus">
+        <div class="w-head">Focus</div>
+        <div class="wf-time">25:00</div>
+        <div class="wf-state">Ready</div>
+        <div class="wf-btns">
+          <button class="wf-go">Start</button>
+          <button class="wf-reset" title="Reset"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-8 8h2a6 6 0 1 0 6-6v3L7.5 5 12 1z"/></svg></button>
+        </div>
+      </div>`;
+    case "calendar":
+      return `<div class="w w-calendar" data-w="calendar">
+        <div class="w-head wc-month"></div>
+        <div class="wc-grid"></div>
+      </div>`;
+    case "clock":
+      return `<div class="w w-clock" data-w="clock">
+        <div class="w-head wk-day"></div>
+        <div class="wk-time"></div>
+        <div class="wk-date"></div>
+      </div>`;
+    case "quote":
+      return `<div class="w w-quote" data-w="quote">
+        <div class="wq-mark">“</div>
+        <div class="wq-text"></div>
+        <div class="wq-by"></div>
+      </div>`;
+  }
+  return "";
+}
+
+function buildHome() {
+  const ids = homeIds();
+  const key = ids.join();
+  if (key === home.built) return;
+  home.built = key;
+  if (!ids.length) {
+    homeRow.innerHTML = `<div class="hm-empty">Nothing here yet.<br><button class="hm-custom">Customise Home</button></div>`;
+    return;
+  }
+  homeRow.innerHTML = ids.map((id) => widgetHtml(id)).join("");
+  // Widgets are as wide as their slots (Music = 2 small widgets).
+  homeRow.querySelectorAll(".w").forEach((el) => {
+    const w = WIDGETS.find((x) => x.id === el.dataset.w);
+    el.style.flex = String(w.slots);
+  });
+  const note = homeRow.querySelector(".wn-text");
+  if (note) {
+    note.value = loadNote();
+    countWords(note);
+  }
+  home.drawnTasks = null;
+  fillHome();
+}
+
+// ---------- Filling in the live parts ----------
+function fillHome() {
+  if (!home.built) return;
+  const q = (sel) => homeRow.querySelector(sel);
+  const now = new Date();
+
+  // Music
+  if (q(".w-music")) {
+    const m = music();
+    const art = m ? state.art[m.track_id] || NO_ART : NO_ART;
+    const img = q(".wm-art");
+    if (img.getAttribute("src") !== art) img.src = art;
+    q(".w-music").classList.toggle("empty", !m);
+    if (m) {
+      q(".wm-title").textContent = m.title || "Unknown";
+      q(".wm-artist").textContent = m.artist || prettyApp(m.app);
+      if (m.duration_ms > 0) {
+        let pos = m.position_ms;
+        if (m.playing && m.updated_at_ms > 0) pos += Date.now() - m.updated_at_ms;
+        q(".wm-fill").style.width = `${Math.min(100, Math.max(0, (pos / m.duration_ms) * 100))}%`;
+      }
+    } else {
+      q(".wm-title").textContent = "Nothing playing";
+      q(".wm-artist").textContent = "Play something to see it here";
+      q(".wm-fill").style.width = "0";
+    }
+  }
+
+  // System + battery
+  const s = home.stats;
+  if (q(".w-stats") && s) {
+    q(".ws-cpu").textContent = `${Math.round(s.cpu)}%`;
+    q(".ws-cpu-bar").style.width = `${s.cpu}%`;
+    const gb = (b) => (b / 1073741824).toFixed(1);
+    q(".ws-ram").textContent = `${gb(s.ram_used)}/${gb(s.ram_total)} GB`;
+    q(".ws-ram-bar").style.width = `${s.ram_total ? (s.ram_used / s.ram_total) * 100 : 0}%`;
+    q(".ws-down").textContent = speed(s.down);
+    q(".ws-up").textContent = speed(s.up);
+    q(".ws-cpu-bar").classList.toggle("hot", s.cpu >= 85);
+  }
+  if (q(".w-battery") && s) {
+    const b = s.battery;
+    const card = q(".w-battery");
+    card.classList.toggle("none", !b);
+    card.classList.toggle("charging", !!b?.charging);
+    card.classList.toggle("low", !!b && b.percent <= 20 && !b.plugged);
+    if (b) {
+      q(".wb-pct").textContent = `${b.percent}%`;
+      q(".wb-level").style.width = `${b.percent}%`;
+      q(".wb-state").textContent = b.charging ? "Charging" : b.plugged ? "Plugged in" : "On battery";
+    } else {
+      q(".wb-pct").textContent = "AC";
+      q(".wb-level").style.width = "100%";
+      q(".wb-state").textContent = "No battery · on power";
+    }
+  }
+
+  // Tasks (same list as the Timer tab; first 4 open ones)
+  if (q(".w-tasks")) {
+    const open = tasks.filter((t) => !t.done);
+    const key = JSON.stringify(open.slice(0, 4));
+    if (key !== home.drawnTasks) {
+      home.drawnTasks = key;
+      q(".wt-count").textContent = open.length ? String(open.length) : "";
+      q(".wt-list").innerHTML = open.length
+        ? open.slice(0, 4).map((t) => `<div class="wt-item" data-id="${t.id}"><button class="task-check" title="Done"><svg viewBox="0 0 12 12"><path d="M2 6.5l2.5 2.5L10 3"/></svg></button><span>${escapeHtml(t.text)}</span></div>`).join("")
+        : `<div class="wt-empty">You're all caught up.<br><small>Add tasks in the Timer tab</small></div>`;
+    }
+  }
+
+  // Focus (uses the Timer tab's countdown, so the small pill shows it too)
+  if (q(".w-focus")) {
+    const t = clocks.timer;
+    q(".wf-time").textContent = clockText(timerLeft(), true);
+    q(".wf-go").textContent = t.running ? "Pause" : t.leftMs < t.setMs ? "Resume" : "Start";
+    q(".wf-state").textContent = t.running ? "Focusing" : t.leftMs < t.setMs ? "Paused" : "Ready";
+    q(".w-focus").classList.toggle("running", t.running);
+  }
+
+  // Calendar (redrawn once a day)
+  if (q(".w-calendar")) {
+    const day = now.toDateString();
+    if (q(".wc-grid").dataset.day !== day) {
+      q(".wc-grid").dataset.day = day;
+      q(".wc-month").textContent = now.toLocaleDateString([], { month: "long", year: "numeric" });
+      const first = new Date(now.getFullYear(), now.getMonth(), 1);
+      const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const lead = (first.getDay() + 6) % 7; // weeks start on Monday
+      let html = ["M", "T", "W", "T", "F", "S", "S"].map((d) => `<b>${d}</b>`).join("");
+      html += "<i></i>".repeat(lead);
+      for (let d = 1; d <= days; d++) html += `<span${d === now.getDate() ? ' class="today"' : ""}>${d}</span>`;
+      q(".wc-grid").innerHTML = html;
+    }
+  }
+
+  // Clock
+  if (q(".w-clock")) {
+    // "04:51" big + "PM" small (so 12-hour times fit on one line).
+    const parts = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit" }).formatToParts(now);
+    const hm = parts.filter((p) => p.type !== "dayPeriod").map((p) => p.value).join("").trim();
+    const ap = parts.find((p) => p.type === "dayPeriod")?.value || "";
+    q(".wk-time").innerHTML = `${escapeHtml(hm)}<small>${escapeHtml(ap)}</small>`;
+    q(".wk-day").textContent = now.toLocaleDateString([], { weekday: "long" });
+    q(".wk-date").textContent = now.toLocaleDateString([], { day: "numeric", month: "long" });
+  }
+
+  // Quote of the day
+  if (q(".w-quote")) {
+    const dayNo = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 864e5);
+    const [text, by] = QUOTES[dayNo % QUOTES.length];
+    q(".wq-text").textContent = text;
+    q(".wq-by").textContent = by;
+  }
+}
+
+function speed(bps) {
+  if (bps < 1024) return `${bps} B/s`;
+  if (bps < 1048576) return `${(bps / 1024).toFixed(bps < 10240 ? 1 : 0)} KB/s`;
+  return `${(bps / 1048576).toFixed(1)} MB/s`;
+}
+
+// Ask Rust for CPU/RAM/network/battery, only when a widget shows it.
+function pollStats() {
+  const ids = homeIds();
+  if (!ids.includes("stats") && !ids.includes("battery")) return;
+  if (!tauri) {
+    // Browser preview: made-up numbers that wiggle a little.
+    home.stats = { cpu: 14 + Math.random() * 10, ram_used: 14.3 * 1073741824, ram_total: 24 * 1073741824,
+      down: 3400 + Math.random() * 900, up: 2900, battery: { percent: 82, charging: true, plugged: true } };
+    fillHome();
+    return;
+  }
+  invoke("sys_stats").then((s) => { home.stats = s; fillHome(); }).catch(() => {});
+}
+
+// Called from render() in main.js on every state change.
+function renderHome(m) {
+  const showing = m === "home";
+  buildHome();
+  notch.classList.toggle("hm-editing", showing && home.editing);
+  if (!showing) {
+    home.editing = false;
+    clearInterval(home.ticker);
+    home.ticker = null;
+    return;
+  }
+  if (home.editing) renderPicker();
+  fillHome();
+  if (!home.ticker) {
+    pollStats();
+    home.ticker = setInterval(() => {
+      fillHome();
+      // Stats every ~1.5 s is plenty (each call costs a little CPU itself).
+      if (Date.now() - home.statsAt > 1400) { home.statsAt = Date.now(); pollStats(); }
+    }, 1000);
+  }
+}
+
+// ---------- Clicks inside widgets ----------
+homeRow.addEventListener("click", (e) => {
+  const media = e.target.closest("[data-hm-media]");
+  if (media) {
+    const action = media.dataset.hmMedia;
+    if (action === "toggle" && state.media) {
+      state.media.playing = !state.media.playing;
+      render();
+    }
+    invoke("media_control", { action });
+    return;
+  }
+  if (e.target.closest(".hm-custom")) { openCustomise(); return; }
+  if (e.target.closest(".wf-go")) {
+    clocks.kind = "timer";
+    const t = clocks.timer;
+    // A fresh start is a 25-minute focus session.
+    if (!t.running && t.leftMs >= t.setMs) t.setMs = t.leftMs = 25 * 60000;
+    startPause();
+    return;
+  }
+  if (e.target.closest(".wf-reset")) {
+    clocks.kind = "timer";
+    clocks.timer.running = false;
+    clocks.timer.setMs = clocks.timer.leftMs = 25 * 60000;
+    render();
+    return;
+  }
+  const done = e.target.closest(".wt-item .task-check");
+  if (done) {
+    const id = Number(done.closest(".wt-item").dataset.id);
+    const row = done.closest(".wt-item");
+    row.classList.add("done");
+    // Let the tick show for a moment, then it leaves the list.
+    setTimeout(() => {
+      tasks.forEach((t) => { if (t.id === id) t.done = true; });
+      saveTasks();
+      fillHome();
+    }, 350);
+  }
+});
+
+// ---------- Notepad (typing works like the to-do box: see main.js "Tasks") ----------
+const NOTE_KEY = "notchy.note";
+function loadNote() {
+  try { return localStorage.getItem(NOTE_KEY) || ""; } catch { return ""; }
+}
+function countWords(el) {
+  const n = el.value.trim() ? el.value.trim().split(/\s+/).length : 0;
+  el.closest(".w").querySelector(".wn-foot").textContent = `${n} word${n === 1 ? "" : "s"}`;
+}
+homeRow.addEventListener("pointerdown", (e) => {
+  const note = e.target.closest(".wn-text");
+  if (!note || state.typing) return;
+  state.typing = true;
+  invoke("set_typing", { on: true }).finally(() => note.focus());
+  render();
+});
+homeRow.addEventListener("input", (e) => {
+  if (!e.target.matches(".wn-text")) return;
+  try { localStorage.setItem(NOTE_KEY, e.target.value); } catch {}
+  countWords(e.target);
+});
+homeRow.addEventListener("focusout", (e) => {
+  if (!e.target.matches(".wn-text") || !state.typing) return;
+  state.typing = false;
+  invoke("set_typing", { on: false });
+  render();
+});
+homeRow.addEventListener("keydown", (e) => {
+  if (e.target.matches(".wn-text") && e.key === "Escape") e.target.blur();
+});
+
+// ---------- "Customise Home" picker ----------
+function openCustomise() {
+  state.tab = "home";
+  home.editing = true;
+  render();
+}
+function saveHome(ids) {
+  const settings = { ...state.settings, home_widgets: ids };
+  state.settings = settings;
+  if (tauri) invoke("set_settings", { settings }); // also updates the settings window
+  render();
+}
+function renderPicker() {
+  const ids = homeIds();
+  const used = ids.reduce((n, id) => n + WIDGETS.find((w) => w.id === id).slots, 0);
+  homeEdit.querySelector(".he-count").textContent = `${used} of ${HOME_SLOTS} slots`;
+  homeEdit.querySelectorAll(".he-grid button").forEach((b) => {
+    const w = WIDGETS.find((x) => x.id === b.dataset.id);
+    const at = ids.indexOf(w.id);
+    b.classList.toggle("on", at >= 0);
+    b.querySelector(".he-n").textContent = at >= 0 ? String(at + 1) : "";
+    b.classList.toggle("nofit", at < 0 && used + w.slots > HOME_SLOTS);
+  });
+}
+homeEdit.querySelector(".he-grid").innerHTML = WIDGETS.map((w) =>
+  `<button data-id="${w.id}" title="${escapeHtml(w.title)}"><span class="he-n"></span>` +
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${w.icon}</svg>` +
+  `<span>${w.label}${w.slots > 1 ? " <small>wide</small>" : ""}</span></button>`
+).join("");
+homeEdit.addEventListener("click", (e) => {
+  if (e.target.closest(".he-done")) { home.editing = false; render(); return; }
+  if (e.target.closest(".he-reset")) { saveHome([...DEFAULT_HOME_WIDGETS]); return; }
+  const b = e.target.closest(".he-grid button");
+  if (!b) return;
+  const ids = homeIds();
+  const id = b.dataset.id;
+  if (ids.includes(id)) { saveHome(ids.filter((x) => x !== id)); return; }
+  if (b.classList.contains("nofit")) {
+    // Full: give a little shake instead of silently doing nothing.
+    b.classList.remove("shake");
+    void b.offsetWidth;
+    b.classList.add("shake");
+    return;
+  }
+  saveHome([...ids, id]);
+});
+
+// ---------- Right-click menu on the notch ----------
+// The window's own (browser) menu is never useful here, so it's always replaced.
+// It only opens on an open notch; a 32px pill has no room for it.
+const ctx = $(".ctx");
+function closeMenu() {
+  if (!ctx.classList.contains("show")) return;
+  ctx.classList.remove("show");
+}
+document.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  const m = mode();
+  if (!SIZES[m] || SIZES[m][1] < 100 || m === "approval") return;
+  const r = notch.getBoundingClientRect();
+  const w = 168, h = 112;
+  ctx.style.left = `${Math.min(Math.max(e.clientX - r.left, 8), r.width - w - 8)}px`;
+  ctx.style.top = `${Math.min(Math.max(e.clientY - r.top, 8), r.height - h - 6)}px`;
+  ctx.classList.add("show");
+});
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest(".ctx")) closeMenu();
+}, true);
+ctx.addEventListener("click", (e) => {
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (!act) return;
+  closeMenu();
+  if (act === "customise") openCustomise();
+  if (act === "settings") invoke("open_settings");
+  if (act === "quit") invoke("quit_app");
+});
+
+// ---------- Browser preview: ?demo=home | home-edit | home-menu | home-all ----------
+if (!tauri && demo && demo.startsWith("home")) {
+  state.hovering = true;
+  state.tab = "home";
+  if (demo === "home-edit") home.editing = true;
+  if (demo === "home-all") state.settings.home_widgets = ["focus", "calendar", "battery"];
+  if (demo === "home-more") state.settings.home_widgets = ["tasks", "clock", "quote"];
+  if (demo === "home-empty") state.settings.home_widgets = [];
+  if (!tasks.length) tasks = [
+    { id: 1, text: "Reply to the design review", done: false },
+    { id: 2, text: "Ship the release notes", done: false },
+  ];
+}
+render();
+if (!tauri && demo === "home-menu") {
+  setTimeout(() => {
+    document.dispatchEvent(new MouseEvent("contextmenu", { clientX: 330, clientY: 70, bubbles: true }));
+  }, 600);
+}
