@@ -44,6 +44,20 @@ pub fn forget() {
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
+/// Writes one line to %TEMP%\notchy-claude-debug.txt so the owner can tell us which
+/// step failed. NEVER contains a key or token: only paths, counts and status codes.
+pub fn note(line: &str) {
+    use std::io::Write;
+    let path = std::env::temp_dir().join("notchy-claude-debug.txt");
+    // Keep it small: start over once it passes 64 KB.
+    if std::fs::metadata(&path).map(|m| m.len() > 65536).unwrap_or(false) {
+        let _ = std::fs::remove_file(&path);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{} {line}", crate::usage::now());
+    }
+}
+
 /// Decrypts one Chromium cookie value with the AES key. Newer Chromium puts a
 /// 32-byte hash of the site in front of the real value, so we look for where the
 /// key itself ("sk-ant-...") starts instead of trusting a fixed offset.
@@ -84,6 +98,7 @@ fn read() -> Result<String, Miss> {
             }
         }
     }
+    note("--- looking for the Claude desktop app login");
     let mut best = Miss::NotInstalled;
     for dir in dirs {
         let state = dir.join("Local State");
@@ -91,18 +106,24 @@ fn read() -> Result<String, Miss> {
             continue;
         }
         best = Miss::NoLogin;
-        let Some(key) = aes_key(&state) else { continue };
+        note(&format!("found app data: {}", dir.display()));
+        // No key is fine: the cookies may not be encrypted at all.
+        let key = aes_key(&state);
+        if key.is_none() {
+            note("no usable os_crypt key in Local State");
+        }
         for db in [dir.join("Network").join("Cookies"), dir.join("Cookies")] {
             if !db.is_file() {
                 continue;
             }
-            match from_db(&db, &key) {
+            match from_db(&db, key.as_deref()) {
                 Ok(k) => return Ok(k),
                 Err(Miss::Locked) => best = Miss::Locked,
                 Err(_) => {}
             }
         }
     }
+    note(&format!("result: {best:?}"));
     Err(best)
 }
 
@@ -133,10 +154,11 @@ fn dpapi_decrypt(data: &[u8]) -> Option<Vec<u8>> {
 }
 
 #[cfg(windows)]
-fn from_db(db: &std::path::Path, key: &[u8]) -> Result<String, Miss> {
+fn from_db(db: &std::path::Path, key: Option<&[u8]>) -> Result<String, Miss> {
     // Work on a copy: the running app keeps the database open.
     let tmp = std::env::temp_dir().join(format!("notchy-ck-{}.db", std::process::id()));
-    if std::fs::copy(db, &tmp).is_err() {
+    if let Err(e) = std::fs::copy(db, &tmp) {
+        note(&format!("{}: can't copy ({e})", db.display()));
         return Err(Miss::Locked);
     }
     let result = (|| {
@@ -144,16 +166,29 @@ fn from_db(db: &std::path::Path, key: &[u8]) -> Result<String, Miss> {
             .map_err(|_| Miss::NoLogin)?;
         let mut st = conn
             .prepare(
-                "SELECT encrypted_value FROM cookies WHERE name = 'sessionKey' \
+                "SELECT value, encrypted_value FROM cookies WHERE name = 'sessionKey' \
                  AND host_key LIKE '%claude.ai' ORDER BY expires_utc DESC",
             )
             .map_err(|_| Miss::NoLogin)?;
-        let rows = st.query_map([], |r| r.get::<_, Vec<u8>>(0)).map_err(|_| Miss::NoLogin)?;
-        for blob in rows.flatten() {
-            if let Some(k) = decrypt_cookie(key, &blob) {
+        let rows = st
+            .query_map([], |r| Ok((r.get::<_, String>(0).unwrap_or_default(), r.get::<_, Vec<u8>>(1).unwrap_or_default())))
+            .map_err(|_| Miss::NoLogin)?;
+        let mut seen = 0;
+        for (plain, blob) in rows.flatten() {
+            seen += 1;
+            // Electron apps often DON'T encrypt cookies (cookie encryption is an opt-in
+            // "fuse"): then the key is right there in `value`. v0.11 only read the
+            // encrypted column, so it never found the login (owner's PC: "expired").
+            if plain.starts_with("sk-ant-") && crate::claude_login::safe(&plain) {
+                return Ok(plain);
+            }
+            if let Some(k) = key.and_then(|key| decrypt_cookie(key, &blob)) {
                 return Ok(k);
             }
+            note(&format!("sessionKey row: value {} chars, encrypted {} bytes, starts {:?}",
+                plain.len(), blob.len(), blob.get(..3).map(String::from_utf8_lossy)));
         }
+        note(&format!("{}: {seen} sessionKey rows, none usable", db.display()));
         Err(Miss::NoLogin)
     })();
     let _ = std::fs::remove_file(&tmp);

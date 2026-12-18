@@ -150,6 +150,8 @@ fn web_usage(key: &str) -> Result<ClaudeLive, bool> {
         ))
     };
     let (code, body) = get("organizations").ok_or(false)?;
+    crate::claude_desktop::note(&format!("claude.ai organizations: HTTP {code}{}",
+        if body.contains("challenge") || body.contains("cf-") { " (Cloudflare page?)" } else { "" }));
     if code == 401 || code == 403 {
         return Err(true);
     }
@@ -162,6 +164,7 @@ fn web_usage(key: &str) -> Result<ClaudeLive, bool> {
     if code == 400 || code == 403 {
         (code, body) = get(&format!("organizations/{org}/usage")).ok_or(false)?;
     }
+    crate::claude_desktop::note(&format!("claude.ai usage: HTTP {code}"));
     if code != 200 {
         return Err(code == 401);
     }
@@ -182,6 +185,7 @@ pub fn pick_org(orgs: &Value) -> Option<String> {
 fn oauth(claude_dir: &Path, now: i64) -> Result<ClaudeLive, Login> {
     let path = claude_dir.join(".credentials.json");
     let text = std::fs::read_to_string(&path).map_err(|_| Login::NoFile)?;
+    crate::claude_desktop::note("terminal Claude Code login file found");
     let mut token = match token_from(&text, now) {
         Ok(t) => t,
         Err(Login::Expired) => renew(&path, now).ok_or(Login::Expired)?,
@@ -190,6 +194,7 @@ fn oauth(claude_dir: &Path, now: i64) -> Result<ClaudeLive, Login> {
     let mut renewed = false;
     loop {
         let (code, body) = fetch_oauth_usage(&token).ok_or(Login::Failed)?;
+        crate::claude_desktop::note(&format!("api.anthropic.com oauth usage: HTTP {code}"));
         if code == 200 {
             let v: Value = serde_json::from_str(&body).map_err(|_| Login::Failed)?;
             return parse_usage(&v).ok_or(Login::Failed);
@@ -239,6 +244,7 @@ fn renew(path: &Path, now: i64) -> Option<String> {
          data = \"grant_type=refresh_token&refresh_token={refresh}&client_id={CLIENT_ID}\"\n\
          header = \"Accept: application/json\"\n"
     ))?;
+    crate::claude_desktop::note(&format!("Claude Code login renewal: HTTP {code}"));
     if code != 200 {
         return None;
     }

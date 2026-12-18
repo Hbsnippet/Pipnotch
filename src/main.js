@@ -19,18 +19,18 @@ const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
 const SIZES = {
   // Island sizes (v0.10b). Resting island = an EMPTY black capsule, like a phone's.
   // "line" (auto-hide) now looks the same as idle: the resting capsule.
-  line: [124, 34],
+  line: [150, 26],
   home: [460, 200], // Home tab: your widgets (home.js)
-  idle: [124, 34],
-  playing: [232, 34], // art left, waveform right (island "live activity")
-  alert: [320, 34],
+  idle: [150, 26], // thin resting island (owner: 34px was too thick)
+  playing: [230, 26], // art left, waveform right (island "live activity")
+  alert: [300, 26],
   expanded: [460, 140],
   tools: [460, 164], // grows when "More" shows all tools (see toolLayout)
   timer: [460, 200], // timer left + to-do list right
   clip: [460, 184],
   phone: [460, 196],
   usage: [460, 200],
-  counting: [200, 34],
+  counting: [190, 26],
   approval: [480, 124],
 };
 
@@ -197,6 +197,16 @@ function tickClock() {
   const time = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   $(".compact-time").textContent = time;
   $(".big-time").textContent = time;
+  // Battery in the header (only laptops; home.js keeps state.battery fresh).
+  const b = state.battery;
+  const hb = $(".hd-batt");
+  hb.hidden = !b;
+  if (b) {
+    hb.querySelector("span").textContent = b.percent + "%";
+    hb.classList.toggle("charging", b.charging);
+    hb.classList.toggle("low", b.percent <= 20 && !b.plugged);
+    hb.querySelector("i").style.width = b.percent + "%";
+  }
   $(".date").textContent = now.toLocaleDateString([], {
     weekday: "short", day: "numeric", month: "short",
   });

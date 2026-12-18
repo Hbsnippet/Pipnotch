@@ -268,17 +268,18 @@ function speed(bps) {
 }
 
 // Ask Rust for CPU/RAM/network/battery, only when a widget shows it.
-function pollStats() {
+function pollStats(force) {
   const ids = homeIds();
-  if (!ids.includes("stats") && !ids.includes("battery")) return;
+  if (!force && !ids.includes("stats") && !ids.includes("battery")) return;
   if (!tauri) {
     // Browser preview: made-up numbers that wiggle a little.
     home.stats = { cpu: 14 + Math.random() * 10, ram_used: 14.3 * 1073741824, ram_total: 24 * 1073741824,
       down: 3400 + Math.random() * 900, up: 2900, battery: { percent: 82, charging: true, plugged: true } };
+    state.battery = home.stats.battery;
     fillHome();
     return;
   }
-  invoke("sys_stats").then((s) => { home.stats = s; fillHome(); }).catch(() => {});
+  invoke("sys_stats").then((s) => { home.stats = s; state.battery = s?.battery || null; fillHome(); }).catch(() => {});
 }
 
 // Called from render() in main.js on every state change.
@@ -443,8 +444,16 @@ document.addEventListener("contextmenu", (e) => {
   ctx.classList.add("show");
 });
 document.addEventListener("pointerdown", (e) => {
-  if (!e.target.closest(".ctx")) closeMenu();
+  if (!e.target.closest(".ctx") && !e.target.closest(".hd-gear")) closeMenu();
 }, true);
+// Gear in the header: same menu, right under the gear.
+$(".hd-gear").addEventListener("click", () => {
+  if (ctx.classList.contains("show")) { closeMenu(); return; }
+  const r = notch.getBoundingClientRect();
+  ctx.style.left = `${r.width - 168 - 14}px`;
+  ctx.style.top = "36px";
+  ctx.classList.add("show");
+});
 ctx.addEventListener("click", (e) => {
   const act = e.target.closest("[data-act]")?.dataset.act;
   if (!act) return;
@@ -473,3 +482,13 @@ if (!tauri && demo === "home-menu") {
     document.dispatchEvent(new MouseEvent("contextmenu", { clientX: 330, clientY: 70, bubbles: true }));
   }, 600);
 }
+
+// Header battery: check once a minute while the notch is open (any tab). Cheap.
+let battAt = 0;
+setInterval(() => {
+  const m = mode();
+  if (SIZES[m][1] < 100 || Date.now() - battAt < 60000) return;
+  battAt = Date.now();
+  pollStats(true);
+}, 2000);
+pollStats(true);

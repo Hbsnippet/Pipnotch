@@ -606,3 +606,13 @@ _Last updated: 2026-12-18 (v0.10: island look, Home tab with widgets, right-clic
   (then it works after a Claude app restart while Notchy runs, or if Notchy starts first);
   (b) Cloudflare may block curl to claude.ai (would show "Couldn't reach Claude…");
   (c) token renewal racing with a running Claude Code could log the CLI out (rare).
+
+## v0.11.1: owner's test of v0.11 (thick island, no gear, Claude still "expired")
+- Island thinner: resting 150×26 (was 124×34), playing 230×26, art 18px, waveform 13px tall.
+- Header right side: battery % (laptops only, replaces the time there) + **gear button** → same
+  menu as right-click (Customise Home / Settings / Quit). Battery polled once a minute while open.
+- Claude desktop login: likely cause found: Electron apps usually DON'T encrypt cookies, so the
+  `sessionKey` sits in the plain `value` column; v0.11 read only `encrypted_value`. Now reads both.
+- Diagnostics: `%TEMP%\notchy-claude-debug.txt` (no secrets: paths, row counts, HTTP codes for
+  claude.ai / oauth usage / renewal). Ask the owner for this file if Claude still shows no live %.
+- Codex live % CONFIRMED working on the owner's PC (2% · 9h 23m / 2% · 6d 7h).
