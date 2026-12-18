@@ -288,18 +288,55 @@ async function refreshApps() {
   }
 }
 
-async function refreshRadio(kind) {
-  const button = document.querySelector('[data-radio="' + kind + '"]');
-  const data = tauri ? await invoke("connection", { kind })
-    : demo && { active: true, label: kind === "wifi" ? "Studio 5G" : "Headphones" };
+const radioDemo = { wifi: true, bluetooth: true };
+const switching = new Set();
+const radioVersion = { wifi: 0, bluetooth: 0 };
+
+function paintRadio(kind, data) {
+  const button = document.querySelector(`[data-radio="${kind}"]`);
+  const toggle = document.querySelector(`[data-switch="${kind}"]`);
+  const name = kind === "wifi" ? "Wi-Fi" : "Bluetooth";
   const label = data?.label || "Unavailable";
   button.querySelector("small").textContent = label;
-  button.classList.toggle("connected", !!data?.active);
-  button.title = label + " · Open " + (kind === "wifi" ? "Wi-Fi" : "Bluetooth") + " settings";
+  button.classList.toggle("connected", data?.enabled === true);
+  button.title = label + " · Open " + name + " settings";
+  toggle.disabled = typeof data?.enabled !== "boolean";
+  toggle.setAttribute("aria-checked", String(data?.enabled === true));
+  toggle.title = toggle.disabled ? "Use Windows Settings" : "Turn " + name + (data.enabled ? " off" : " on");
 }
 
+async function refreshRadio(kind) {
+  const version = ++radioVersion[kind];
+  const enabled = radioDemo[kind];
+  const data = tauri ? await invoke("connection", { kind }).catch(() => null) :
+    demo && { enabled, label: enabled ? (kind === "wifi" ? "Studio 5G" : "Headphones") : "Off" };
+  if (version === radioVersion[kind]) paintRadio(kind, data);
+}
+
+document.querySelectorAll("[data-switch]").forEach(toggle => {
+  toggle.addEventListener("click", async () => {
+    const kind = toggle.dataset.switch;
+    if (switching.has(kind) || state.settings.radio_controls === false) return;
+    const enabled = toggle.getAttribute("aria-checked") !== "true";
+    switching.add(kind);
+    radioVersion[kind]++;
+    toggle.disabled = true;
+    toggle.setAttribute("aria-busy", "true");
+    try {
+      if (tauri) await invoke("set_radio", { kind, enabled });
+      else radioDemo[kind] = enabled;
+    } catch {
+      actionNote("Couldn’t change " + (kind === "wifi" ? "Wi-Fi" : "Bluetooth") + " · Open Settings via its name");
+    } finally {
+      await refreshRadio(kind);
+      switching.delete(kind);
+      toggle.removeAttribute("aria-busy");
+    }
+  });
+});
+
 async function refreshShortcut(kind) {
-  if (checking.has(kind)) return;
+  if (checking.has(kind) || switching.has(kind)) return;
   checking.add(kind);
   try {
     if (kind === "apps") await refreshApps();
@@ -308,19 +345,17 @@ async function refreshShortcut(kind) {
     if (kind === "apps") {
       $(".app-list").removeAttribute("data-key");
       $(".app-list").textContent = "Unavailable";
-    } else {
-      const button = document.querySelector('[data-radio="' + kind + '"]');
-      button.classList.remove("connected");
-      button.querySelector("small").textContent = "Unavailable";
-      button.title = "Open Windows Settings";
-    }
+    } else paintRadio(kind, null);
   } finally {
     checking.delete(kind);
   }
 }
 function refreshShortcuts() {
   shortcutsAt = Date.now();
-  ["apps", "wifi", "bluetooth"].forEach(refreshShortcut);
+  for (const cell of document.querySelectorAll("[data-shortcut]:not([hidden])")) {
+    const id = cell.dataset.shortcut;
+    refreshShortcut(id === "recent" ? "apps" : id);
+  }
 }
 document.querySelectorAll("[data-radio]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -341,6 +376,14 @@ function renderHome(m) {
     home.ticker = null;
     return;
   }
+  let changed = false;
+  for (const cell of document.querySelectorAll("[data-shortcut]")) {
+    const hidden = state.settings["show_" + cell.dataset.shortcut] === false;
+    if (cell.hidden !== hidden) changed = true;
+    cell.hidden = hidden;
+  }
+  $(".shortcuts").classList.toggle("links-only", state.settings.radio_controls === false);
+  if (changed && home.ticker) refreshShortcuts();
   if (home.editing) renderPicker();
   fillHome();
   if (!home.ticker) {

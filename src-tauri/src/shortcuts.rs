@@ -11,7 +11,7 @@ pub struct RecentApp {
 
 #[derive(serde::Serialize)]
 pub struct Connection {
-    active: bool,
+    enabled: Option<bool>,
     label: String,
 }
 
@@ -25,6 +25,19 @@ pub async fn connection(kind: String) -> Result<Connection, String> {
     }
     #[cfg(not(windows))]
     Err(format!("{kind} requires Windows"))
+}
+
+#[tauri::command]
+pub async fn set_radio(app: tauri::AppHandle, kind: String, enabled: bool) -> Result<(), String> {
+    if !crate::settings::get_settings(app.clone()).radio_controls {
+        return Err("Radio controls are disabled".into());
+    }
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || platform::set_radio(app, &kind, enabled))
+        .await
+        .map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    Err(format!("Cannot set {kind} to {enabled} here"))
 }
 
 #[tauri::command]
@@ -119,36 +132,84 @@ mod platform {
         Ok((!names.is_empty()).then(|| names.join(", ")))
     }
 
-    pub fn connection(kind: &str) -> Result<Connection, String> {
-        let (radio_kind, result) = match kind {
-            "wifi" => (RadioKind::WiFi, wifi()),
-            "bluetooth" => (RadioKind::Bluetooth, bluetooth()),
+    fn radio(kind: &str) -> Result<Radio, String> {
+        let target = match kind {
+            "wifi" => RadioKind::WiFi,
+            "bluetooth" => RadioKind::Bluetooth,
             _ => return Err("Unknown radio".into()),
         };
-        if let Ok(Some(label)) = result {
-            return Ok(Connection {
-                active: true,
-                label,
-            });
-        }
         let radios = Radio::GetRadiosAsync()
             .and_then(|op| op.get())
             .map_err(|e| e.to_string())?;
         for radio in radios {
-            if radio.Kind().ok() == Some(radio_kind) {
-                let label = match radio.State() {
-                    Ok(RadioState::Off) => "Off",
-                    Ok(RadioState::On) if result.is_err() || kind == "bluetooth" => "On",
-                    Ok(RadioState::On) => "Disconnected",
-                    _ => "Unavailable",
-                };
-                return Ok(Connection {
-                    active: false,
-                    label: label.into(),
-                });
+            if radio.Kind().ok() == Some(target) {
+                return Ok(radio);
             }
         }
-        Err("Unavailable".into())
+        Err("Radio unavailable".into())
+    }
+
+    pub fn connection(kind: &str) -> Result<Connection, String> {
+        let enabled = match radio(kind).ok().and_then(|r| r.State().ok()) {
+            Some(RadioState::On) => Some(true),
+            Some(RadioState::Off) => Some(false),
+            _ => None,
+        };
+        let label = if enabled == Some(false) {
+            "Off".into()
+        } else {
+            let status = match kind {
+                "wifi" => wifi(),
+                "bluetooth" => bluetooth(),
+                _ => return Err("Unknown radio".into()),
+            };
+            match status {
+                Ok(Some(name)) => name,
+                _ if enabled.is_none() => "Unavailable".into(),
+                Ok(None) if kind == "wifi" => "Disconnected".into(),
+                _ => "On".into(),
+            }
+        };
+        Ok(Connection { enabled, label })
+    }
+
+    pub fn set_radio(app: tauri::AppHandle, kind: &str, enabled: bool) -> Result<(), String> {
+        use windows::Devices::Radios::RadioAccessStatus;
+        let device = radio(kind)?;
+        // Windows requires the consent request on the UI thread. Never wait
+        // for the dialog there, or it can block the user's response.
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = tx.send(Radio::RequestAccessAsync());
+        })
+        .map_err(|e| e.to_string())?;
+        let access = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .map_err(|_| "Access request timed out")?
+            .and_then(|op| op.get())
+            .map_err(|e| e.to_string())?;
+        if access != RadioAccessStatus::Allowed {
+            return Err("Access denied".into());
+        }
+        let target = if enabled {
+            RadioState::On
+        } else {
+            RadioState::Off
+        };
+        let result = device
+            .SetStateAsync(target)
+            .and_then(|op| op.get())
+            .map_err(|e| e.to_string())?;
+        if result != RadioAccessStatus::Allowed {
+            return Err("Change denied".into());
+        }
+        for _ in 0..20 {
+            if device.State().ok() == Some(target) {
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        Err("Radio state unconfirmed".into())
     }
 
     use std::sync::Mutex;

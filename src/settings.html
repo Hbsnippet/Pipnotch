@@ -6,7 +6,7 @@
   <link rel="stylesheet" href="settings.css" />
 </head>
 <body>
-  <h1>Notchy</h1>
+  <h1><img src="notchy.svg" width="34" height="34" alt="">Notchy</h1>
 
   <section>
     <h2>General</h2>
@@ -44,6 +44,10 @@
       <input type="checkbox" data-key="show_music" />
     </label>
     <label class="row">
+      <span><b>Find missing covers</b><small>If artwork is missing, send the title and artist to Apple’s music search after 3.5 seconds.</small></span>
+      <input type="checkbox" data-key="cover_search" />
+    </label>
+    <label class="row">
       <span><b>Lyrics</b><small>Synced lyrics under the song (looks up the title + artist on lrclib.net)</small></span>
       <input type="checkbox" data-key="lyrics" />
     </label>
@@ -54,6 +58,26 @@
     <label class="row">
       <span><b>Clipboard history</b><small>Keep your last 20 text copies (never saved to disk)</small></span>
       <input type="checkbox" data-key="clipboard_history" />
+    </label>
+  </section>
+
+  <section>
+    <h2>Home shortcuts</h2>
+    <label class="row">
+      <span><b>Wi-Fi</b><small>Show the network and a link to Wi-Fi settings</small></span>
+      <input type="checkbox" data-key="show_wifi" />
+    </label>
+    <label class="row">
+      <span><b>Bluetooth</b><small>Show connected devices and Bluetooth settings</small></span>
+      <input type="checkbox" data-key="show_bluetooth" />
+    </label>
+    <label class="row">
+      <span><b>Power switches</b><small>Turn Wi-Fi and Bluetooth on or off from Home</small></span>
+      <input type="checkbox" data-key="radio_controls" />
+    </label>
+    <label class="row">
+      <span><b>Recent apps</b><small>Show up to four apps and switch between them</small></span>
+      <input type="checkbox" data-key="show_recent" />
     </label>
   </section>
 

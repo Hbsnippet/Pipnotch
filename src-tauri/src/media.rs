@@ -82,12 +82,12 @@ pub fn start(app: AppHandle) {
                 // browser's logo (owner's bug after pressing "next" in the notch).
                 let new_track = last_art.as_ref().map(|(id, _)| id != &state.track_id).unwrap_or(true);
                 if new_track {
-                    let art = platform::read_art().ok().flatten();
+                    let art = platform::read_art(state).ok().flatten();
                     last_art = Some((state.track_id.clone(), art));
                     art_tries = 10;
                 } else if art_tries > 0 || tick.is_multiple_of(10) {
                     art_tries = art_tries.saturating_sub(1);
-                    if let Ok(Some(art)) = platform::read_art() {
+                    if let Ok(Some(art)) = platform::read_art(state) {
                         if let Some((_, old)) = last_art.as_mut() {
                             if old.as_deref() != Some(art.as_str()) {
                                 *old = Some(art);
@@ -185,20 +185,26 @@ mod platform {
         }))
     }
 
-    pub fn read_art() -> Result<Option<String>> {
+    pub fn read_art(expected: &MediaState) -> Result<Option<String>> {
         let Some(s) = session()? else { return Ok(None) };
         let props = s.TryGetMediaPropertiesAsync()?.get()?;
+        // A second player may have become current between the metadata and art calls.
+        if s.SourceAppUserModelId()?.to_string() != expected.app
+            || props.Title()?.to_string() != expected.title
+            || props.Artist()?.to_string() != expected.artist {
+            return Ok(None);
+        }
         let Ok(thumb) = props.Thumbnail() else { return Ok(None) };
         let stream = thumb.OpenReadAsync()?.get()?;
-        let size = stream.Size()? as u32;
-        if size == 0 {
+        let size = stream.Size()?;
+        if size == 0 || size > 8 * 1024 * 1024 {
             return Ok(None);
         }
         let mime = stream.ContentType().map(|m| m.to_string()).unwrap_or_default();
         let mime = if mime.is_empty() { "image/png".to_string() } else { mime };
 
         let reader = DataReader::CreateDataReader(&stream)?;
-        reader.LoadAsync(size)?.get()?;
+        if reader.LoadAsync(size as u32)?.get()? != size as u32 { return Ok(None); }
         let mut bytes = vec![0u8; size as usize];
         reader.ReadBytes(&mut bytes)?;
 
@@ -239,6 +245,6 @@ mod platform {
     use super::MediaState;
     pub type Result<T> = std::result::Result<T, String>;
     pub fn read() -> Result<Option<MediaState>> { Ok(None) }
-    pub fn read_art() -> Result<Option<String>> { Ok(None) }
+    pub fn read_art(_: &MediaState) -> Result<Option<String>> { Ok(None) }
     pub fn control(_action: &str) -> Result<()> { Err("Requires Windows".into()) }
 }

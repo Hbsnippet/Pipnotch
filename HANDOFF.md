@@ -798,3 +798,19 @@ _Last updated: 2026-12-18 (Home shortcuts and Windows playback controls)_
   export limit on the extra cdylib, so the test build used a scratch copy with
   crate-type = ["rlib"], tauri/custom-protocol, opt-level 0, LTO off and 16 codegen
   units. App sources match the checkout. The normal Windows installer workflow is unchanged.
+
+## Background artwork, radio switches and visual refresh
+- Integrated main through f4c3aa1 including karaoke lyrics and the delayed art retries.
+  Art reads now verify player and track. artwork.js checks images, filters transparent
+  browser placeholders, caches six covers in memory and allows late Windows art to win.
+  If Windows never publishes a thumbnail, the local record illustration is shown.
+- Settings → Widgets → Find missing covers is opt-in. After 3.5 seconds without artwork,
+  artwork.rs can look up title and artist via Apple music search and fetch a matching
+  album cover. This cannot guarantee the video's exact thumbnail.
+- Settings → Home shortcuts controls Wi-Fi, Bluetooth, recent apps and power switches.
+  Clicking a label opens Windows Settings. A switch requests Windows radio permission
+  from the UI thread and waits off-thread for confirmation. Access depends on device policy.
+- New Notchy vector mark, tray and installer icons, Home and Media styling.
+- Verified Windows cargo check --tests, Chromium tests/home.py with mocked Tauri, and
+  desktop-sized previews. Test real background Brave playback, radio access and switching
+  on Windows. Build Windows on GitHub Actions produces the notchy-windows artifact.

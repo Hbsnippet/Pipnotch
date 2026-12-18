@@ -12,6 +12,7 @@ mod guard;
 mod hover;
 mod lyrics;
 mod media;
+mod artwork;
 mod pdf;
 mod phone;
 mod settings;
@@ -63,6 +64,7 @@ pub fn run() {
             hover::set_hit_rect,
             hover::set_pinned,
             media::get_media,
+            artwork::cover_search,
             media::media_control,
             approvals::resolve_approval,
             guard::ready,
@@ -81,6 +83,7 @@ pub fn run() {
             usage::usage_read,
             system::sys_stats,
             shortcuts::connection,
+            shortcuts::set_radio,
             shortcuts::recent_apps,
             shortcuts::switch_app,
             shortcuts::connection_settings,

@@ -16,7 +16,7 @@ pub struct Lyrics {
 }
 
 /// Percent-encode for a URL query (also makes it safe inside the curl config line).
-fn enc(s: &str) -> String {
+pub(crate) fn enc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
@@ -35,7 +35,7 @@ fn pick(v: &Value) -> Lyrics {
 pub fn clean_title(t: &str) -> String {
     let mut s = t.to_string();
     // Cut at the first of these (case-insensitive); what follows is never the song name.
-    let lower = s.to_lowercase();
+    let lower = s.to_ascii_lowercase();
     let cuts = [" (official", " [official", " - remaster", " (remaster", " (lyric", " [lyric",
         " (audio", " [audio", " (music video", " (video", " [video", " (visualizer", " (live",
         " | ", " (feat", " [feat", " feat.", " ft.", " (ft", " [ft", " (prod", " [prod"];

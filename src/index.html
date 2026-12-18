@@ -46,15 +46,21 @@
     <div class="view home">
       <div class="hm-row"></div>
       <div class="shortcuts">
-        <button data-radio="wifi">
+        <div class="radio-cell" data-shortcut="wifi">
+          <button aria-label="Open Wi-Fi settings" data-radio="wifi">
           <svg viewBox="0 0 24 24"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 16a5.5 5.5 0 0 1 7 0M12 20h.01"/></svg>
           <span>Wi-Fi<small>Checking…</small></span>
         </button>
-        <button data-radio="bluetooth">
+          <button role="switch" data-switch="wifi" aria-label="Wi-Fi" disabled></button>
+        </div>
+        <div class="radio-cell" data-shortcut="bluetooth">
+          <button aria-label="Open Bluetooth settings" data-radio="bluetooth">
           <svg viewBox="0 0 24 24"><path d="m6 6 12 11-6 5V2l6 5L6 18"/></svg>
           <span>Bluetooth<small>Checking…</small></span>
         </button>
-        <div class="recent"><span>Recent apps</span><div class="app-list">Checking…</div></div>
+          <button role="switch" data-switch="bluetooth" aria-label="Bluetooth" disabled></button>
+        </div>
+        <div class="recent" data-shortcut="recent"><span>Recent apps</span><div class="app-list">Checking…</div></div>
       </div>
       <div class="hm-edit">
         <div class="he-head">
@@ -226,6 +232,7 @@
 
   <script src="tools.js"></script>
   <script src="widgets.js"></script>
+  <script src="artwork.js"></script>
   <script src="main.js"></script>
   <script src="home.js"></script>
 </body>

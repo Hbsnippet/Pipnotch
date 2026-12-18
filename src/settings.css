@@ -67,3 +67,8 @@ select {
 .widget-picks button.on { background: #18233a; box-shadow: inset 0 0 0 1.5px #5b8cff; }
 .widget-picks button.on svg { fill: none; stroke: #5b8cff; }
 .widget-picks .n { margin-left: auto; font-style: normal; font-size: 10px; font-weight: 700; color: #5b8cff; }
+h1 { display: flex; gap: 10px; align-items: center; letter-spacing: -.5px; }
+section { border: 1px solid #ffffff0b; border-radius: 16px; }
+.row small { color: #adadb8; }
+input[type="checkbox"]:checked { background: #75dfcd; }
+input[type="checkbox"]:checked::after { background: #122321; }

@@ -78,7 +78,9 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
             }
 
             #[cfg(windows)]
-            crate::shortcuts::remember_foreground();
+            if app.state::<crate::settings::SettingsState>().0.lock().unwrap().show_recent {
+                crate::shortcuts::remember_foreground();
+            }
 
             // Every 2 s: move back to top-center if the screen setup changed.
             if tick.is_multiple_of(4) {

@@ -22,6 +22,11 @@ pub struct Settings {
     /// How long the mouse has to rest on the notch before it opens.
     pub hover_delay_ms: u32,
     pub show_music: bool,
+    pub cover_search: bool,
+    pub show_wifi: bool,
+    pub show_bluetooth: bool,
+    pub show_recent: bool,
+    pub radio_controls: bool,
     /// "Claude finished" / "Claude needs you" pop-ups.
     pub claude_alerts: bool,
     /// Remember the last 20 text copies (memory only, never saved to disk).
@@ -49,6 +54,11 @@ impl Default for Settings {
             auto_hide: true,
             hover_delay_ms: 150,
             show_music: true,
+            cover_search: false,
+            show_wifi: true,
+            show_bluetooth: true,
+            show_recent: true,
+            radio_controls: true,
             claude_alerts: true,
             clipboard_history: true,
             notch_tools: ["images", "merge", "compress", "rotate"].map(String::from).to_vec(),

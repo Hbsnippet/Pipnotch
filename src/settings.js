@@ -115,7 +115,8 @@ invoke("get_settings").then((s) => {
     launch_at_startup: true, hide_in_fullscreen: true, auto_hide: true, hover_delay_ms: 150,
     show_music: true, claude_alerts: true, clipboard_history: true,
     notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: [],
-    live_activities: true, lyrics: true,
+    live_activities: true, lyrics: true, cover_search: false,
+    show_wifi: true, show_bluetooth: true, show_recent: true, radio_controls: true,
   };
   // Keep only tools that still exist (an old settings file may name others).
   settings.notch_tools = (settings.notch_tools || []).filter((id) => TOOLS.some((t) => t.id === id));

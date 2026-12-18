@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="shell" x2=".6" y2="1">
+      <stop stop-color="#252c42"/><stop offset="1" stop-color="#090a12"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="25" y1="44" x2="102" y2="82" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#71ffda"/><stop offset=".48" stop-color="#6fdbff"/><stop offset="1" stop-color="#b699ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="122" height="122" rx="33" fill="url(#shell)" stroke="#343848" stroke-width="2"/>
+  <path d="M41 86V44Q41 34 48 43L80 85Q87 94 87 84V42" fill="none" stroke="url(#wave)" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M21 59v12" stroke="#71ffda" stroke-width="9" stroke-linecap="round"/>
+  <path d="M107 57v12" stroke="#b699ff" stroke-width="9" stroke-linecap="round"/>
+</svg>

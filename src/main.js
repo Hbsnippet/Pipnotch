@@ -72,7 +72,8 @@ const state = {
   // Defaults until Rust sends the saved settings.
   settings: { auto_hide: true, hover_delay_ms: 150, show_music: true, claude_alerts: true, clipboard_history: true,
     notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: [],
-    live_activities: true, lyrics: true },
+    live_activities: true, lyrics: true, cover_search: false,
+    show_wifi: true, show_bluetooth: true, show_recent: true, radio_controls: true },
 };
 
 // The music to show, or null if there's none or Music is turned off.
@@ -80,7 +81,9 @@ const music = () => (state.settings.show_music ? state.media : null);
 
 function applySettings(s) {
   if (!s) return;
+  const refreshArt = s.cover_search !== state.settings.cover_search || s.show_music !== state.settings.show_music;
   state.settings = s;
+  if (refreshArt) updateArtwork(state.media, true);
   // Tabs turned off in Settings disappear; if you were on one, go Home.
   const hidden = s.hidden_tabs || [];
   document.querySelectorAll(".tabs [data-tab]").forEach((b) => {
@@ -149,6 +152,9 @@ function render() {
   // Convert tab: "More" closes again once the notch closes.
   if (m !== "tools") state.toolsMore = false;
   // Convert tab height: one row of big buttons, or a taller grid of all tools.
+  const hasShortcuts = ["show_wifi", "show_bluetooth", "show_recent"].some(key => state.settings[key] !== false);
+  SIZES.home[1] = hasShortcuts ? 244 : 200;
+  notch.style.setProperty("--home-height", SIZES.home[1] + "px");
   SIZES.tools[1] = toolLayout().height;
   notch.style.setProperty("--tl-h", SIZES.tools[1] + "px");
   // AI usage tab: height fits the tools actually found (1 tool = short notch,
@@ -274,9 +280,7 @@ listen("hover", (inside) => {
 
 // ---------- Music ----------
 function setMedia(m) {
-  // Keep only the current track's art. Keeping every track's art (each a big
-  // base64 picture) grew memory forever. Rust resends art on every track change.
-  if (m && m.art) state.art = { [m.track_id]: m.art };
+  updateArtwork(m, m?.track_id !== state.media?.track_id);
   if (m?.track_id !== state.media?.track_id) {
     clearTimeout(skipTimer);
     lyr.key = lyr.lines = null;
@@ -302,6 +306,7 @@ function pickAccent(src) {
   accentFor = src;
   const img = new Image();
   img.onload = () => {
+    if (src !== accentFor) return;
     try {
       const c = document.createElement("canvas");
       c.width = c.height = 12;
@@ -1478,12 +1483,7 @@ $(".ph-list").addEventListener("click", (e) => {
 
 // ---------- Helpers ----------
 // Shown when the app gives no album art: a music note on dark grey.
-const NO_ART =
-  "data:image/svg+xml," +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="#232327"/>' +
-      '<path d="M20 14v14.5a5 5 0 1 0 2 4V20h10v-6z" fill="#6b6b72"/></svg>'
-  );
+const NO_ART = "record.svg";
 function fmt(ms) {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
