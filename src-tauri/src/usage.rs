@@ -69,6 +69,8 @@ pub struct Usage {
     pub tools: Vec<Tool>,
     /// Claude login check (claude_login.rs): "ok", "desktop", "locked", "none", "expired", "failed" or "".
     pub login: &'static str,
+    /// Codex login check (codex_login.rs): "live", "none", "expired", "failed" or "".
+    pub codex_login: &'static str,
 }
 
 #[tauri::command]
@@ -87,10 +89,10 @@ pub async fn usage_read(app: tauri::AppHandle) -> Usage {
     // File reading can take a moment: keep it off the UI thread.
     tauri::async_runtime::spawn_blocking(|| {
         let login = crate::claude_login::last();
-        Usage { login: login.as_str(), ..read_all(&home_dir(), now()) }
+        Usage { login: login.as_str(), codex_login: crate::codex_login::status(), ..read_all(&home_dir(), now()) }
     })
     .await
-    .unwrap_or(Usage { now: now(), tools: vec![], login: "" })
+    .unwrap_or(Usage { now: now(), tools: vec![], login: "", codex_login: "" })
 }
 
 pub fn read_all(home: &Path, now: i64) -> Usage {
@@ -101,7 +103,7 @@ pub fn read_all(home: &Path, now: i64) -> Usage {
 fn read_with(home: &Path, now: i64, live: ClaudeLive) -> Usage {
     let mut c = claude(home, now);
     apply_live(&mut c, live, now);
-    Usage { now, tools: vec![c, codex(home, now), opencode(home, now)], login: "" }
+    Usage { now, tools: vec![c, codex(home, now), opencode(home, now)], login: "", codex_login: "" }
 }
 
 /// ~/.claude, or wherever CLAUDE_CONFIG_DIR moves it.

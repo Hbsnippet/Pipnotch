@@ -82,6 +82,7 @@ pub fn run() {
             system::open_settings,
             system::quit_app,
             claude_connect::claude_connect,
+            codex_login::codex_connect,
             audio_level::set_level_watch,
             lyrics::lyrics_get,
         ])

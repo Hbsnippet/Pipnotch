@@ -1029,6 +1029,21 @@ $(".us-foot").addEventListener("click", (e) => {
   invoke("claude_connect");
 });
 
+// "Connect Codex" (Codex row): runs Codex's own `codex login`, which opens your browser.
+$(".us-list").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-connect='codex']");
+  if (!b) return;
+  b.textContent = "Opening…";
+  try {
+    await invoke("codex_connect");
+    b.textContent = "Sign in in browser…";
+  } catch (err) {
+    // e.g. Codex command-line tool not installed: say so right there.
+    b.textContent = "Not installed";
+    b.title = String(err);
+  }
+});
+
 // ---------- AI usage tab ----------
 // Rust (src-tauri/src/usage.rs) reads the Claude Code / Codex / OpenCode log
 // files and returns { now, tools: [{ id, name, found, meters, block_tokens,
@@ -1217,8 +1232,19 @@ function renderUsage(m) {
         const hint = t.id === "claude" ? `<div class="us-hint">Learning your limit after a few sessions…</div>` : "";
         meters = `<div class="us-none" title="Claude doesn't save its real limit on your PC. After a few sessions Notchy can estimate it.">${escapeHtml(txt)}${hint}</div>`;
       }
+      // Is this tool's % coming live from its account (covers PC + cloud + web + phone)?
+      // Claude: the login check (footer has its Connect button). Codex: codex_login.rs.
+      let tag = "";
+      if (t.id === "claude" && ["desktop", "ok"].includes(d.login)) tag = `<span class="us-tag" title="Live % from your Claude account: counts the app, web, phone and cloud">live</span>`;
+      if (t.id === "codex") {
+        const cs = d.codex_login;
+        if (cs === "live") tag = `<span class="us-tag" title="Live % from your ChatGPT account: counts Codex on this PC and in the cloud">live</span>`;
+        else if (cs === "none" || cs === "expired")
+          tag = `<button class="us-link" data-connect="codex" title="Opens your browser to sign in to Codex">${cs === "expired" ? "Reconnect" : "Connect"}</button>`;
+        else if (cs === "failed") tag = `<span class="us-tag off" title="Couldn't reach OpenAI just now, trying again soon">offline</span>`;
+      }
       return `<div class="us-row${live ? " live" : ""}${t.found ? "" : " missing"}" data-id="${escapeHtml(t.id)}">
-        <div class="us-who">${buddySvg(t.id)}<div class="us-txt"><div class="us-name"><span class="us-dot"></span>${escapeHtml(t.name)}</div>
+        <div class="us-who">${buddySvg(t.id)}<div class="us-txt"><div class="us-name"><span class="us-dot"></span>${escapeHtml(t.name)}${tag}</div>
         <div class="us-sub">${escapeHtml(sub)}</div></div></div>
         <div class="us-meters">${meters}</div></div>`;
     })
@@ -1397,7 +1423,8 @@ if (!tauri && demo) {
     state.tab = "usage";
     const now = Math.floor(Date.now() / 1000);
     usage.at = Date.now();
-    usage.data = { login: demo === "usage-connect" ? "none" : "desktop", now, tools: [
+    usage.data = { login: demo === "usage-connect" ? "none" : "desktop",
+      codex_login: demo === "usage-connect" ? "expired" : "live", now, tools: [
       { id: "claude", name: "Claude Code", found: true, block_tokens: 2.1e6, week_tokens: 48.3e6, last_active: now - 20,
         meters: [{ label: "5h", pct: 62, real: false, resets_in: 7800 }, { label: "week", pct: 55, real: false }] },
       { id: "codex", name: "Codex", found: true, block_tokens: 3.2e5, week_tokens: 4.1e6, last_active: now - 4000,

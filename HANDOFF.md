@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (v0.11.5: Google/Apple sign-in pop-ups allowed in Connect Claude)_
+_Last updated: 2026-12-18 (v0.11.6: Codex live tag + Connect Codex, Google pop-ups)_
 
 ## Done
 ### v0.1
@@ -703,3 +703,15 @@ _Last updated: 2026-12-18 (v0.11.5: Google/Apple sign-in pop-ups allowed in Conn
   claude_login.rs already uses). Caveat: there's no public OAuth app for third parties; it would
   reuse Claude Code's login app id, which Anthropic's terms may not allow for other products.
   Reading Chrome's cookies instead is blocked by Chrome's app-bound encryption. Not built yet.
+
+## v0.11.6: Codex "live" tag + Connect Codex button (owner: "where is Codex connected?")
+- Usage tab: Claude and Codex rows show a green LIVE tag when the % comes from the account
+  (that % covers PC + cloud + web + phone; logs-only guesses miss cloud use).
+- `codex_login.rs`: `status()` = "" / live / none (no auth.json) / expired (HTTP 401/403) /
+  failed; sent as `Usage.codex_login`. none/expired → "Connect"/"Reconnect" button on the Codex
+  row → `codex_connect` (async) runs Codex's OWN `codex login` in a console window (`where codex`
+  first; not installed → button says "Not installed"). That opens the normal browser (ChatGPT
+  sign-in); we watch auth.json and fetch the live % when it changes.
+- Fixed the "Connect Claude" footer button being huge (invalid `font: … inherit` shorthand).
+- Verified here: Windows clippy clean, 29 tests pass, Chromium `?demo=usage` / `usage-connect`
+  screenshots, no JS errors. NOT verified (owner's PC): the real `codex login` window/browser.
