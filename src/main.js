@@ -848,15 +848,25 @@ $(".ss-show").addEventListener("click", () => {
 // files and returns { now, tools: [{ id, name, found, meters, block_tokens,
 // week_tokens, week_cost, last_active }] }. We ask when the tab is showing
 // and the numbers are more than a minute old.
-const usage = { data: null, at: 0, loading: false, drawnAt: -1, drewAt: 0 };
+// `again`: fresh Claude limits arrived while a read was still running; read once more after it.
+const usage = { data: null, at: 0, loading: false, again: false, drawnAt: -1, drewAt: 0 };
 setInterval(() => lastMode === "usage" && render(), 30000); // keep "resets in" fresh
 
 function loadUsage() {
-  if (usage.loading) return;
+  if (usage.loading) { usage.again = true; return; }
   usage.loading = true;
+  usage.again = false;
   invoke("usage_read")
     .then((d) => { if (d) usage.data = d; })
-    .finally(() => { usage.loading = false; usage.at = Date.now(); render(); });
+    .finally(() => {
+      usage.loading = false;
+      usage.at = Date.now();
+      // Bug fix (owner's PC): the online Claude check often finished WHILE the logs were
+      // still being read, its "claude-limits" signal was dropped, and the tab stayed on
+      // "From logs on this PC" with guesses. Now we just read again.
+      if (usage.again) { usage.at = 0; loadUsage(); }
+      render();
+    });
 }
 
 // 1234567 -> "1.2M", 45200 -> "45K"
@@ -916,7 +926,7 @@ function buddySvg(id, cls = "us-buddy") {
 // re-read now if the tab is open, otherwise on the next open.
 listen("claude-limits", () => {
   usage.at = 0;
-  if (lastMode === "usage") loadUsage();
+  if (lastMode === "usage" || usage.loading) loadUsage();
 });
 
 let wasUsage = false;
@@ -944,7 +954,7 @@ function renderUsage(m) {
     expired: "Claude login expired · open Claude Code once to renew it",
     none: "Log in to terminal Claude Code once for the real Claude %",
     failed: "Couldn't reach Claude for live % · showing estimates",
-  }[d.login] || "From logs on this PC";
+  }[d.login] || "Checking your Claude login…"; // "" = first check still running
   const passed = (Date.now() - usage.at) / 1000; // time since Rust measured
   const nowSec = d.now + passed;
   // Only tools that are actually installed get a row. If none are, show

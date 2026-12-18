@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (v0.9.12: Google Antigravity approvals + "finished" pop-ups)_
+_Last updated: 2026-12-18 (v0.9.13: usage tab gets the real Claude % on its own)_
 
 ## Done
 ### v0.1
@@ -534,3 +534,17 @@ _Last updated: 2026-12-14 (v0.9.12: Google Antigravity approvals + "finished" po
 - Next ideas: Antigravity in the AI usage tab (`agy usage --json` gives real quota groups,
   or the local language server's `RetrieveUserQuotaSummary`; tokens in
   `.gemini\antigravity*\brain\<id>\.system_generated\logs\transcript_full.jsonl`).
+
+## v0.9.13: usage tab shows the real Claude % without fiddling (owner's bug report)
+- Bug (owner's PC, screenshot): after starting the PC the usage tab said "From logs on this PC",
+  5h "idle", week "learning" = guesses, the live % never came in.
+- Cause: opening the tab starts the online check AND the log reading at once. If the check
+  finished first, its `claude-limits` signal hit `loadUsage()` while it was busy and was
+  dropped; then `usage.at` was set to now, so no re-read for 60 s / until the tab reopened.
+- Fix: `loadUsage()` remembers a dropped request (`usage.again`) and reads once more.
+  New `claude_login::at_startup` (thread from lib.rs setup): checks 5 s after Notchy starts,
+  retries every 30 s for ~5 min if offline (Wi-Fi not up yet after sign-in), then emits
+  `claude-limits`. Footer while the first check runs: "Checking your Claude login…".
+- Verified here: Windows `cargo check` clean, `cargo test --release` 22 pass.
+- NOT verified (owner's PC): restart PC → open usage tab → footer "Claude % live…", real bars.
+  If the footer says "Log in to terminal Claude Code once…", the credentials file is missing.

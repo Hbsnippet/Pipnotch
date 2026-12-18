@@ -90,6 +90,25 @@ pub fn refresh(claude_dir: &Path, now: i64) -> Login {
     result
 }
 
+/// Runs once when Notchy starts (its own thread), so the real % is already there when
+/// you first open the usage tab. Right after Windows sign-in the network is often not up
+/// yet, so a failed try is retried every 30 s for about 5 minutes (instead of waiting the
+/// normal 10 minutes). No file / expired login: nothing to retry, stop.
+pub fn at_startup(app: &tauri::AppHandle) {
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    for _ in 0..10 {
+        // Clear the wait so this try really asks (the tab may have tried and failed already).
+        STATE.lock().unwrap_or_else(|e| e.into_inner()).next_try = 0;
+        let now = crate::usage::now();
+        let result = refresh(&crate::usage::claude_dir(&crate::usage::home_dir()), now);
+        let _ = tauri::Emitter::emit(app, "claude-limits", ());
+        if result != Login::Failed {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(30));
+    }
+}
+
 fn ask(claude_dir: &Path, now: i64) -> Result<ClaudeLive, Login> {
     let text = std::fs::read_to_string(claude_dir.join(".credentials.json"))
         .map_err(|_| Login::NoFile)?;

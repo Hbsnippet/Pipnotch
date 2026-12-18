@@ -81,6 +81,10 @@ pub fn run() {
             std::thread::spawn(codex_hooks::install);
             // And Google Antigravity (only if installed). It runs our own exe as the hook.
             std::thread::spawn(antigravity_hooks::install);
+            // Real Claude % ready before the usage tab is ever opened (retries while
+            // Wi-Fi is still connecting after Windows sign-in).
+            let handle = app.handle().clone();
+            std::thread::spawn(move || claude_login::at_startup(&handle));
             let window = app.get_webview_window("notch").expect("notch window");
 
             // Top-center of the main screen. The page calls `ready` to show it.
