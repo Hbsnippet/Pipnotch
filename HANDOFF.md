@@ -616,3 +616,18 @@ _Last updated: 2026-12-18 (v0.10: island look, Home tab with widgets, right-clic
 - Diagnostics: `%TEMP%\notchy-claude-debug.txt` (no secrets: paths, row counts, HTTP codes for
   claude.ai / oauth usage / renewal). Ask the owner for this file if Claude still shows no live %.
 - Codex live % CONFIRMED working on the owner's PC (2% · 9h 23m / 2% · 6d 7h).
+
+## v0.12: waveform in sync with the sound + synced lyrics
+- `audio_level.rs` (Windows): default speakers' peak meter (IAudioMeterInformation::GetPeakValue,
+  loudness only, nothing recorded) ~30×/s → `level` event, ONLY while the page asks
+  (`set_level_watch`: music playing and pill/Media/Home showing). Device re-looked-up every 3 s.
+  main.js `drawLevel`: fast-attack/slow-decay + per-bar wobble; class `live-level` turns the fake
+  CSS wave off. No level events (preview) → CSS wave as before.
+- `lyrics.rs`: `lyrics_get` → lrclib.net `/api/get` (title, artist, duration), fallback `/api/search`
+  (prefers synced + length within 4 s). Title cleaned ("- Remastered", "(Official Video)").
+  main.js "Lyrics": LRC parsed, line picked from play position (+250 ms), shown in the Media tab
+  (grows 140→176) and the Home music widget, in the album-art colour; slides in on change.
+  Setting `lyrics` (default on; sends title + artist to lrclib.net). Preview `?demo=lyrics`.
+- Verified here: Windows clippy clean, tests pass, `?demo=lyrics` screenshot, no JS errors.
+- NOT verified (owner's PC): real peak meter, lrclib reachable/timing feel. lrclib.net is blocked in
+  the cloud sandbox, so the real lookup is untested.

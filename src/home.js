@@ -56,6 +56,7 @@ function widgetHtml(id) {
         <div class="wm-meta">
           <div class="wm-title">Nothing playing</div>
           <div class="wm-artist">Play something to see it here</div>
+          <div class="wm-lyric"></div>
           <div class="wm-bar"><i class="wm-fill"></i></div>
           <div class="wm-ctrl">
             <button data-hm-media="previous" title="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>

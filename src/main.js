@@ -72,7 +72,7 @@ const state = {
   // Defaults until Rust sends the saved settings.
   settings: { auto_hide: true, hover_delay_ms: 150, show_music: true, claude_alerts: true, clipboard_history: true,
     notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: [],
-    live_activities: true },
+    live_activities: true, lyrics: true },
 };
 
 // The music to show, or null if there's none or Music is turned off.
@@ -127,6 +127,7 @@ function mode() {
 let lastMode = null;
 let lastRect = "";
 let lastPinned = null;
+let lastWantLevel = null;
 function render() {
   const m = mode();
   notch.className = m;
@@ -156,6 +157,17 @@ function render() {
   const found = usage.data ? usage.data.tools.filter((t) => t.found).length : 0;
   SIZES.usage[1] = found ? Math.min(200, 64 + 46 * found) : 200;
   notch.style.setProperty("--us-h", SIZES.usage[1] + "px");
+  // Media tab grows a little when the song has lyrics (two lines under the player).
+  const hasLyrics = !!(lyr.lines && lyr.lines.length && state.settings.lyrics !== false && music());
+  notch.classList.toggle("has-lyrics", hasLyrics);
+  SIZES.expanded[1] = hasLyrics ? 176 : 140;
+  notch.style.setProperty("--ex-h", SIZES.expanded[1] + "px");
+  // Real sound level for the waveform: only while music plays and bars are on screen.
+  const wantLevel = !!music()?.playing && (m === "playing" || m === "expanded" || m === "home");
+  if (wantLevel !== lastWantLevel) {
+    lastWantLevel = wantLevel;
+    invoke("set_level_watch", { on: wantLevel });
+  }
   if (m !== lastMode || SIZES[m].join() !== lastRect) {
     lastMode = m;
     lastRect = SIZES[m].join();
@@ -309,6 +321,7 @@ function renderMedia() {
   pickAccent(art);
   if (lastTrack !== null && m.track_id !== lastTrack) bumpIsland();
   lastTrack = m.track_id;
+  loadLyrics(m);
   for (const img of [$(".art"), $(".mini-art")]) {
     if (img.getAttribute("src") !== art) img.src = art;
   }
@@ -326,7 +339,9 @@ function tickProgress() {
     $(".fill").style.width = `${(pos / m.duration_ms) * 100}%`;
     $(".pos").textContent = fmt(pos);
     $(".dur").textContent = fmt(m.duration_ms);
+    showLyric(pos);
   }
+  drawLevel();
   requestAnimationFrame(tickProgress);
 }
 requestAnimationFrame(tickProgress);
@@ -342,6 +357,87 @@ document.querySelectorAll("[data-media]").forEach((btn) =>
     invoke("media_control", { action });
   })
 );
+
+// ---------- Lyrics ----------
+// Rust (lyrics.rs) asks lrclib.net once per song. Synced lyrics look like
+// "[01:02.50] line"; we keep [{ms, text}] and show the line for the play position.
+const lyr = { key: null, lines: null, idx: -2 };
+function parseLrc(text) {
+  const out = [];
+  for (const row of text.split(/\r?\n/)) {
+    const times = [...row.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
+    const words = row.replace(/\[[^\]]*\]/g, "").trim();
+    for (const t of times) out.push({ ms: (+t[1] * 60 + +t[2]) * 1000, text: words });
+  }
+  return out.sort((a, b) => a.ms - b.ms);
+}
+function loadLyrics(m) {
+  const key = `${m.title}|${m.artist}`;
+  if (key === lyr.key || state.settings.lyrics === false || !tauri) return;
+  lyr.key = key;
+  lyr.lines = null;
+  lyr.idx = -2;
+  invoke("lyrics_get", { title: m.title || "", artist: m.artist || "", album: "", durationS: Math.round((m.duration_ms || 0) / 1000) })
+    .then((l) => {
+      if (lyr.key !== key) return; // song changed meanwhile
+      // Only synced lyrics are shown (plain text can't follow the song).
+      lyr.lines = l && l.synced ? parseLrc(l.synced) : null;
+      render();
+    })
+    .catch(() => {});
+}
+function showLyric(pos) {
+  const lines = lyr.lines;
+  if (!lines || !lines.length) {
+    if (lyr.idx !== -2) { lyr.idx = -2; $(".ly-now").textContent = $(".ly-next").textContent = ""; setWidgetLyric(""); }
+    return;
+  }
+  // Lyrics are a tiny bit early: feels in sync with the voice.
+  const t = pos + 250;
+  let i = -1;
+  while (i + 1 < lines.length && lines[i + 1].ms <= t) i++;
+  if (i === lyr.idx) return;
+  lyr.idx = i;
+  const now = i >= 0 ? lines[i].text || "♪" : "♪";
+  const next = lines[i + 1]?.text || "";
+  const el = $(".ly-now");
+  el.textContent = now;
+  $(".ly-next").textContent = next;
+  // Little slide-up each time the line changes.
+  el.classList.remove("ly-in");
+  void el.offsetWidth;
+  el.classList.add("ly-in");
+  setWidgetLyric(now);
+}
+function setWidgetLyric(text) {
+  const w = document.querySelector(".wm-lyric");
+  if (w) w.textContent = text === "♪" ? "" : text;
+}
+
+// ---------- Waveform in sync with the sound ----------
+// audio_level.rs sends the speakers' loudness (~30/s) as "level". Fast up, slow down,
+// and each bar gets its own wobble so it looks like a spectrum, not 6 equal bars.
+// Without level events (browser preview, or before the first one) the CSS animation runs.
+let level = 0, smooth = 0, levelAt = 0;
+listen("level", (v) => {
+  level = Math.min(1, Math.max(0, +v || 0));
+  levelAt = Date.now();
+});
+const barEls = document.querySelectorAll(".compact .bars i");
+const PHASE = [0, 1.7, 3.1, 0.6, 2.4, 4.2];
+const SPEED = [7.1, 9.3, 6.2, 8.4, 10.1, 5.6];
+function drawLevel() {
+  const live = Date.now() - levelAt < 500 && !!music()?.playing;
+  notch.classList.toggle("live-level", live);
+  if (!live) return;
+  const target = Math.sqrt(level); // closer to how loud it sounds
+  smooth = target > smooth ? target * 0.7 + smooth * 0.3 : smooth * 0.86 + target * 0.14;
+  const t = performance.now() / 1000;
+  barEls.forEach((b, i) => {
+    const wobble = 0.6 + 0.4 * Math.sin(t * SPEED[i] + PHASE[i]);
+    b.style.transform = `scaleY(${Math.max(0.18, Math.min(1, smooth * 1.35 * wobble))})`;
+  });
+}
 
 // ---------- Claude Code approvals ----------
 listen("approval", (card) => {
@@ -1215,7 +1311,11 @@ if (!tauri && demo) {
       playing: true, position_ms: 62000, duration_ms: 214000, updated_at_ms: Date.now(),
     };
   }
-  if (demo === "expanded") { state.hovering = true; state.tab = "media"; }
+  if (demo === "expanded" || demo === "lyrics") { state.hovering = true; state.tab = "media"; }
+  if (demo === "lyrics") {
+    lyr.key = "demo";
+    lyr.lines = parseLrc("[00:58.00] Streetlights painting the road in gold\n[01:03.00] Engine humming the songs we know\n[01:08.00] Midnight drive, never letting go");
+  }
   if (demo.startsWith("tools")) {
     state.hovering = true;
     state.tab = "tools";

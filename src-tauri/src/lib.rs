@@ -1,4 +1,5 @@
 mod antigravity_hooks;
+mod audio_level;
 mod approvals;
 mod claude_hooks;
 mod codex_hooks;
@@ -8,6 +9,7 @@ mod codex_login;
 mod clip;
 mod guard;
 mod hover;
+mod lyrics;
 mod media;
 mod pdf;
 mod phone;
@@ -78,6 +80,8 @@ pub fn run() {
             system::sys_stats,
             system::open_settings,
             system::quit_app,
+            audio_level::set_level_watch,
+            lyrics::lyrics_get,
         ])
         .setup(|app| {
             settings::load(app.handle());
@@ -119,6 +123,7 @@ pub fn run() {
             hover::start(handle.clone(), window.clone(), hover_state);
             guard::start(handle.clone(), window);
             media::start(handle.clone());
+            audio_level::start(handle.clone());
             clip::start(handle.clone());
             // Testing aid: NOTCHY_PHONE_START=1 starts the phone receiver at
             // launch and prints its address (no clicking needed).

@@ -35,6 +35,8 @@ pub struct Settings {
     /// Island style: playing music / a running timer still show as the small pill
     /// while auto-hide is on (otherwise only the thin bar).
     pub live_activities: bool,
+    /// Show synced lyrics (asks lrclib.net with the song title + artist).
+    pub lyrics: bool,
     /// Tabs the user turned off (ids like "phone", "usage"). Home can't be hidden.
     pub hidden_tabs: Vec<String>,
 }
@@ -53,6 +55,7 @@ impl Default for Settings {
             home_widgets: ["music", "stats"].map(String::from).to_vec(),
             hidden_tabs: Vec::new(),
             live_activities: true,
+            lyrics: true,
         }
     }
 }
