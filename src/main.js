@@ -1115,6 +1115,17 @@ listen("claude-limits", () => {
   if (lastMode === "usage" || usage.loading || !usageSettled()) loadUsage();
 });
 
+// The "Sign in to Claude" window got a working login and closed itself (claude_connect.rs):
+// say so in the notch, so you know it worked without opening the tab.
+listen("claude-connected", (e) => {
+  usage.at = 0;
+  loadUsage();
+  if (e.payload) {
+    state.alert = { text: "Claude connected · live limits on", until: Date.now() + 4000, icon: "✓" };
+    render();
+  }
+});
+
 // ---------- Connecting accounts (live % for Claude + Codex) ----------
 // Order (owner's wish): 1) try the automatic way first (Claude app login on this PC,
 // Codex's own auth.json); 2) only if that fails, ask the user to connect.

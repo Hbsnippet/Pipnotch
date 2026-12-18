@@ -51,9 +51,21 @@ pub fn set_session(key: String) {
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(key);
 }
 
+/// The last key claude.ai turned down. The sign-in window still holds that old, dead
+/// cookie when you click "Reconnect"; without this, Notchy grabbed it in 2 s, closed the
+/// window and failed again (owner's "white window popped up again" bug).
+static REJECTED: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn was_rejected(key: &str) -> bool {
+    REJECTED.lock().unwrap_or_else(|e| e.into_inner()).as_deref() == Some(key)
+}
+
 /// claude.ai said the key is no good any more (logged out): drop it and read fresh next time.
 pub fn forget() {
-    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let old = CACHE.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if old.is_some() {
+        *REJECTED.lock().unwrap_or_else(|e| e.into_inner()) = old;
+    }
     if let Some(p) = saved_path() {
         let _ = std::fs::remove_file(p);
     }

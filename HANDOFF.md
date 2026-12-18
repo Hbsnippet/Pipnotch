@@ -731,3 +731,16 @@ _Last updated: 2026-12-18 (v0.11.7: connect-your-accounts setup screen)_
 - Previews: `?demo=usage-setup` (Claude+Codex), `usage-setup1` (Claude only), `usage-connect`.
 - Verified here: Chromium screenshots + click test (Connect, skip), no JS errors.
   NOT verified (owner's PC): first-start pill + dot timing with real logins.
+
+## v0.11.8: smoother "Connect Claude" sign-in (owner: window hid, needed 2 tries)
+- Window opened BEHIND other apps (notch never takes focus, Windows blocks focus stealing):
+  now starts always-on-top + focus, drops on-top after 1.5 s (`bring_to_front`).
+- "Reconnect" grabbed the OLD dead sessionKey still in the window, closed it in 2 s, failed:
+  `claude_desktop::was_rejected` remembers the key claude.ai refused; the watcher skips it and,
+  if a new key is also refused, keeps the window open.
+- No more 4-minute limit (window closed while fetching the email code). Polls every 1 s.
+- Hint bar on claude.ai/login: type the email CODE here (the link signs in your browser instead).
+- Success → `claude-connected` event → notch pill "Claude connected · live limits on".
+- NOT verified: Windows build check was interrupted (not compiled yet!) — run
+  `cargo clippy --target x86_64-pc-windows-gnu` first next session. Owner: test Reconnect on PC.
+- Google sign-in may still be refused inside an app window (Google's rule), can't fix here.
