@@ -763,3 +763,16 @@ _Last updated: 2026-12-18 (v0.11.7: connect-your-accounts setup screen)_
   player gives no timeline, and main.js `tickProgress` never calls `showLyric` (needs duration).
 - Verified here: `cargo test --lib lyrics` passes (new cases), Windows clippy clean.
 - After lyrics work: owner wants them "polished" (idea: full scrolling lyrics view).
+
+## v0.11.11: smooth lyrics + album art fix (owner: lyrics WORK now on the PC, Brave + YouTube)
+- Lyrics animation (`swapLine` in main.js, "Smooth lyric lines" in styles.css): old line floats
+  up + fades, new line rises in (clipped box + soft edge mask), and a karaoke highlight sweeps
+  across the line until the next line starts (`--d`, capped 12 s; paused with the music via
+  `#notch.ly-paused`). Media tab + Home music widget. Reduced motion → plain text.
+- Album art stuck on the old picture / browser logo after "next" from the notch: browsers send
+  the new title first and the thumbnail seconds later. `media.rs` now re-reads the art every 1 s
+  for 10 s after a song change, then every 10 s, and sends it when it changes.
+- Verified here: Windows clippy clean, Chromium `?demo=lyrics` frames (slide + sweep), no JS errors.
+  NOT verified (owner's PC): thumbnail now updates after next/prev; animation smoothness in WebView2.
+- NEXT (owner asked, new session): Home "quick settings" (Wi-Fi, Bluetooth toggles, most-used
+  windows/apps). Windows: WinRT `Windows.Devices.Radios` (Radio.SetStateAsync) for Wi-Fi/BT on/off.

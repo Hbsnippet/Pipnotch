@@ -942,11 +942,40 @@ html, body {
 #notch.live-level .bars i { animation: none !important; transition: transform 0.05s linear; }
 .lyrics { display: none; margin-top: 10px; text-align: center; }
 #notch.has-lyrics .lyrics { display: block; }
-.ly-now, .ly-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ly-now { font-size: 13.5px; font-weight: 600; color: var(--accent, #fff); transition: color 0.6s; }
+.ly-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ly-next { font-size: 11.5px; color: #66666d; margin-top: 2px; }
-.ly-now.ly-in { animation: ly-in 0.35s var(--soft); }
-@keyframes ly-in { from { opacity: 0; transform: translateY(6px); } }
-.wm-lyric { font-size: 11px; font-weight: 600; color: var(--accent, #fff); margin-top: 6px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 14px; }
+.ly-next.ly-in { animation: ly-fade 0.5s var(--soft); }
+@keyframes ly-fade { from { opacity: 0; transform: translateY(4px); } }
+
+/* Smooth lyric lines (main.js swapLine). The box clips, so lines slide in from below and
+   out the top like a scrolling lyric sheet; the soft mask fades them at the edges. */
+.ly-now, .wm-lyric { position: relative; overflow: hidden; font-weight: 600;
+  -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+          mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+.ly-now { font-size: 13.5px; height: 20px; line-height: 20px; }
+.wm-lyric { font-size: 11px; height: 16px; line-height: 16px; margin-top: 6px; }
 .wm-lyric:empty { display: none; }
+.ln {
+  display: inline-block; max-width: 100%; vertical-align: top;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  /* Karaoke: bright part (album-art colour) grows left → right over the line's time,
+     the rest is a dimmer shade of the same colour. */
+  background: linear-gradient(90deg, var(--accent, #fff) 46%,
+    color-mix(in srgb, var(--accent, #fff) 40%, #3a3a40) 54%);
+  background-size: 220% 100%; background-position: 100% 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: ln-in 0.45s var(--soft) both, ln-sweep var(--d, 3s) linear forwards;
+}
+.ln.lit { animation: ln-in 0.45s var(--soft) both; background-position: 0 0; }
+/* Going away: stays fully lit, floats up and fades (sits on top of the new line). */
+.ln.out { position: absolute; top: 0; left: 0; right: 0; margin: 0 auto; width: fit-content;
+  background-position: 0 0; animation: ln-out 0.4s var(--soft) forwards; }
+.wm-lyric .ln.out { margin: 0; }
+#notch.ly-paused .ln { animation-play-state: paused; }
+@keyframes ln-in { from { opacity: 0; transform: translateY(85%); } }
+@keyframes ln-out { to { opacity: 0; transform: translateY(-85%); } }
+@keyframes ln-sweep { to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ln, .ln.out { animation: none; background: none; color: var(--accent, #fff); }
+  .ln.out { display: none; }
+}

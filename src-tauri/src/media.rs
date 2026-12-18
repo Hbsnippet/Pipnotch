@@ -52,17 +52,38 @@ pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         let mut last_sent: Option<MediaState> = None;
         let mut last_art: Option<(String, Option<String>)> = None;
+        // Seconds left of "keep re-reading the art" after a song change, and a slow
+        // re-check counter after that.
+        let mut art_tries: u32 = 0;
+        let mut tick: u32 = 0;
 
         loop {
             let current = platform::read().ok().flatten();
+            tick = tick.wrapping_add(1);
+            let mut art_changed = false;
 
             let mut full = current.clone();
             if let Some(state) = full.as_mut() {
-                // Fetch album art only when the track changes (it's slow).
-                let need_art = last_art.as_ref().map(|(id, _)| id != &state.track_id).unwrap_or(true);
-                if need_art {
+                // Read the album art when the track changes (it's slow), then again every
+                // second for 10 s, then every 10 s. Browsers (YouTube/Spotify web in
+                // Brave/Chrome) send the new title FIRST and the new thumbnail a few
+                // seconds LATER, so reading only once kept the old picture or the
+                // browser's logo (owner's bug after pressing "next" in the notch).
+                let new_track = last_art.as_ref().map(|(id, _)| id != &state.track_id).unwrap_or(true);
+                if new_track {
                     let art = platform::read_art().ok().flatten();
                     last_art = Some((state.track_id.clone(), art));
+                    art_tries = 10;
+                } else if art_tries > 0 || tick % 10 == 0 {
+                    art_tries = art_tries.saturating_sub(1);
+                    if let Ok(Some(art)) = platform::read_art() {
+                        if let Some((_, old)) = last_art.as_mut() {
+                            if old.as_deref() != Some(art.as_str()) {
+                                *old = Some(art);
+                                art_changed = true;
+                            }
+                        }
+                    }
                 }
                 state.art = last_art.as_ref().and_then(|(_, a)| a.clone());
             }
@@ -79,11 +100,11 @@ pub fn start(app: AppHandle) {
                 _ => true,
             };
 
-            if changed {
+            if changed || art_changed {
                 let track_changed = last_sent.as_ref().map(|s| s.track_id.clone())
                     != current.as_ref().map(|s| s.track_id.clone());
                 let mut payload = full.clone();
-                if !track_changed {
+                if !track_changed && !art_changed {
                     if let Some(p) = payload.as_mut() {
                         p.art = None; // frontend already has it
                     }

@@ -400,6 +400,7 @@ function showLyric(pos) {
     if (lyr.idx !== -2) { lyr.idx = -2; $(".ly-now").textContent = $(".ly-next").textContent = ""; setWidgetLyric(""); }
     return;
   }
+  notch.classList.toggle("ly-paused", !(state.media && state.media.playing));
   // Lyrics are a tiny bit early: feels in sync with the voice.
   const t = pos + 250;
   let i = -1;
@@ -408,18 +409,39 @@ function showLyric(pos) {
   lyr.idx = i;
   const now = i >= 0 ? lines[i].text || "♪" : "♪";
   const next = lines[i + 1]?.text || "";
-  const el = $(".ly-now");
-  el.textContent = now;
-  $(".ly-next").textContent = next;
-  // Little slide-up each time the line changes.
-  el.classList.remove("ly-in");
-  void el.offsetWidth;
-  el.classList.add("ly-in");
-  setWidgetLyric(now);
+  // How long this line is sung = until the next line starts (drives the highlight sweep).
+  const ms = lines[i + 1] ? lines[i + 1].ms - t : 0;
+  swapLine($(".ly-now"), now, ms);
+  const nx = $(".ly-next");
+  nx.textContent = next;
+  nx.classList.remove("ly-in");
+  void nx.offsetWidth;
+  nx.classList.add("ly-in");
+  setWidgetLyric(now, ms);
 }
-function setWidgetLyric(text) {
-  const w = document.querySelector(".wm-lyric");
-  if (w) w.textContent = text === "♪" ? "" : text;
+function setWidgetLyric(text, ms = 0) {
+  swapLine(document.querySelector(".wm-lyric"), text === "♪" ? "" : text, ms);
+}
+// Smooth lyric change (owner: "smooth lyrics animation"): the old line floats up and fades
+// out, the new one rises in, and a soft highlight sweeps across it while it's being sung,
+// timed to when the next line starts (karaoke). Only transform/opacity/background move,
+// which the GPU handles (no blur: that lagged in the transparent window, see v0.9.3).
+function swapLine(el, text, ms) {
+  if (!el) return;
+  const old = el.querySelector(".ln:not(.out)");
+  if (old && old.textContent === text) return;
+  if (old) {
+    old.classList.add("out");
+    setTimeout(() => old.remove(), 450);
+  }
+  if (!text) return;
+  const s = document.createElement("span");
+  s.className = "ln";
+  s.textContent = text;
+  // Very long gaps (instrumental breaks) would sweep painfully slowly: cap at 12 s.
+  if (ms > 0) s.style.setProperty("--d", `${Math.min(ms, 12000)}ms`);
+  else s.classList.add("lit");
+  el.appendChild(s);
 }
 
 // ---------- Waveform in sync with the sound ----------
