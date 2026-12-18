@@ -53,7 +53,7 @@ html, body {
 }
 #notch.playing  { width: 200px; }
 #notch.alert    { width: 290px; }
-#notch.home     { width: 460px; height: 200px; --r: 36px; } /* Home tab: widgets */
+#notch.home     { width: 460px; height: 244px; --r: 36px; } /* Home tab: widgets */
 #notch.expanded { width: 460px; height: var(--ex-h, 140px); --r: 36px; } /* 176 with lyrics */
 #notch.tools    { width: 460px; height: var(--tl-h, 164px); --r: 36px; } /* set by main.js */
 #notch.timer    { width: 460px; height: 200px; --r: 36px; } /* timer left, to-do list right */
@@ -751,8 +751,8 @@ html, body {
    yourself (right-click → "Customise Home"). Each card has a tiny pixel
    grass strip at the bottom, for a bit of character.
    ====================================================================== */
-.home { padding: 40px 12px 12px; }
-.hm-row { display: flex; gap: 8px; height: 100%; }
+.view.home { padding: 40px 12px 12px; }
+.hm-row { display: flex; gap: 8px; height: 140px; }
 .w {
   position: relative; min-width: 0; overflow: hidden; border-radius: 18px;
   padding: 9px 11px 12px; display: flex; flex-direction: column;
@@ -979,3 +979,54 @@ html, body {
   .ln, .ln.out { animation: none; background: none; color: var(--accent, #fff); }
   .ln.out { display: none; }
 }
+
+/* Home footer stays available with any widget combination. */
+.shortcuts {
+  display: grid; grid-template-columns: 1fr 1fr 134px; gap: 6px;
+  margin: 6px 4px 0; height: 46px;
+}
+.shortcuts button {
+  border: 0; font: inherit; color: inherit; background: transparent;
+  cursor: pointer; transition: background .15s, transform .15s;
+}
+.shortcuts [data-radio] {
+  display: flex; align-items: center; text-align: left; gap: 8px;
+  min-width: 0; padding: 4px 7px; border-radius: 14px;
+}
+.shortcuts svg {
+  width: 30px; height: 30px; padding: 6px; flex: none; border-radius: 11px;
+  background: #222328; color: #adaeb5; fill: none;
+  stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round;
+}
+[data-radio="wifi"].connected svg { color: #6fe6c7; background: #102f2b; }
+[data-radio="bluetooth"].connected svg { color: #8dbdff; background: #142746; }
+.shortcuts span { min-width: 0; font-size: 12px; font-weight: 600; }
+.shortcuts small, .app-list {
+  display: block; font-size: 11px; font-weight: 400; color: #b0b1ba;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.recent { display: grid; align-content: center; gap: 3px; padding-left: 8px; }
+.recent span { font-size: 10px; color: #bbbcc3; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.app-list { display: flex; gap: 5px; align-items: center; height: 26px; }
+.app-list button {
+  width: 26px; height: 26px; border-radius: 9px; padding: 0;
+  background: hsl(var(--hue) 36% 21%); color: hsl(var(--hue) 85% 84%);
+  font-size: 11px; font-weight: 650; text-transform: capitalize;
+}
+.shortcuts button:hover { background: #28282f; color: white; }
+.shortcuts button:active { transform: scale(.95); }
+.hm-editing .shortcuts { visibility: hidden; }
+.w-stats { background: linear-gradient(145deg, #202a3c, #131821); }
+.ws-cpu-bar:not(.hot) { background: #92baff; }
+.ws-bar .ws-ram-bar { background: #7de4cc; }
+.w-music { background: linear-gradient(125deg, color-mix(in srgb, var(--accent, #a3acff) 16%, #17171b), #121215 85%); }
+.wm-fill, .fill { background: var(--accent, #e6e6ff); }
+.action-note:not(:empty) {
+  position: absolute; z-index: 10; top: 42px; left: 50%; transform: translateX(-50%);
+  border-radius: 12px; padding: 7px 12px; background: #33343b; color: white;
+  font-size: 12px; white-space: nowrap; pointer-events: none;
+}
+.app-list img { display: block; width: 24px; height: 24px; margin: auto; object-fit: contain; }
+.app-list button:has(img) { background: transparent; }
+.app-list button:has(img):hover { background: #37383d; }
+.command-pending :is([data-media], [data-hm-media]) { cursor: progress; opacity: .65; }

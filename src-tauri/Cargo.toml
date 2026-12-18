@@ -34,8 +34,10 @@ aes-gcm = "0.10"  # decrypt the Claude desktop app's saved login (claude_desktop
 rusqlite = { version = "0.44", features = ["bundled"] }  # read the Claude desktop app's cookie file
 windows = { version = "0.61", features = [
   "Foundation",
+  "Devices_Radios", "Devices_Bluetooth", "Devices_Enumeration", "Networking_Connectivity",
+  "Win32_System_Threading", "Win32_Graphics_Dwm",
   "Media_Control",
-  "Storage_Streams",
+  "Storage_Streams", "Storage_FileProperties",
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Storage_FileSystem",

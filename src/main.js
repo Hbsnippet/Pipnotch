@@ -20,7 +20,7 @@ const SIZES = {
   // Island sizes (v0.10b). Resting island = an EMPTY black capsule, like a phone's.
   // "line" (auto-hide) now looks the same as idle: the resting capsule.
   line: [120, 24],
-  home: [460, 200], // Home tab: your widgets (home.js)
+  home: [460, 244], // Home tab: your widgets (home.js)
   idle: [120, 24], // short + thin resting island (owner's pick)
   playing: [200, 24], // art left, waveform right (island "live activity")
   alert: [290, 24],
@@ -170,6 +170,7 @@ function render() {
     lastWantLevel = wantLevel;
     invoke("set_level_watch", { on: wantLevel });
   }
+  if (m !== lastMode) $(".action-note").textContent = "";
   if (m !== lastMode || SIZES[m].join() !== lastRect) {
     lastMode = m;
     lastRect = SIZES[m].join();
@@ -276,6 +277,17 @@ function setMedia(m) {
   // Keep only the current track's art. Keeping every track's art (each a big
   // base64 picture) grew memory forever. Rust resends art on every track change.
   if (m && m.art) state.art = { [m.track_id]: m.art };
+  if (m?.track_id !== state.media?.track_id) {
+    clearTimeout(skipTimer);
+    lyr.key = lyr.lines = null;
+    lyr.idx = -2;
+    $(".ly-now").textContent = $(".ly-next").textContent = "";
+    setWidgetLyric("");
+    if (!m?.duration_ms) {
+      $(".fill").style.width = "0";
+      $(".pos").textContent = $(".dur").textContent = "–:––";
+    }
+  }
   state.media = m;
   render();
 }
@@ -354,16 +366,47 @@ function tickProgress() {
 }
 requestAnimationFrame(tickProgress);
 
-document.querySelectorAll("[data-media]").forEach((btn) =>
-  btn.addEventListener("click", () => {
-    const action = btn.dataset.media;
-    // Flip the icon right away; the next update from Windows confirms it.
-    if (action === "toggle" && state.media) {
-      state.media.playing = !state.media.playing;
-      render();
+let noteTimer;
+function actionNote(message) {
+  const el = $(".action-note");
+  el.textContent = message;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => { el.textContent = ""; }, 2400);
+}
+
+let skipTimer;
+let mediaPending = false;
+async function controlMedia(action) {
+  const before = music();
+  if (!before || mediaPending) return;
+  mediaPending = true;
+  notch.classList.add("command-pending");
+  try {
+    if (!tauri) {
+      if (action === "toggle") setMedia({ ...before, playing: !before.playing });
+      else setMedia({ ...before, title: before.track_id === "x" ? "After Hours" : "Midnight Drive",
+        track_id: before.track_id === "x" ? "y" : "x", position_ms: 0, updated_at_ms: Date.now() });
+      return;
     }
-    invoke("media_control", { action });
-  })
+    await invoke("media_control", { action });
+    // Leave the play icon in sync with Windows. A media key can be delivered
+    // even when the current playlist has no next track.
+    if (action === "next" && music()?.track_id === before.track_id) {
+      clearTimeout(skipTimer);
+      skipTimer = setTimeout(() => {
+        if (music()?.track_id === before.track_id && ["home", "expanded"].includes(mode()))
+          actionNote("Track unchanged · Check the player queue");
+      }, 3000);
+    }
+  } catch {
+    actionNote("Playback unavailable · Check your player");
+  } finally {
+    mediaPending = false;
+    notch.classList.remove("command-pending");
+  }
+}
+document.querySelectorAll("[data-media]").forEach((btn) =>
+  btn.addEventListener("click", () => controlMedia(btn.dataset.media))
 );
 
 // ---------- Lyrics ----------

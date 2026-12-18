@@ -77,6 +77,9 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
                 continue;
             }
 
+            #[cfg(windows)]
+            crate::shortcuts::remember_foreground();
+
             // Every 2 s: move back to top-center if the screen setup changed.
             if tick.is_multiple_of(4) {
                 if let (Some(want), Ok(now)) = (target_position(&window), window.outer_position()) {

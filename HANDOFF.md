@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (v0.11.7: connect-your-accounts setup screen)_
+_Last updated: 2026-12-18 (Home shortcuts and Windows playback controls)_
 
 ## Done
 ### v0.1
@@ -776,3 +776,25 @@ _Last updated: 2026-12-18 (v0.11.7: connect-your-accounts setup screen)_
   NOT verified (owner's PC): thumbnail now updates after next/prev; animation smoothness in WebView2.
 - NEXT (owner asked, new session): Home "quick settings" (Wi-Fi, Bluetooth toggles, most-used
   windows/apps). Windows: WinRT `Windows.Devices.Radios` (Radio.SetStateAsync) for Wi-Fi/BT on/off.
+## Home shortcuts and Windows playback controls
+- Both music players use the same command. Windows can complete a GSMTC request with
+  false. In that case or on a failed request, send the matching Windows media key once.
+  On success, wake the media poller for fresh metadata. A delayed title never triggers
+  another automatic skip. After 3 seconds with the same track, show a queue hint.
+- Home is 460 × 244. The new footer leaves all three widget slots available.
+  Wi-Fi and Bluetooth show Windows connection details and open their respective Settings
+  pages. Home queries them independently on open and every 5 seconds while visible.
+  Windows privacy controls can limit the names shown. No permission changes are requested.
+- Recent apps shows up to four open executables. The existing 500 ms guard loop records
+  foreground window handles in memory. The current desktop fills gaps at startup.
+  Icons use Windows thumbnails with initials as a fallback. Windows may deny focus.
+- Chromium checks in tests/home.py use mocked Tauri commands. Run with Python Playwright
+  and Chromium. Windows cargo check --tests passed for x86_64-pc-windows-gnu on Linux.
+  Also checked 14 demo states in Chromium including the AI setup and approval cards.
+- Still needs Windows hardware testing. Try Next in both views with a queued playlist
+  and at its end. Check connected, disconnected and disabled radios, switch to a
+  minimized app and close an app while the row is visible.
+- Built an unsigned Windows x64 test ZIP with WebView2Loader.dll. GNU ld hit its
+  export limit on the extra cdylib, so the test build used a scratch copy with
+  crate-type = ["rlib"], tauri/custom-protocol, opt-level 0, LTO off and 16 codegen
+  units. App sources match the checkout. The normal Windows installer workflow is unchanged.

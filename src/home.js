@@ -114,6 +114,8 @@ function buildHome() {
     countWords(note);
   }
   home.drawnTasks = null;
+  // The first lyric can arrive before home.js builds the music card.
+  setWidgetLyric($(".ly-now").textContent);
   fillHome();
 }
 
@@ -137,7 +139,7 @@ function fillHome() {
         let pos = m.position_ms;
         if (m.playing && m.updated_at_ms > 0) pos += Date.now() - m.updated_at_ms;
         q(".wm-fill").style.width = `${Math.min(100, Math.max(0, (pos / m.duration_ms) * 100))}%`;
-      }
+      } else q(".wm-fill").style.width = "0";
     } else {
       q(".wm-title").textContent = "Nothing playing";
       q(".wm-artist").textContent = "Play something to see it here";
@@ -245,6 +247,89 @@ function pollStats(force) {
   invoke("sys_stats").then((s) => { home.stats = s; state.battery = s?.battery || null; fillHome(); }).catch(() => {});
 }
 
+// Each source refreshes independently so a slow Bluetooth query can't
+// hold up Wi-Fi or the app switcher.
+let shortcutsAt = 0;
+const checking = new Set();
+async function refreshApps() {
+  const apps = tauri ? await invoke("recent_apps") : demo
+    ? ["Code", "Spotify", "Chrome", "Explorer"].map((name, pid) => ({ name, pid })) : [];
+  const list = $(".app-list");
+  const key = JSON.stringify(apps);
+  if (list.dataset.key === key) return;
+  const caption = $(".recent span");
+  caption.textContent = "Recent apps";
+  list.dataset.key = key;
+  list.textContent = apps.length ? "" : "No open apps";
+  for (const { name, pid, icon } of apps) {
+    const button = document.createElement("button");
+    button.title = name;
+    button.onmouseenter = button.onfocus = () => { caption.textContent = name; };
+    button.onmouseleave = button.onblur = () => { caption.textContent = "Recent apps"; };
+    button.setAttribute("aria-label", "Switch to " + name);
+    button.textContent = name.slice(0, 2);
+    if (icon) {
+      const img = new Image();
+      img.alt = "";
+      img.onload = () => button.replaceChildren(img);
+      img.src = icon;
+    }
+    button.style.setProperty("--hue", [...name].reduce((n, c) => n + c.codePointAt(0), 0) % 360);
+    button.addEventListener("click", async () => {
+      try {
+        if (!tauri) return actionNote(name);
+        await invoke("switch_app", { pid });
+      } catch {
+        actionNote("Can’t switch to " + name);
+        refreshShortcut("apps");
+      }
+    });
+    list.append(button);
+  }
+}
+
+async function refreshRadio(kind) {
+  const button = document.querySelector('[data-radio="' + kind + '"]');
+  const data = tauri ? await invoke("connection", { kind })
+    : demo && { active: true, label: kind === "wifi" ? "Studio 5G" : "Headphones" };
+  const label = data?.label || "Unavailable";
+  button.querySelector("small").textContent = label;
+  button.classList.toggle("connected", !!data?.active);
+  button.title = label + " · Open " + (kind === "wifi" ? "Wi-Fi" : "Bluetooth") + " settings";
+}
+
+async function refreshShortcut(kind) {
+  if (checking.has(kind)) return;
+  checking.add(kind);
+  try {
+    if (kind === "apps") await refreshApps();
+    else await refreshRadio(kind);
+  } catch {
+    if (kind === "apps") {
+      $(".app-list").removeAttribute("data-key");
+      $(".app-list").textContent = "Unavailable";
+    } else {
+      const button = document.querySelector('[data-radio="' + kind + '"]');
+      button.classList.remove("connected");
+      button.querySelector("small").textContent = "Unavailable";
+      button.title = "Open Windows Settings";
+    }
+  } finally {
+    checking.delete(kind);
+  }
+}
+function refreshShortcuts() {
+  shortcutsAt = Date.now();
+  ["apps", "wifi", "bluetooth"].forEach(refreshShortcut);
+}
+document.querySelectorAll("[data-radio]").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (!tauri) return actionNote("Settings open on Windows");
+    invoke("connection_settings", { kind: button.dataset.radio })
+      .catch(() => actionNote("Couldn’t open Windows Settings"));
+  });
+});
+
 // Called from render() in main.js on every state change.
 function renderHome(m) {
   const showing = m === "home";
@@ -260,8 +345,10 @@ function renderHome(m) {
   fillHome();
   if (!home.ticker) {
     pollStats();
+    refreshShortcuts();
     home.ticker = setInterval(() => {
       fillHome();
+      if (Date.now() - shortcutsAt >= 5000 && !home.editing) refreshShortcuts();
       // Stats every ~1.5 s is plenty (each call costs a little CPU itself).
       if (Date.now() - home.statsAt > 1400) { home.statsAt = Date.now(); pollStats(); }
     }, 1000);
@@ -272,12 +359,7 @@ function renderHome(m) {
 homeRow.addEventListener("click", (e) => {
   const media = e.target.closest("[data-hm-media]");
   if (media) {
-    const action = media.dataset.hmMedia;
-    if (action === "toggle" && state.media) {
-      state.media.playing = !state.media.playing;
-      render();
-    }
-    invoke("media_control", { action });
+    controlMedia(media.dataset.hmMedia);
     return;
   }
   if (e.target.closest(".hm-custom")) { openCustomise(); return; }

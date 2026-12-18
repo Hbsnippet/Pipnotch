@@ -36,20 +36,31 @@ pub struct MediaState {
 /// Last state we sent, including the album art, so a freshly loaded frontend
 /// can ask for everything with `get_media`.
 #[derive(Default)]
-pub struct MediaCache(pub Mutex<Option<MediaState>>);
-
-#[tauri::command]
-pub fn get_media(app: AppHandle) -> Option<MediaState> {
-    app.state::<MediaCache>().0.lock().unwrap().clone()
+pub struct MediaCache {
+    current: Mutex<Option<MediaState>>,
+    worker: std::sync::OnceLock<std::thread::Thread>,
 }
 
 #[tauri::command]
-pub fn media_control(action: String) -> Result<(), String> {
-    platform::control(&action).map_err(|e| e.to_string())
+pub fn get_media(app: AppHandle) -> Option<MediaState> {
+    app.state::<MediaCache>().current.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub async fn media_control(app: AppHandle, action: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || platform::control(&action))
+        .await
+        .map_err(|e| e.to_string())??;
+    // Refresh after a click without increasing the idle polling rate.
+    if let Some(worker) = app.state::<MediaCache>().worker.get() {
+        worker.unpark();
+    }
+    Ok(())
 }
 
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
+        let _ = app.state::<MediaCache>().worker.set(std::thread::current());
         let mut last_sent: Option<MediaState> = None;
         let mut last_art: Option<(String, Option<String>)> = None;
         // Seconds left of "keep re-reading the art" after a song change, and a slow
@@ -115,9 +126,9 @@ pub fn start(app: AppHandle) {
 
             // Move (not copy) into the cache: the art string can be hundreds of KB,
             // and copying it every second was wasted work.
-            *app.state::<MediaCache>().0.lock().unwrap() = full;
+            *app.state::<MediaCache>().current.lock().unwrap() = full;
 
-            std::thread::sleep(std::time::Duration::from_millis(1000));
+            std::thread::park_timeout(std::time::Duration::from_millis(1000));
         }
     });
 }
@@ -195,13 +206,29 @@ mod platform {
         Ok(Some(format!("data:{mime};base64,{b64}")))
     }
 
-    pub fn control(action: &str) -> Result<()> {
-        let Some(s) = session()? else { return Ok(()) };
-        match action {
-            "toggle" => { s.TryTogglePlayPauseAsync()?.get()?; }
-            "next" => { s.TrySkipNextAsync()?.get()?; }
-            "previous" => { s.TrySkipPreviousAsync()?.get()?; }
-            _ => {}
+    pub fn control(action: &str) -> std::result::Result<(), String> {
+        use windows::Win32::UI::Input::KeyboardAndMouse::*;
+        let s = session().map_err(|_| "Player unavailable")?.ok_or("No active player")?;
+        let (request, key) = match action {
+            "next" => (s.TrySkipNextAsync(), VK_MEDIA_NEXT_TRACK),
+            "previous" => (s.TrySkipPreviousAsync(), VK_MEDIA_PREV_TRACK),
+            "toggle" => (s.TryTogglePlayPauseAsync(), VK_MEDIA_PLAY_PAUSE),
+            _ => return Err("Unknown playback command".into()),
+        };
+        // Completing the WinRT operation doesn't mean the player accepted it.
+        // Never send a second skip just because metadata is slow to update.
+        if request.and_then(|op| op.get()).unwrap_or(false) {
+            return Ok(());
+        }
+        let input = |flags| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT { wVk: key, dwFlags: flags, ..Default::default() },
+            },
+        };
+        let keys = [input(KEYEVENTF_EXTENDEDKEY), input(KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)];
+        if unsafe { SendInput(&keys, std::mem::size_of::<INPUT>() as i32) } != 2 {
+            return Err("Windows blocked the media key".into());
         }
         Ok(())
     }
@@ -213,5 +240,5 @@ mod platform {
     pub type Result<T> = std::result::Result<T, String>;
     pub fn read() -> Result<Option<MediaState>> { Ok(None) }
     pub fn read_art() -> Result<Option<String>> { Ok(None) }
-    pub fn control(_action: &str) -> Result<()> { Ok(()) }
+    pub fn control(_action: &str) -> Result<()> { Err("Requires Windows".into()) }
 }

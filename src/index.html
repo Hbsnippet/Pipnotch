@@ -10,6 +10,7 @@
        idle / playing / alert / counting / expanded / timer / clip / phone / tools / approval -->
   <div id="notch" class="idle">
 
+    <div class="action-note" role="status"></div>
     <!-- Collapsed: just the time, or art + bars when music plays -->
     <div class="view compact">
       <img class="mini-art" alt="" />
@@ -44,6 +45,17 @@
          Right-click the open notch → "Customise Home" opens the picker (.hm-edit). -->
     <div class="view home">
       <div class="hm-row"></div>
+      <div class="shortcuts">
+        <button data-radio="wifi">
+          <svg viewBox="0 0 24 24"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 16a5.5 5.5 0 0 1 7 0M12 20h.01"/></svg>
+          <span>Wi-Fi<small>Checking…</small></span>
+        </button>
+        <button data-radio="bluetooth">
+          <svg viewBox="0 0 24 24"><path d="m6 6 12 11-6 5V2l6 5L6 18"/></svg>
+          <span>Bluetooth<small>Checking…</small></span>
+        </button>
+        <div class="recent"><span>Recent apps</span><div class="app-list">Checking…</div></div>
+      </div>
       <div class="hm-edit">
         <div class="he-head">
           <b>Customise Home</b><span class="he-count"></span>

@@ -17,6 +17,7 @@ mod phone;
 mod settings;
 mod shot;
 mod system;
+mod shortcuts;
 mod usage;
 
 use std::sync::Arc;
@@ -79,6 +80,10 @@ pub fn run() {
             phone::phone_start,
             usage::usage_read,
             system::sys_stats,
+            shortcuts::connection,
+            shortcuts::recent_apps,
+            shortcuts::switch_app,
+            shortcuts::connection_settings,
             system::open_settings,
             system::quit_app,
             claude_connect::claude_connect,
