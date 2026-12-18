@@ -608,7 +608,7 @@ _Last updated: 2026-12-18 (v0.10: island look, Home tab with widgets, right-clic
   (c) token renewal racing with a running Claude Code could log the CLI out (rare).
 
 ## v0.11.1: owner's test of v0.11 (thick island, no gear, Claude still "expired")
-- Island thinner: resting 150×26 (was 124×34), playing 230×26, art 18px, waveform 13px tall.
+- Island short + thin (owner picked): resting 120×24, playing 200×24, timer 170×24, alert 290×24.
 - Header right side: battery % (laptops only, replaces the time there) + **gear button** → same
   menu as right-click (Customise Home / Settings / Quit). Battery polled once a minute while open.
 - Claude desktop login: likely cause found: Electron apps usually DON'T encrypt cookies, so the

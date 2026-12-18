@@ -19,18 +19,18 @@ const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
 const SIZES = {
   // Island sizes (v0.10b). Resting island = an EMPTY black capsule, like a phone's.
   // "line" (auto-hide) now looks the same as idle: the resting capsule.
-  line: [150, 26],
+  line: [120, 24],
   home: [460, 200], // Home tab: your widgets (home.js)
-  idle: [150, 26], // thin resting island (owner: 34px was too thick)
-  playing: [230, 26], // art left, waveform right (island "live activity")
-  alert: [300, 26],
+  idle: [120, 24], // short + thin resting island (owner's pick)
+  playing: [200, 24], // art left, waveform right (island "live activity")
+  alert: [290, 24],
   expanded: [460, 140],
   tools: [460, 164], // grows when "More" shows all tools (see toolLayout)
   timer: [460, 200], // timer left + to-do list right
   clip: [460, 184],
   phone: [460, 196],
   usage: [460, 200],
-  counting: [190, 26],
+  counting: [170, 24],
   approval: [480, 124],
 };
 
