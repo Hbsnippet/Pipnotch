@@ -1017,9 +1017,11 @@ function renderUsage(m) {
   // Footer says where Claude's % comes from (claude_login.rs asks Anthropic with
   // your Claude Code login; everything else is read from log files on this PC).
   $(".us-foot").textContent = {
-    ok: "Claude % live from your Claude login · rest from logs on this PC",
-    expired: "Claude login expired · open Claude Code once to renew it",
-    none: "Log in to terminal Claude Code once for the real Claude %",
+    desktop: "Live % from your Claude app login · updates every 2 min",
+    ok: "Live % from your Claude Code login · updates every 2 min",
+    locked: "Claude app is busy · live % shows after it restarts once",
+    expired: "Claude login expired · open Claude once to log in again",
+    none: "Log in to the Claude app for your real Claude %",
     failed: "Couldn't reach Claude for live % · showing estimates",
   }[d.login] || "Checking your Claude login…"; // "" = first check still running
   const passed = (Date.now() - usage.at) / 1000; // time since Rust measured

@@ -67,7 +67,7 @@ pub struct Tool {
 pub struct Usage {
     pub now: i64,
     pub tools: Vec<Tool>,
-    /// Claude login check (claude_login.rs): "ok", "none", "expired", "failed" or "".
+    /// Claude login check (claude_login.rs): "ok", "desktop", "locked", "none", "expired", "failed" or "".
     pub login: &'static str,
 }
 
@@ -76,9 +76,11 @@ pub async fn usage_read(app: tauri::AppHandle) -> Usage {
     // The online Claude % check (claude_login.rs) can take up to 10 s, so it must NOT
     // hold up the tab (v0.9 bug: the tab sat "loading" until it finished). Show the log
     // numbers now; when the check is done, "claude-limits" makes the tab read again.
-    if crate::claude_login::due(now()) {
+    // Same for Codex's real limits (codex_login.rs).
+    if crate::claude_login::due(now()) || crate::codex_login::due(now()) {
         std::thread::spawn(move || {
             crate::claude_login::refresh(&claude_dir(&home_dir()), now());
+            crate::codex_login::refresh(&home_dir(), now());
             let _ = tauri::Emitter::emit(&app, "claude-limits", ());
         });
     }
@@ -229,11 +231,10 @@ fn guess_meters(t: &mut Tool, mut items: Vec<(i64, u64)>, now: i64) {
 
 fn codex(home: &Path, now: i64) -> Tool {
     let mut t = Tool { id: "codex".into(), name: "Codex".into(), ..Default::default() };
-    let root = std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".codex"))
-        .join("sessions");
-    if !root.is_dir() {
+    let codex_dir = crate::codex_login::codex_home(home);
+    let root = codex_dir.join("sessions");
+    // Logged-in Codex (auth.json) counts as installed even before its first session.
+    if !root.is_dir() && !codex_dir.join("auth.json").is_file() {
         return t;
     }
     t.found = true;
@@ -270,6 +271,10 @@ fn codex(home: &Path, now: i64) -> Tool {
             let label = if mins >= 24 * 60 { "week".into() } else { format!("{}h", (mins / 60).max(1)) };
             put_real(&mut t, label, pct, reset_at, now);
         }
+    }
+    // Live numbers from OpenAI (codex_login.rs) are the freshest: they win.
+    for (label, pct, reset_at) in crate::codex_login::last().0 {
+        put_real(&mut t, label, pct, reset_at, now);
     }
     t
 }

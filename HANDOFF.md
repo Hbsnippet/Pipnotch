@@ -578,3 +578,31 @@ _Last updated: 2026-12-18 (v0.10: island look, Home tab with widgets, right-clic
   menu (WebView2 menu must not appear), album-art colour on real art, bounce feel, island position.
 - Ideas next (from the inspo): file shelf (drop files, drag out), weather, GitHub heatmap,
   markets, Bluetooth device batteries, Alt+Space search, dev servers list, calendar events.
+
+## v0.11: REAL Claude + Codex limits for normal users (owner: "people use the Claude desktop app and Codex")
+- Owner's screenshot (old build): Claude "login expired", Codex bars were guesses ("learning").
+- Research (open-source usage meters' source + openai/codex source) → three live sources now:
+  1. **Claude desktop app login** (`claude_desktop.rs`, Windows): `%APPDATA%\Claude\Network\Cookies`
+     (or `Cookies`, or Store-app package folder) copied to %TEMP%, `sessionKey` cookie for claude.ai,
+     decrypted with the AES key from `Local State` (`os_crypt.encrypted_key`, DPAPI) → AES-256-GCM.
+     Then `GET claude.ai/api/organizations` (org with "chat" capability) → `/organizations/{uuid}/usage`.
+     Key kept in memory only. If the app holds the file locked → footer "Claude app is busy…".
+  2. **Terminal Claude Code login** (`claude_login.rs`): `api/oauth/usage?cedar_ember=1` (+ fallback
+     without), and now RENEWS an expired token: POST `https://platform.claude.com/v1/oauth/token`
+     (form: grant_type=refresh_token, refresh_token, client_id 9d1c250a-…) and writes the new
+     accessToken/refreshToken/expiresAt back into `.credentials.json` (temp file + rename, rest kept).
+  3. status line → log guesses (unchanged).
+- **Codex** (`codex_login.rs`): `GET https://chatgpt.com/backend-api/wham/usage` with
+  `tokens.access_token` + `ChatGPT-Account-Id: tokens.account_id` from `~/.codex/auth.json` →
+  `rate_limit.primary_window/secondary_window {used_percent, reset_at, limit_window_seconds}`.
+  These win over the rollout log numbers. Codex counts as installed if auth.json exists.
+- Shared `claude_login::curl(config)` (stdin config, no console window) + `safe()` value check.
+- Both checked every 2 min while the usage tab is open (10 min after errors) and once at startup.
+- Verified here: Windows `cargo check`/clippy clean (old approvals.rs doc warning only),
+  `cargo test --release` 26 pass (cookie decrypt, org pick, token renewal parse, Codex parse).
+- NOT verified (owner's PC, network blocked here): all real calls. Test: open usage tab with the
+  Claude desktop app logged in → footer "Live % from your Claude app login", bars without "~";
+  Codex logged in → real 5h/week %. Risks: (a) the app may lock its cookie file while running
+  (then it works after a Claude app restart while Notchy runs, or if Notchy starts first);
+  (b) Cloudflare may block curl to claude.ai (would show "Couldn't reach Claude…");
+  (c) token renewal racing with a running Claude Code could log the CLI out (rare).

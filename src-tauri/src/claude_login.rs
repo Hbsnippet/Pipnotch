@@ -1,21 +1,24 @@
-// Real Claude plan % (5h + week) straight from Anthropic, using the login that
-// Claude Code already saved on this PC. Works even when you only chat in the
-// desktop app, as long as terminal Claude Code was logged in once.
+// Real Claude plan % (5h + week) straight from Anthropic. v0.11: three sources, best first:
 //
-// How: read `accessToken` from ~/.claude/.credentials.json ("claudeAiOauth"), then
-//   GET https://api.anthropic.com/api/oauth/usage
-//   Authorization: Bearer <token>, anthropic-beta: oauth-2025-04-20
-// → {"five_hour":{"utilization":26.0,"resets_at":"2026-…Z"},"seven_day":{…}}
-// This endpoint is UNOFFICIAL (used by Claude Code's own /usage screen). If it
-// changes, we just fall back to the status line / guesses.
+// 1. The Claude DESKTOP app's login (Windows, claude_desktop.rs): its claude.ai
+//    `sessionKey` → GET https://claude.ai/api/organizations (pick the chat org) →
+//    GET /api/organizations/{uuid}/usage. Same numbers as claude.ai Settings → Usage.
+//    Most users only have the desktop app, so this comes first.
+// 2. Terminal Claude Code's login, ~/.claude/.credentials.json ("claudeAiOauth"):
+//    GET https://api.anthropic.com/api/oauth/usage?cedar_ember=1
+//    (Authorization: Bearer, anthropic-beta: oauth-2025-04-20). When the access token
+//    has expired we RENEW it ourselves (POST platform.claude.com/v1/oauth/token, the
+//    same call Claude Code makes) and save the new tokens back into the same file, so
+//    Claude Code keeps working with them. Before v0.11 we only said "expired".
+// 3. (usage.rs) the status line, then guesses from the log files.
 //
-// Safety rules:
-// - We only READ the credentials file. We never refresh the token ourselves: refresh
-//   tokens are single-use, so refreshing without saving would log Claude Code out.
-//   When the token has expired we say so; running Claude Code once renews it.
-// - The token goes to curl through stdin (`-K -`), never on the command line, so
-//   other programs can't see it in the process list. Nothing else is sent.
-// - Asked at most every 2 minutes (10 minutes after an error / "too many requests").
+// Both answers look like {"five_hour":{"utilization":26.0,"resets_at":"…Z"},"seven_day":{…}}.
+// These endpoints are UNOFFICIAL (the apps' own usage screens use them; open-source
+// usage meters use them too). If they change, we fall back to the next source.
+//
+// Safety: logins are only READ from this PC and only sent to the service they belong to
+// (claude.ai / anthropic.com). Secrets go to curl through stdin (`-K -`), never on the
+// command line. Asked at most every 2 minutes (10 after an error).
 
 use crate::usage::{reset_time, set_live, ClaudeLive};
 use serde_json::Value;
@@ -31,7 +34,9 @@ const AFTER_ERROR: i64 = 600;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Login {
     Unknown, // not tried yet
-    Ok,      // real numbers from your login
+    Ok,      // real numbers from terminal Claude Code's login
+    Desktop, // real numbers from the Claude desktop app's login
+    Locked,  // desktop app found but its login file is busy, and no terminal login
     NoFile,  // no credentials file (terminal Claude Code never logged in here)
     Expired, // token too old: open Claude Code once to renew it
     Failed,  // offline, server said no, or the answer changed shape
@@ -42,6 +47,8 @@ impl Login {
         match self {
             Login::Unknown => "",
             Login::Ok => "ok",
+            Login::Desktop => "desktop",
+            Login::Locked => "locked",
             Login::NoFile => "none",
             Login::Expired => "expired",
             Login::Failed => "failed",
@@ -77,9 +84,9 @@ pub fn refresh(claude_dir: &Path, now: i64) -> Login {
         s.next_try = now + 30;
     }
     let (result, wait) = match ask(claude_dir, now) {
-        Ok(live) => {
+        Ok((live, from)) => {
             set_live(live);
-            (Login::Ok, EVERY)
+            (from, EVERY)
         }
         Err(Login::Failed) => (Login::Failed, AFTER_ERROR),
         Err(other) => (other, EVERY), // NoFile/Expired: cheap to re-check (just a file read)
@@ -101,6 +108,7 @@ pub fn at_startup(app: &tauri::AppHandle) {
         STATE.lock().unwrap_or_else(|e| e.into_inner()).next_try = 0;
         let now = crate::usage::now();
         let result = refresh(&crate::usage::claude_dir(&crate::usage::home_dir()), now);
+        crate::codex_login::refresh(&crate::usage::home_dir(), now);
         let _ = tauri::Emitter::emit(app, "claude-limits", ());
         if result != Login::Failed {
             return;
@@ -109,13 +117,159 @@ pub fn at_startup(app: &tauri::AppHandle) {
     }
 }
 
-fn ask(claude_dir: &Path, now: i64) -> Result<ClaudeLive, Login> {
-    let text = std::fs::read_to_string(claude_dir.join(".credentials.json"))
-        .map_err(|_| Login::NoFile)?;
-    let token = token_from(&text, now)?;
-    let body = fetch(&token).ok_or(Login::Failed)?;
-    let v: Value = serde_json::from_str(&body).map_err(|_| Login::Failed)?;
-    parse_usage(&v).ok_or(Login::Failed)
+fn ask(claude_dir: &Path, now: i64) -> Result<(ClaudeLive, Login), Login> {
+    // 1. Claude desktop app.
+    let desk = crate::claude_desktop::session_key();
+    if let Ok(key) = &desk {
+        match web_usage(key) {
+            Ok(live) => return Ok((live, Login::Desktop)),
+            Err(true) => crate::claude_desktop::forget(), // logged out: re-read the file next time
+            Err(false) => {}
+        }
+    }
+    // 2. Terminal Claude Code.
+    match oauth(claude_dir, now) {
+        Ok(live) => Ok((live, Login::Ok)),
+        Err(Login::NoFile) if desk == Err(crate::claude_desktop::Miss::Locked) => Err(Login::Locked),
+        Err(Login::NoFile) if desk.is_ok() => Err(Login::Failed),
+        Err(e) => Err(e),
+    }
+}
+
+/// claude.ai with the desktop app's session key. Err(true) = the key is no longer valid.
+fn web_usage(key: &str) -> Result<ClaudeLive, bool> {
+    if !safe(key) {
+        return Err(false);
+    }
+    let get = |path: &str| {
+        curl(&format!(
+            "url = \"https://claude.ai/api/{path}\"\n\
+             header = \"Cookie: sessionKey={key}\"\n\
+             header = \"Accept: application/json\"\n\
+             header = \"User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\"\n"
+        ))
+    };
+    let (code, body) = get("organizations").ok_or(false)?;
+    if code == 401 || code == 403 {
+        return Err(true);
+    }
+    let orgs: Value = serde_json::from_str(&body).map_err(|_| false)?;
+    let org = pick_org(&orgs).ok_or(false)?;
+    if !safe(&org) {
+        return Err(false);
+    }
+    let (mut code, mut body) = get(&format!("organizations/{org}/usage?cedar_ember=1")).ok_or(false)?;
+    if code == 400 || code == 403 {
+        (code, body) = get(&format!("organizations/{org}/usage")).ok_or(false)?;
+    }
+    if code != 200 {
+        return Err(code == 401);
+    }
+    let v: Value = serde_json::from_str(&body).map_err(|_| false)?;
+    parse_usage(&v).ok_or(false)
+}
+
+/// The organization that has the chat plan (people can also have API-only orgs).
+pub fn pick_org(orgs: &Value) -> Option<String> {
+    let list = orgs.as_array()?;
+    let caps = |o: &Value| -> Vec<String> {
+        o["capabilities"].as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect()).unwrap_or_default()
+    };
+    let chat = list.iter().find(|o| caps(o).iter().any(|c| c == "chat"));
+    chat.or_else(|| list.first())?["uuid"].as_str().map(String::from)
+}
+
+fn oauth(claude_dir: &Path, now: i64) -> Result<ClaudeLive, Login> {
+    let path = claude_dir.join(".credentials.json");
+    let text = std::fs::read_to_string(&path).map_err(|_| Login::NoFile)?;
+    let mut token = match token_from(&text, now) {
+        Ok(t) => t,
+        Err(Login::Expired) => renew(&path, now).ok_or(Login::Expired)?,
+        Err(e) => return Err(e),
+    };
+    let mut renewed = false;
+    loop {
+        let (code, body) = fetch_oauth_usage(&token).ok_or(Login::Failed)?;
+        if code == 200 {
+            let v: Value = serde_json::from_str(&body).map_err(|_| Login::Failed)?;
+            return parse_usage(&v).ok_or(Login::Failed);
+        }
+        // Token refused although the file said it's still fresh: renew once.
+        if code == 401 && !renewed {
+            renewed = true;
+            token = renew(&path, now).ok_or(Login::Expired)?;
+            continue;
+        }
+        return Err(if code == 401 { Login::Expired } else { Login::Failed });
+    }
+}
+
+fn fetch_oauth_usage(token: &str) -> Option<(u16, String)> {
+    let get = |q: &str| {
+        curl(&format!(
+            "url = \"https://api.anthropic.com/api/oauth/usage{q}\"\n\
+             header = \"Authorization: Bearer {token}\"\n\
+             header = \"anthropic-beta: oauth-2025-04-20\"\n\
+             header = \"Accept: application/json\"\n\
+             header = \"User-Agent: claude-cli/2.1.0 (external, cli)\"\n"
+        ))
+    };
+    let r = get("?cedar_ember=1")?;
+    if r.0 == 400 || r.0 == 403 {
+        return get("");
+    }
+    Some(r)
+}
+
+/// Renews an expired Claude Code login and saves the new tokens into the same file
+/// (keeping everything else in it), like Claude Code itself does. Returns the new token.
+fn renew(path: &Path, now: i64) -> Option<String> {
+    // Read again right before: Claude Code may have renewed it a moment ago.
+    let text = std::fs::read_to_string(path).ok()?;
+    if let Ok(t) = token_from(&text, now) {
+        return Some(t);
+    }
+    let mut v: Value = serde_json::from_str(&text).ok()?;
+    let refresh = v["claudeAiOauth"]["refreshToken"].as_str()?.to_string();
+    if !safe(&refresh) {
+        return None;
+    }
+    let (code, body) = curl(&format!(
+        "url = \"https://platform.claude.com/v1/oauth/token\"\n\
+         data = \"grant_type=refresh_token&refresh_token={refresh}&client_id={CLIENT_ID}\"\n\
+         header = \"Accept: application/json\"\n"
+    ))?;
+    if code != 200 {
+        return None;
+    }
+    let (access, new_refresh, expires_at) = parse_renewal(&serde_json::from_str(&body).ok()?, now)?;
+    let o = &mut v["claudeAiOauth"];
+    o["accessToken"] = Value::from(access.clone());
+    if let Some(r) = new_refresh {
+        o["refreshToken"] = Value::from(r);
+    }
+    o["expiresAt"] = Value::from(expires_at);
+    // Write a temp file next to it, then swap, so the file is never half-written.
+    let tmp = path.with_extension("json.notchy-tmp");
+    std::fs::write(&tmp, serde_json::to_string(&v).ok()?).ok()?;
+    std::fs::rename(&tmp, path).ok()?;
+    Some(access)
+}
+
+/// Claude Code's public OAuth client id (same for every install).
+const CLIENT_ID: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
+
+/// {access_token, refresh_token?, expires_in} → (token, new refresh token, expiresAt in ms).
+pub fn parse_renewal(v: &Value, now: i64) -> Option<(String, Option<String>, i64)> {
+    let access = v["access_token"].as_str().filter(|t| safe(t))?.to_string();
+    let refresh = v["refresh_token"].as_str().filter(|t| safe(t)).map(String::from);
+    let secs = v["expires_in"].as_i64().unwrap_or(3600);
+    Some((access, refresh, (now + secs) * 1000))
+}
+
+/// A value we put inside a quoted curl config line must not be able to break out of it.
+pub fn safe(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.~".contains(c))
 }
 
 /// Picks the access token out of the credentials file; Expired if it's past expiresAt
@@ -125,7 +279,7 @@ fn token_from(text: &str, now: i64) -> Result<String, Login> {
     let o = &v["claudeAiOauth"];
     let token = o["accessToken"].as_str().filter(|t| !t.is_empty()).ok_or(Login::NoFile)?;
     // A token with odd characters can't be put in a curl config line safely.
-    if token.chars().any(|c| c == '"' || c == '\\' || c.is_control() || c.is_whitespace()) {
+    if !safe(token) {
         return Err(Login::Failed);
     }
     if let Some(ms) = o["expiresAt"].as_i64() {
@@ -143,9 +297,10 @@ pub fn parse_usage(v: &Value) -> Option<ClaudeLive> {
     (live.five.is_some() || live.week.is_some()).then_some(live)
 }
 
-/// Runs curl (built into Windows 10/11, same one the status line uses). Returns the
-/// body only for HTTP 200.
-fn fetch(token: &str) -> Option<String> {
+/// Runs curl (built into Windows 10/11, same one the status line uses) with a config
+/// given through stdin (so secrets never show on the command line).
+/// Returns (HTTP status, body). Also used by codex_login.rs.
+pub fn curl(config: &str) -> Option<(u16, String)> {
     let exe = if cfg!(windows) { "curl.exe" } else { "curl" };
     let mut cmd = Command::new(exe);
     cmd.args(["-s", "-m", "10", "-K", "-", "-w", "\n%{http_code}"])
@@ -158,17 +313,11 @@ fn fetch(token: &str) -> Option<String> {
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no black console flash
     }
     let mut child = cmd.spawn().ok()?;
-    let config = format!(
-        "url = \"https://api.anthropic.com/api/oauth/usage\"\n\
-         header = \"Authorization: Bearer {token}\"\n\
-         header = \"anthropic-beta: oauth-2025-04-20\"\n\
-         header = \"Accept: application/json\"\n"
-    );
     child.stdin.take()?.write_all(config.as_bytes()).ok()?; // stdin closes here
     let out = child.wait_with_output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     let (body, code) = text.rsplit_once('\n')?;
-    (code.trim() == "200").then(|| body.to_string())
+    Some((code.trim().parse().ok()?, body.to_string()))
 }
 
 #[cfg(test)]
@@ -198,5 +347,18 @@ mod tests {
         assert_eq!(token_from(&f((now - 10) * 1000), now), Err(Login::Expired));
         assert_eq!(token_from("{}", now), Err(Login::NoFile));
         assert_eq!(token_from(r#"{"claudeAiOauth":{"accessToken":"a\"b"}}"#, now), Err(Login::Failed));
+    }
+
+    #[test]
+    fn login_picks_chat_org_and_renewal() {
+        let orgs: Value = serde_json::from_str(
+            r#"[{"uuid":"api-1","capabilities":["api"]},{"uuid":"chat-2","capabilities":["chat","claude_pro"]}]"#,
+        )
+        .unwrap();
+        assert_eq!(pick_org(&orgs).as_deref(), Some("chat-2"));
+        let r: Value = serde_json::json!({"access_token":"sk-ant-oat01-new","refresh_token":"sk-ant-ort01-r","expires_in":28800});
+        assert_eq!(parse_renewal(&r, 1000), Some(("sk-ant-oat01-new".into(), Some("sk-ant-ort01-r".into()), 29_800_000)));
+        assert!(parse_renewal(&serde_json::json!({"access_token":"bad\"x"}), 0).is_none());
+        assert!(!safe("a b") && !safe("a\"b") && safe("sk-ant-oat01-AZ_az09"));
     }
 }

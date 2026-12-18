@@ -28,8 +28,10 @@ qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 # Clip tab: read/write the clipboard (text + screenshot pictures).
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 sysinfo = { version = "0.40.5", default-features = false, features = ["system", "network"] }
+aes-gcm = "0.10"  # decrypt the Claude desktop app's saved login (claude_desktop.rs)
 
 [target.'cfg(windows)'.dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }  # read the Claude desktop app's cookie file
 windows = { version = "0.61", features = [
   "Foundation",
   "Media_Control",
@@ -39,6 +41,7 @@ windows = { version = "0.61", features = [
   "Win32_Storage_FileSystem",
   "Win32_System_DataExchange",
   "Win32_System_Power",
+  "Win32_Security_Cryptography",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_WindowsAndMessaging",
 ] }
