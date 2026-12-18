@@ -10,8 +10,13 @@
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Open the sign-in window (or focus it if already open) and watch for the login.
+///
+/// MUST be `async`: on Windows, making a new window inside a normal (sync) command
+/// freezes the app (Tauri/WebView2 deadlock). That was the owner's bug: the sign-in
+/// window stayed white and couldn't even be closed. Async commands run off the main
+/// thread, so the window can be built safely.
 #[tauri::command]
-pub fn claude_connect(app: AppHandle) {
+pub async fn claude_connect(app: AppHandle) {
     if let Some(w) = app.get_webview_window("claude-login") {
         let _ = w.set_focus();
         return;

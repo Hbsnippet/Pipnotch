@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (v0.10: island look, Home tab with widgets, right-click menu)_
+_Last updated: 2026-12-18 (v0.11.4: sign-in/settings window freeze fixed, hover intent)_
 
 ## Done
 ### v0.1
@@ -671,3 +671,22 @@ _Last updated: 2026-12-18 (v0.10: island look, Home tab with widgets, right-clic
 - Verified here: Windows cargo check/clippy clean, `cargo test --release` 27 pass, `?demo=usage-connect`
   shows the button. NOT verified (owner's PC): the sign-in window grabs the cookie, saved login
   survives restart, hover feels right, settings still blank or not.
+
+## v0.11.4: white "Sign in to Claude" window froze + couldn't close; notch opens when passing by
+- ROOT CAUSE of BOTH blank windows (Sign in to Claude AND Settings from the notch gear): the
+  commands `claude_connect` and `open_settings` were normal (sync) Tauri commands that build a
+  new window. On Windows that deadlocks (known Tauri/WebView2 issue): window stays white, can't
+  be closed, taskbar icon stuck. Now both are `async fn`. RULE: any command that opens a window
+  must be `async`. (Tray "Settings…" was never affected: it isn't a command.)
+- Hover "opens when I go close": the 120×24 pill sits over the browser tab strip, so the mouse
+  sweeps across it. `hover.rs` `counts_as_inside`: the small pill only counts as hovered when
+  the mouse moves < 14 px per 30 ms tick (slowing down on it), then the normal 150 ms delay.
+  Big open panels skip the check. Test `hover_intent`.
+- Codex has NO connect button on purpose: it reads Codex's own login file (`~/.codex/auth.json`)
+  and is already live (owner confirmed). Claude needs the button only because the Claude app
+  locks its login file.
+- Verified here: Windows cargo check/clippy clean, `cargo test --release` 28 pass, JS parses.
+- NOT verified (owner's PC): sign-in window loads claude.ai and closes itself after login;
+  gear → Settings opens normally; hover feel. Sign-in tip: Google login may be refused inside an
+  app window (Google's rule); use email. If the email sends a LINK only (opens in Chrome, not in
+  Notchy's window), report it: next step would be a "paste code"/other route.

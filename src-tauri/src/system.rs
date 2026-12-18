@@ -117,8 +117,10 @@ fn battery() -> Option<Battery> {
 }
 
 /// Right-click menu on the notch → "Settings".
+/// `async` on purpose: building a window inside a sync command deadlocks on Windows
+/// (that's why Settings opened as a blank white window from the notch's gear).
 #[tauri::command]
-pub fn open_settings(app: AppHandle) {
+pub async fn open_settings(app: AppHandle) {
     crate::settings::open_window(&app);
 }
 
