@@ -89,7 +89,12 @@ pub fn refresh(claude_dir: &Path, now: i64) -> Login {
             (from, EVERY)
         }
         Err(Login::Failed) => (Login::Failed, AFTER_ERROR),
-        Err(other) => (other, EVERY), // NoFile/Expired: cheap to re-check (just a file read)
+        // Expired = our token renewal didn't take. Each renewal attempt spends the
+        // single-use refresh token, so DON'T retry every 2 min (risks logging the
+        // terminal CLI out, and the renewal endpoint 429s). Wait the long time.
+        Err(Login::Expired) => (Login::Expired, AFTER_ERROR),
+        // Locked = the desktop app has its cookie file open; cheap to try again soon.
+        Err(other) => (other, EVERY),
     };
     let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
     s.next_try = now + wait;

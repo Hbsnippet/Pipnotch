@@ -631,3 +631,20 @@ _Last updated: 2026-12-18 (v0.10: island look, Home tab with widgets, right-clic
 - Verified here: Windows clippy clean, tests pass, `?demo=lyrics` screenshot, no JS errors.
 - NOT verified (owner's PC): real peak meter, lrclib reachable/timing feel. lrclib.net is blocked in
   the cloud sandbox, so the real lookup is untested.
+
+## v0.11.2: Claude usage still "expired" on owner's PC — debug log showed the real cause
+- Owner's %TEMP%\notchy-claude-debug.txt showed, every check:
+  - "found app data: …\AppData\Roaming\Claude" ✓ (desktop app IS detected)
+  - "Network\Cookies: can't copy (… being used by another process. os error 32)" → Miss::Locked
+  - "terminal Claude Code login renewal: HTTP 429" (rate-limited; refresh token is single-use)
+- Fix 1 (`claude_desktop.rs`): the Claude app holds its cookie DB with an EXCLUSIVE lock, so
+  `std::fs::copy` fails. Now `shared_copy()` opens it with CreateFileW + FILE_SHARE_READ|WRITE|DELETE
+  (how all Chromium cookie readers do it) and also copies the `-wal` sidecar (newest rows).
+- Fix 2 (`claude_login.rs`): on Expired, back off to 10 min (AFTER_ERROR) instead of 2 min — each
+  renewal spends the single-use refresh token (429, and could log the terminal CLI out). Once the
+  desktop login works (fix 1), the terminal renewal path isn't needed for desktop-app users.
+- Verified here: Windows cargo check/clippy clean, `cargo test --release` 27 pass.
+- NOT verified (owner's PC, cloud can't reach claude.ai): that shared_copy reads the locked DB and
+  the sessionKey cookie decrypts. NEXT debug log should show "claude.ai organizations: HTTP 200"
+  then "claude.ai usage: HTTP 200", footer "Live % from your Claude app login". If it shows
+  "sessionKey row: value N chars…" lines instead, the cookie layout differs — send that log.

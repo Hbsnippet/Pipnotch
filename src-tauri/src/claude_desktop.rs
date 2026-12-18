@@ -155,11 +155,21 @@ fn dpapi_decrypt(data: &[u8]) -> Option<Vec<u8>> {
 
 #[cfg(windows)]
 fn from_db(db: &std::path::Path, key: Option<&[u8]>) -> Result<String, Miss> {
-    // Work on a copy: the running app keeps the database open.
+    // Work on a copy: the running app keeps the database open. A normal copy fails
+    // because the app has it exclusively ("os error 32"), so we open it in SHARED-read
+    // mode (FILE_SHARE_READ|WRITE|DELETE) the way other cookie readers do.
     let tmp = std::env::temp_dir().join(format!("notchy-ck-{}.db", std::process::id()));
-    if let Err(e) = std::fs::copy(db, &tmp) {
-        note(&format!("{}: can't copy ({e})", db.display()));
-        return Err(Miss::Locked);
+    match shared_copy(db, &tmp) {
+        Ok(_) => {}
+        Err(e) => {
+            note(&format!("{}: can't read locked file ({e})", db.display()));
+            return Err(Miss::Locked);
+        }
+    }
+    // SQLite also writes a -wal sidecar with the newest rows; copy it too if present.
+    let wal = db.with_file_name(format!("{}-wal", db.file_name().unwrap().to_string_lossy()));
+    if wal.is_file() {
+        let _ = shared_copy(&wal, &tmp.with_file_name(format!("{}-wal", tmp.file_name().unwrap().to_string_lossy())));
     }
     let result = (|| {
         let conn = rusqlite::Connection::open_with_flags(&tmp, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -192,7 +202,40 @@ fn from_db(db: &std::path::Path, key: Option<&[u8]>) -> Result<String, Miss> {
         Err(Miss::NoLogin)
     })();
     let _ = std::fs::remove_file(&tmp);
+    let _ = std::fs::remove_file(tmp.with_file_name(format!("{}-wal", tmp.file_name().unwrap().to_string_lossy())));
     result
+}
+
+/// Copies a file that another program holds open, by opening it with CreateFileW in
+/// full share mode (read/write/delete). A plain std copy fails on a locked file.
+#[cfg(windows)]
+fn shared_copy(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::io::FromRawHandle;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::GENERIC_READ;
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+        FILE_FLAGS_AND_ATTRIBUTES,
+    };
+    let wide: Vec<u16> = src.as_os_str().encode_wide().chain([0]).collect();
+    let handle = unsafe {
+        CreateFileW(
+            PCWSTR(wide.as_ptr()),
+            GENERIC_READ.0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            None,
+            OPEN_EXISTING,
+            FILE_FLAGS_AND_ATTRIBUTES(0),
+            None,
+        )
+    }
+    .map_err(std::io::Error::other)?;
+    // Wrap the handle in a File so Rust closes it, and read it out.
+    let mut file = unsafe { std::fs::File::from_raw_handle(handle.0 as *mut _) };
+    let mut buf = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut buf)?;
+    std::fs::write(dst, &buf)
 }
 
 #[cfg(test)]
