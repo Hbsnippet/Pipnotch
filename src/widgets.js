@@ -41,7 +41,8 @@ function fitWidgets(ids) {
 const OPTIONAL_TABS = [
   { id: "media", label: "Media" },
   { id: "timer", label: "Timer + to-do" },
-  { id: "clip", label: "Clip (screenshots + clipboard)" },
+  { id: "clip", label: "Clip · clipboard and file shelf" },
+  { id: "capture", label: "Capture · screenshot, snip and record" },
   { id: "phone", label: "Phone" },
   { id: "usage", label: "AI usage" },
   { id: "tools", label: "Convert" },

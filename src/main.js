@@ -6,7 +6,7 @@
 //   "approval"         -> Claude Code wants permission
 //   "approval-closed"  -> that request was answered/expired
 //   "claude-alert"     -> Claude is waiting / finished
-//   "tauri://drag-*"   -> files dragged onto the notch (PDF tab)
+//   "tauri://drag-*"   -> files dragged onto Clip or Convert
 //   "clipboard"        -> clipboard history changed (Clip tab)
 //   "phone-received"   -> a file/text arrived from the phone (Phone tab)
 // The AI usage tab asks Rust ("usage_read") instead of listening.
@@ -27,7 +27,7 @@ const SIZES = {
   expanded: [460, 140],
   tools: [460, 164], // grows when "More" shows all tools (see toolLayout)
   timer: [460, 200], // timer left + to-do list right
-  clip: [460, 184],
+  clip: [530, 244], quick: [460, 232], capture: [460, 164],
   phone: [460, 196],
   usage: [460, 200],
   counting: [170, 24],
@@ -63,15 +63,14 @@ const state = {
   dropAt: 0, // when files were last dropped (to ignore the drop's own mouse-up)
   doneUntil: 0, // keep the notch open to show a finished job until then
   clips: [], // clipboard history from Rust, newest first: { id, text }
-  copiedId: null, // entry just clicked (flashes green)
   shotBusy: false, // full-screen screenshot being taken
-  typing: false, // typing in the Timer tab to-do box (notch takes the keyboard, stays open)
+  typing: false, // typing in Clip search or Timer tasks (notch takes the keyboard, stays open)
   shot: null, // { ok, message, detail, output } from the last screenshot
   phone: null, // { url, qr } once the phone receiver runs, or { error }
   received: [], // things from the phone, newest first (max 20): { kind, name, detail, output }
   // Defaults until Rust sends the saved settings.
   settings: { auto_hide: true, hover_delay_ms: 150, show_music: true, claude_alerts: true, clipboard_history: true,
-    notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: [],
+    notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: ["phone", "usage", "tools", "capture"],
     live_activities: true, lyrics: true, cover_search: false,
     show_wifi: true, show_bluetooth: true, show_recent: true, radio_controls: true },
 };
@@ -82,14 +81,13 @@ const music = () => (state.settings.show_music ? state.media : null);
 function applySettings(s) {
   if (!s) return;
   const refreshArt = s.cover_search !== state.settings.cover_search || s.show_music !== state.settings.show_music;
+  const wasHidden = state.settings.hidden_tabs?.includes(state.tab);
   state.settings = s;
   if (refreshArt) updateArtwork(state.media, true);
   // Tabs turned off in Settings disappear; if you were on one, go Home.
   const hidden = s.hidden_tabs || [];
-  document.querySelectorAll(".tabs [data-tab]").forEach((b) => {
-    b.hidden = hidden.includes(b.dataset.tab) && b.dataset.tab !== "home";
-  });
-  if (hidden.includes(state.tab)) state.tab = "home";
+  buildShortcuts(hidden);
+  if (hidden.includes(state.tab) && !wasHidden) state.tab = "home";
   render();
 }
 listen("settings", applySettings);
@@ -206,7 +204,8 @@ function render() {
   renderApproval();
   renderTools();
   renderClocks();
-  renderClip();
+  renderShelf(m);
+  renderCapture();
   renderPhone();
   renderUsage(m);
   // Home tab lives in home.js (loaded after this file, so not there on the first render).
@@ -774,7 +773,8 @@ function buildToolGrid({ ids, compact }) {
   }).join("");
 }
 
-document.querySelectorAll("[data-tab]").forEach((btn) =>
+buildShortcuts(state.settings.hidden_tabs);
+document.querySelectorAll(".tabs [data-tab]").forEach((btn) =>
   btn.addEventListener("click", () => {
     state.tab = btn.dataset.tab;
     state.toolsMore = false;
@@ -900,8 +900,10 @@ function renderTools() {
 
 // Files dragged from Explorer. Tauri sends these window events with the paths.
 listen("tauri://drag-enter", () => {
+  if (draggingOut) return;
+  const modeBeforeDrop = mode();
   state.dragging = true;
-  state.tab = "tools";
+  if (modeBeforeDrop !== "tools") state.tab = "clip";
   render();
 });
 listen("tauri://drag-leave", () => {
@@ -910,8 +912,13 @@ listen("tauri://drag-leave", () => {
 });
 listen("tauri://drag-drop", (p) => {
   state.dragging = false;
+  if (draggingOut) return;
   state.dropAt = Date.now();
-  state.tab = "tools";
+  if (state.tab !== "tools" || (!state.hovering && !state.staged.length && !state.busy)) {
+    state.tab = "clip";
+    parkFiles(p?.paths || []);
+    return;
+  }
   const paths = (p?.paths || []).filter((f) => PDF_RE.test(f) || IMAGE_RE.test(f));
   state.result = null;
   if (paths.length) {
@@ -938,36 +945,10 @@ invoke("clip_list").then((items) => {
   }
 });
 
-let renderedClips = null;
-function renderClip() {
-  const box = $(".clips");
-  const off = !state.settings.clipboard_history;
-  box.classList.toggle("off", off);
-  box.classList.toggle("empty", off || !state.clips.length);
-  $(".clip-empty").textContent = off
-    ? "Clipboard history is off (Settings)"
-    : "Copy some text and it shows up here";
-  // Only rebuild the list when it changed (keeps the scroll position).
-  if (renderedClips !== state.clips) {
-    renderedClips = state.clips;
-    const list = $(".clip-list");
-    list.textContent = "";
-    for (const item of state.clips) {
-      const b = document.createElement("button");
-      // One line, spaces squashed; the full text is in the tooltip.
-      b.textContent = item.text.replace(/\s+/g, " ").trim();
-      b.title = item.text.length > 400 ? item.text.slice(0, 400) + "…" : item.text;
-      b.dataset.id = item.id;
-      list.append(b);
-    }
-  }
-  document.querySelectorAll(".clip-list button").forEach((b) =>
-    b.classList.toggle("copied", +b.dataset.id === state.copiedId)
-  );
-
+function renderCapture() {
   const st = $(".shot-status");
   const r = state.shot;
-  let html = "Copy text and it lands in the list · click one to copy it again";
+  let html = "Save a screenshot, select an area or record video";
   if (state.shotBusy) html = "Taking screenshot…";
   else if (r && r.ok) html = `<b>${escapeHtml(r.message)}</b>${r.detail ? " · " + escapeHtml(r.detail) : ""}`;
   else if (r) html = "! " + escapeHtml(r.message);
@@ -975,22 +956,6 @@ function renderClip() {
   st.classList.toggle("can-show", !!(r && r.output) && !state.shotBusy);
   document.querySelector('[data-shot="full"]').classList.toggle("busy", state.shotBusy);
 }
-
-// Click an entry: copy it again (it moves to the top).
-$(".clip-list").addEventListener("click", (e) => {
-  const b = e.target.closest("button");
-  if (!b) return;
-  const id = +b.dataset.id;
-  invoke("clip_copy", { id }).then(() => {
-    state.copiedId = id;
-    render();
-    setTimeout(() => {
-      if (state.copiedId === id) state.copiedId = null;
-      render();
-    }, 900);
-  });
-});
-$(".clips-clear").addEventListener("click", () => invoke("clip_forget", { id: null }));
 
 // "2026-12-14 15.30.12" in local time (Windows file names can't have ":").
 function stamp() {
@@ -1055,20 +1020,21 @@ function renderTasks() {
 // steal focus from your app). Clicking the box asks Rust to allow it
 // (guard.rs set_typing); leaving the box (click elsewhere, Esc) gives it back.
 // The notch stays open while you type.
-const taskInput = $(".task-input");
-taskInput.addEventListener("pointerdown", () => {
-  if (state.typing) return;
-  state.typing = true;
-  invoke("set_typing", { on: true }).finally(() => taskInput.focus());
-  render();
-});
-taskInput.addEventListener("blur", () => {
-  if (!state.typing) return;
-  state.typing = false;
-  invoke("set_typing", { on: false });
-  render();
-});
-taskInput.addEventListener("keydown", (e) => { if (e.key === "Escape") taskInput.blur(); });
+for (const taskInput of document.querySelectorAll(".task-input, .clip-bar input")) {
+  taskInput.addEventListener("pointerdown", () => {
+    if (state.typing) return;
+    state.typing = true;
+    invoke("set_typing", { on: true }).finally(() => taskInput.focus());
+    render();
+  });
+  taskInput.addEventListener("blur", () => {
+    if (!state.typing) return;
+    state.typing = false;
+    invoke("set_typing", { on: false });
+    render();
+  });
+  taskInput.addEventListener("keydown", (e) => { if (e.key === "Escape") taskInput.blur(); });
+}
 
 $(".task-add").addEventListener("submit", (e) => {
   e.preventDefault();

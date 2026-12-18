@@ -43,6 +43,9 @@ pub async fn set_radio(app: tauri::AppHandle, kind: String, enabled: bool) -> Re
 #[tauri::command]
 pub fn connection_settings(kind: String) -> Result<(), String> {
     let uri = match kind.as_str() {
+        "camera" => "microsoft.windows.camera:",
+        "audio" => "ms-settings:apps-volume",
+        "calculator" => "calculator:",
         "wifi" => "ms-settings:network-wifi",
         "bluetooth" => "ms-settings:bluetooth",
         _ => return Err("Unknown setting".into()),

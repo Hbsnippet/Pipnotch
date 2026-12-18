@@ -29,7 +29,7 @@ pub struct Settings {
     pub radio_controls: bool,
     /// "Claude finished" / "Claude needs you" pop-ups.
     pub claude_alerts: bool,
-    /// Remember the last 20 text copies (memory only, never saved to disk).
+    /// Remember up to 40 copies (memory only, never saved to disk).
     pub clipboard_history: bool,
     /// Convert tab: ids of the 4 tools shown in the notch (the rest are behind
     /// "More"). The ids are listed in src/tools.js; unknown ones are ignored.
@@ -43,6 +43,7 @@ pub struct Settings {
     /// Show synced lyrics (asks lrclib.net with the song title + artist).
     pub lyrics: bool,
     /// Tabs the user turned off (ids like "phone", "usage"). Home can't be hidden.
+    pub tabs_configured: bool,
     pub hidden_tabs: Vec<String>,
 }
 
@@ -63,7 +64,8 @@ impl Default for Settings {
             clipboard_history: true,
             notch_tools: ["images", "merge", "compress", "rotate"].map(String::from).to_vec(),
             home_widgets: ["music", "stats"].map(String::from).to_vec(),
-            hidden_tabs: Vec::new(),
+            tabs_configured: false,
+            hidden_tabs: ["phone", "usage", "tools", "capture"].map(String::from).to_vec(),
             live_activities: true,
             lyrics: true,
         }
@@ -79,10 +81,19 @@ fn file(app: &AppHandle) -> Option<PathBuf> {
 
 /// Read settings from disk (or defaults) and apply them. Called at startup.
 pub fn load(app: &AppHandle) {
-    let settings: Settings = file(app)
+    let mut settings: Settings = file(app)
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
+    // Older settings had every tab visible by default. Keep explicit opt-outs.
+    if !settings.tabs_configured {
+        for id in ["phone", "usage", "tools", "capture"] {
+            if !settings.hidden_tabs.iter().any(|tab| tab == id) {
+                settings.hidden_tabs.push(id.into());
+            }
+        }
+        settings.tabs_configured = true;
+    }
     apply_autostart(app, settings.launch_at_startup);
     *app.state::<SettingsState>().0.lock().unwrap() = settings;
 }

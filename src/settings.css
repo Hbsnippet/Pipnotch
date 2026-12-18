@@ -72,3 +72,4 @@ section { border: 1px solid #ffffff0b; border-radius: 16px; }
 .row small { color: #adadb8; }
 input[type="checkbox"]:checked { background: #75dfcd; }
 input[type="checkbox"]:checked::after { background: #122321; }
+section > p { color:#adadb8; margin:5px 4px 8px; font-size:12px; line-height:1.5 }
