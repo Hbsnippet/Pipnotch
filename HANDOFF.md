@@ -869,3 +869,9 @@ _Last updated: 2026-12-19 (Little Companion, compact lyrics and progress waves)_
   in Chromium along with tests/home.py and tests/clip.py using mocked events.
   Windows PC checks still needed for actual WebView2 motion, output meter and
   timing with live players.
+- [Windows build 50415488702](https://github.com/Hbsnippet/notchy/actions/runs/50415488702)
+  succeeded for 6a44bed on codex/notchy-home-controls. GitHub lists artifact
+  notchy-windows (17278937925, 3,375,913 bytes). Follow-up is documentation only.
+  Recorded a 20-second browser preview with sample lyrics and simulated levels
+  in /workspace/Notchy-Motion.mp4 outside the app. Checked clock fit at 1×,
+  1.25×, 1.5× and 2× plus multilingual text measurement in Chromium.
