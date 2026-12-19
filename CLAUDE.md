@@ -88,7 +88,7 @@ black pill is drawn and clickable.
   then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
   `curl http://127.0.0.1:47821/health`.
 - UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|approval-agy`
-  in Playwright/Chromium and screenshot it. Add `&theme=graphite|ember|frost|champagne` for a theme.
+  in Playwright/Chromium and screenshot it. Add `&theme=graphite|frost|champagne|sorbet` for a theme.
 - Colours: only from the variables in `src/theme.css` (one accent family per theme, no stray hex).
 - Installer: GitHub Actions `Build Windows` on push to `main`, which uploads the artifact
   `notchy-windows` (NSIS `.exe`).

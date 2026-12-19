@@ -43,7 +43,7 @@ pub struct Settings {
     pub live_activities: bool,
     /// Show synced lyrics (asks lrclib.net with the song title + artist).
     pub lyrics: bool,
-    /// Colour theme (src/theme.css): graphite, ember, frost or champagne.
+    /// Colour theme (src/themes/): graphite, frost, champagne or sorbet.
     pub theme: String,
     /// Soft snowfall in the open notch (only with the Frost theme).
     pub snow: bool,
@@ -95,6 +95,10 @@ pub fn load(app: &AppHandle) {
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
+    // The Ember theme was removed (design pack 02): people who had it get Graphite.
+    if settings.theme == "ember" {
+        settings.theme = "graphite".into();
+    }
     // Older settings had every tab visible by default. Keep explicit opt-outs.
     if !settings.tabs_configured {
         for id in ["phone", "usage", "tools", "capture"] {

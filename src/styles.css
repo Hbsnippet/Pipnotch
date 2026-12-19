@@ -38,7 +38,7 @@ html, body {
   background: var(--bg);
   overflow: hidden;
   /* Music colour: the album art's colour (--accent, main.js) pulled toward the theme
-     accent, so a blue cover can't paint a blue stripe into the Ember theme. */
+     accent, so a blue cover can't paint a blue stripe into a theme. */
   --tone: color-mix(in srgb, var(--accent, var(--a1)) 35%, var(--a1));
   /* Pure black, no border: on a phone the island melts into the screen. Just a soft shadow. */
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
@@ -1082,18 +1082,6 @@ html, body {
 /* ======================================================================
    v0.13 Themes: premium touches (colours themselves live in theme.css)
    ====================================================================== */
-/* Spotlight: a faint glow of the accent follows the cursor over a card (main.js sets
-   --mx/--my). Idea from the "spotlight card" components in React Bits / 21st.dev,
-   rebuilt in plain CSS because Notchy has no React. */
-.w::after, .us-row::after, .ph-card::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: radial-gradient(180px circle at var(--mx, 50%) var(--my, 50%),
-    color-mix(in srgb, var(--a1) 11%, transparent), transparent 70%);
-  opacity: 0; transition: opacity 0.25s var(--soft);
-}
-.us-row, .ph-card { position: relative; }
-.w:hover::after, .us-row:hover::after, .ph-card:hover::after { opacity: 1; }
-
 /* Snowfall (Frost theme + Settings → Appearance → Snowfall). Two layers of tiny dots that
    slide down with `transform` only (cheap: the GPU moves them, nothing is redrawn).
    Each layer is taller than the notch and moves exactly a few tiles, so the loop is seamless. */
@@ -1129,6 +1117,6 @@ html, body {
 .companion .eyes, .companion .face > path:nth-child(2) { stroke: var(--a-ink); }
 .companion .face > path:nth-child(3) { stroke: color-mix(in srgb, var(--a3) 60%, #ff9eaa); }
 /* No cover art: the built-in record picture is drawn in grey + a whisper of the theme
-   accent, so its purple gradient doesn't fight Ember or Champagne. Real covers untouched. */
+   accent, so its purple gradient doesn't fight Champagne or Sorbet. Real covers untouched. */
 img[src="record.svg"] { filter: grayscale(1) brightness(1.05) drop-shadow(0 0 0 transparent); }
 img[src="record.svg"].art, .wm-art[src="record.svg"] { background: var(--a-soft); }

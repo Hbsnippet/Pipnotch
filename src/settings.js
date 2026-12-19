@@ -93,7 +93,6 @@ wPicks.addEventListener("click", (e) => {
 // Appearance → Theme: 4 cards (colours in theme.css). The page itself follows the pick.
 const THEMES = [
   { id: "graphite", name: "Graphite", mood: "Silver on black" },
-  { id: "ember", name: "Ember", mood: "Cherry to amber" },
   { id: "frost", name: "Frost", mood: "Ice blue, winter", snow: true },
   { id: "champagne", name: "Champagne", mood: "Gold and cream" },
 ];

@@ -6,7 +6,7 @@
    The rule that keeps it "premium" and not rainbow:
    - Surfaces (s1..s4) are near-black, very slightly tinted toward the theme.
    - ONE accent family per theme: a1 (main), a2 and a3 are close neighbours of
-     a1 (like cherry → coral → amber). Icons, bars, toggles and highlights only
+     a1 (like ice → frost white → periwinkle). Icons, bars, toggles and highlights only
      use these three, never a random "Wi-Fi green" or "Bluetooth blue".
    - warn/danger exist only for real warnings (limit almost used, low battery,
      Quit/Deny), and each theme tunes them so they still sit in its mood.
@@ -31,16 +31,6 @@
   --warn: #e8c48c;
   --danger: #f07c70;
   --tint: 0%;      /* how much accent bleeds into cards */
-}
-[data-theme="ember"] {
-  /* Ember: one warm family, cherry → coral → amber, on a warm black. */
-  --s1: #131111; --s2: #1b1918; --s3: #242120; --s4: #2d2928;
-  --hair: rgba(255, 230, 215, 0.06);
-  --t1: #f7f2ef; --t2: #9d9490; --t3: #5e5754;
-  --a1: #e0775c; --a2: #e39a72; --a3: #cf6676;
-  --a-ink: #1a0d08;
-  --warn: #e8b86e; --danger: #e8605c;
-  --tint: 4%;
 }
 [data-theme="frost"] {
   /* Frost (winter): ice blue → frost white → periwinkle, with a soft snowfall. */
