@@ -945,16 +945,21 @@ _Last updated: 2026-12-19 (v0.13: themes, new Settings layout, global shortcuts;
   use plain `.js` + one `<link>` per theme file instead (discuss with owner first).
 - Note for 04: current companion orbits (src/companion.js); pack says no rotation/orbit.
 
-### 01 Spotify art: findings (no code changed yet, waiting for owner's OK on the plan)
-- Already handled: late thumbnail (re-read every 1 s for 10 s, then every 10 s, media.rs ~78-98),
-  wrong-player race (read_art re-checks app/title/artist), MIME from ContentType, fixed art boxes
-  with min-width:0 text (styles.css .art/.meta, .wm-art/.wm-meta).
-- Real gaps: (1) on a song change the frontend drops to the vinyl placeholder at once
-  (artwork.js `state.art = {}`), then swaps when art arrives = flash/jump; (2) Spotify can hand the
-  PREVIOUS song's picture for the new title for ~1 s, and we only re-check once a second;
-  (3) a short DataReader load is treated as "no art" (no loop); (4) track key has no album;
-  (5) no debug log to see which songs fail. `.mini-art` lacks `flex: none` (harmless today).
-- Proposed: faster retries (150/400/900/1800 ms, then current schedule), loop the read, sniff
-  PNG/JPEG bytes, add album to the key, keep old art up to ~2 s until the new one decodes, a
-  per-attempt line in %TEMP%\notchy-media-debug.txt. Skip the 30-entry backend art cache
-  (could add several MB; frontend already caches 6, raise to ~12).
+### 01 Spotify art fix: DONE on branch, NOT merged (waiting for owner's "approve")
+- Cause: on a song change the frontend showed the vinyl at once, then swapped (flash/jump), and
+  Spotify can give the OLD picture with the new title for a moment while we re-checked only 1x/s.
+- media.rs: art tries at 0/150/400/900/1800 ms after a song change, then 1x/s to ~11 s, then every
+  10 s (`art_try_at`; the poll loop sleeps less while a quick try is due). `read_art` returns
+  `ArtRead::Got/NotReady(reason)`, loops until the whole picture is read, sniffs PNG/JPEG/WebP bytes
+  (`sniff_mime`), and checks the full song key. Song key now includes the album.
+- Debug log: `%TEMP%\notchy-media-debug.txt`, one line per quick try: song key, try n, ms, bytes,
+  type or "no art yet: reason", "(same as last song)" when Spotify re-sent the old picture. 64 KB cap.
+- artwork.js: `artFor(m)` = own art, else the previous picture for up to 2 s (HOLD_MS), else vinyl.
+  New art is decoded (validCover) before it's shown. Cover cache 6 → 12. `.mini-art` flex: none.
+  No 30-entry Rust art cache (would cost MBs of memory).
+- Verified here: Windows `cargo check --tests` clean; schedule + MIME unit tests (standalone rustc);
+  Chromium test of hold → swap → vinyl after 2 s → cached replay; tests/playing.py + home.py pass.
+  (Linux `cargo test` needs the GTK dev libs; tests/*.py need `chromium` on PATH.)
+- NOT verified: real Spotify on Windows. Owner test: (1) skip tracks fast in Spotify, (2) play a
+  podcast, (3) play a local file, (4) pause/resume, (5) switch Spotify → YouTube in the browser.
+  If a picture is still wrong, send the matching lines from notchy-media-debug.txt.

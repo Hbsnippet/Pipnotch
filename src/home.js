@@ -128,7 +128,7 @@ function fillHome() {
   // Music
   if (q(".w-music")) {
     const m = music();
-    const art = m ? state.art[m.track_id] || NO_ART : NO_ART;
+    const art = artFor(m);
     const img = q(".wm-art");
     if (img.getAttribute("src") !== art) img.src = art;
     q(".w-music").classList.toggle("empty", !m);

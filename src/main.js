@@ -361,7 +361,7 @@ notch.addEventListener("animationend", (e) => { if (e.animationName === "island-
 function renderMedia() {
   const m = music();
   if (!m) return;
-  const art = state.art[m.track_id] || NO_ART;
+  const art = artFor(m); // artwork.js: own art, else the previous one for ≤2 s, else vinyl
   pickAccent(art);
   if (lastTrack !== null && m.track_id !== lastTrack) bumpIsland();
   lastTrack = m.track_id;

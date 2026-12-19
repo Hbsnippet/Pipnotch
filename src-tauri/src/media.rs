@@ -4,7 +4,7 @@
 //! the volume flyout): Spotify, browsers playing YouTube, Apple Music, etc.
 //! all report into it. The API is called GSMTC:
 //! GlobalSystemMediaTransportControlsSessionManager. We poll it once a
-//! second and send the result to the frontend as a `media` event.
+//! second (faster for ~2 s after a song change, to catch the album art) and send the result to the frontend as a `media` event.
 //!
 //! On macOS/Linux there's no GSMTC, so those builds just report "nothing
 //! playing". That keeps the app compiling everywhere for UI work.
@@ -58,42 +58,98 @@ pub async fn media_control(app: AppHandle, action: String) -> Result<(), String>
     Ok(())
 }
 
+/// One try at reading the album art (see `platform::read_art`).
+pub enum ArtRead {
+    /// The picture as a `data:` URL, plus size and type for the debug log.
+    Got { url: String, bytes: usize, mime: &'static str },
+    /// Not there (yet): the reason goes in the debug log. We try again later.
+    NotReady(&'static str),
+}
+
+/// When to try reading the art, in ms after a song change, for try number `n` (0 = first).
+/// Windows/Spotify often send the new title first and the picture 0.1-2 s later (or the
+/// OLD song's picture for a moment), so we look quickly at first, then calm down:
+/// 0, 150, 400, 900, 1800 ms, then once a second up to ~11 s, then every 10 s
+/// (catches a browser that swaps its logo for the real thumbnail much later).
+fn art_try_at(n: u32) -> u64 {
+    const FAST: [u64; 5] = [0, 150, 400, 900, 1800];
+    match n as usize {
+        i if i < FAST.len() => FAST[i],
+        i if i < FAST.len() + 9 => 1800 + 1000 * (i - FAST.len() + 1) as u64,
+        i => 10_800 + 10_000 * (i - FAST.len() - 8) as u64,
+    }
+}
+
+/// Real picture type from the first bytes. Windows' ContentType is sometimes empty or wrong.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn sniff_mime(b: &[u8]) -> Option<&'static str> {
+    if b.starts_with(b"\x89PNG") { Some("image/png") }
+    else if b.starts_with(&[0xFF, 0xD8, 0xFF]) { Some("image/jpeg") }
+    else if b.starts_with(b"GIF8") { Some("image/gif") }
+    else if b.len() >= 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP" { Some("image/webp") }
+    else if b.starts_with(b"BM") { Some("image/bmp") }
+    else { None }
+}
+
+/// One line in %TEMP%\notchy-media-debug.txt per art try, so the owner can see what
+/// happened on a song whose picture was missing. Only song names and sizes, nothing private.
+fn debug_note(line: &str) {
+    use std::io::Write;
+    let path = std::env::temp_dir().join("notchy-media-debug.txt");
+    // Keep it small: start over once it passes 64 KB.
+    if std::fs::metadata(&path).map(|m| m.len() > 65536).unwrap_or(false) {
+        let _ = std::fs::remove_file(&path);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{} {line}", crate::usage::now());
+    }
+}
+
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         let _ = app.state::<MediaCache>().worker.set(std::thread::current());
         let mut last_sent: Option<MediaState> = None;
+        // (track_id, art) of the current song.
         let mut last_art: Option<(String, Option<String>)> = None;
-        // Seconds left of "keep re-reading the art" after a song change, and a slow
-        // re-check counter after that.
-        let mut art_tries: u32 = 0;
-        let mut tick: u32 = 0;
+        // The previous song's art, only so the log can say "same picture as last song"
+        // (Spotify sometimes hands the old picture with the new title).
+        let mut prev_song_art: Option<String> = None;
+        let mut tries: u32 = 0; // art tries for the current song
+        let mut track_start = std::time::Instant::now();
 
         loop {
             let current = platform::read().ok().flatten();
-            tick = tick.wrapping_add(1);
             let mut art_changed = false;
 
             let mut full = current.clone();
             if let Some(state) = full.as_mut() {
-                // Read the album art when the track changes (it's slow), then again every
-                // second for 10 s, then every 10 s. Browsers (YouTube/Spotify web in
-                // Brave/Chrome) send the new title FIRST and the new thumbnail a few
-                // seconds LATER, so reading only once kept the old picture or the
-                // browser's logo (owner's bug after pressing "next" in the notch).
                 let new_track = last_art.as_ref().map(|(id, _)| id != &state.track_id).unwrap_or(true);
                 if new_track {
-                    let art = platform::read_art(state).ok().flatten();
-                    last_art = Some((state.track_id.clone(), art));
-                    art_tries = 10;
-                } else if art_tries > 0 || tick.is_multiple_of(10) {
-                    art_tries = art_tries.saturating_sub(1);
-                    if let Ok(Some(art)) = platform::read_art(state) {
-                        if let Some((_, old)) = last_art.as_mut() {
-                            if old.as_deref() != Some(art.as_str()) {
-                                *old = Some(art);
-                                art_changed = true;
+                    prev_song_art = last_art.take().and_then(|(_, a)| a);
+                    last_art = Some((state.track_id.clone(), None));
+                    tries = 0;
+                    track_start = std::time::Instant::now();
+                }
+                let elapsed = track_start.elapsed().as_millis() as u64;
+                if elapsed >= art_try_at(tries) {
+                    tries += 1;
+                    let line = match platform::read_art(state) {
+                        Ok(ArtRead::Got { url, bytes, mime }) => {
+                            let same = prev_song_art.as_deref() == Some(url.as_str());
+                            if let Some((_, old)) = last_art.as_mut() {
+                                if old.as_deref() != Some(url.as_str()) {
+                                    *old = Some(url);
+                                    art_changed = true;
+                                }
                             }
+                            format!("{bytes} bytes {mime}{}", if same { " (same as last song)" } else { "" })
                         }
+                        Ok(ArtRead::NotReady(why)) => format!("no art yet: {why}"),
+                        Err(e) => format!("error: {e}"),
+                    };
+                    // Log the quick tries only; the slow 10 s re-checks would just repeat.
+                    if tries <= 6 || art_changed {
+                        debug_note(&format!("{} | try {tries} at {elapsed} ms | {line}", state.track_id));
                     }
                 }
                 state.art = last_art.as_ref().and_then(|(_, a)| a.clone());
@@ -126,16 +182,23 @@ pub fn start(app: AppHandle) {
 
             // Move (not copy) into the cache: the art string can be hundreds of KB,
             // and copying it every second was wasted work.
+            let playing_something = full.is_some();
             *app.state::<MediaCache>().current.lock().unwrap() = full;
 
-            std::thread::park_timeout(std::time::Duration::from_millis(1000));
+            // Normally once a second; sooner when a quick art try is due.
+            let mut wait = 1000;
+            if playing_something {
+                let elapsed = track_start.elapsed().as_millis() as u64;
+                wait = art_try_at(tries).saturating_sub(elapsed).clamp(20, 1000);
+            }
+            std::thread::park_timeout(std::time::Duration::from_millis(wait));
         }
     });
 }
 
 #[cfg(windows)]
 mod platform {
-    use super::MediaState;
+    use super::{ArtRead, MediaState};
     use base64::Engine;
     use windows::core::Result;
     use windows::Media::Control::{
@@ -164,6 +227,8 @@ mod platform {
             return Ok(None);
         }
         let artist = props.Artist()?.to_string();
+        // Album too, so a live and a studio version with the same name are different songs.
+        let album = props.AlbumTitle().map(|a| a.to_string()).unwrap_or_default();
         let app = s.SourceAppUserModelId()?.to_string();
         let playing = s.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
 
@@ -173,7 +238,7 @@ mod platform {
         let updated_at_ms = (tl.LastUpdatedTime()?.UniversalTime - EPOCH_DIFF_TICKS) / TICKS_PER_MS;
 
         Ok(Some(MediaState {
-            track_id: format!("{app}|{title}|{artist}"),
+            track_id: format!("{app}|{title}|{artist}|{album}"),
             title,
             artist,
             app,
@@ -185,31 +250,43 @@ mod platform {
         }))
     }
 
-    pub fn read_art(expected: &MediaState) -> Result<Option<String>> {
-        let Some(s) = session()? else { return Ok(None) };
+    pub fn read_art(expected: &MediaState) -> Result<ArtRead> {
+        let Some(s) = session()? else { return Ok(ArtRead::NotReady("no player")) };
         let props = s.TryGetMediaPropertiesAsync()?.get()?;
-        // A second player may have become current between the metadata and art calls.
-        if s.SourceAppUserModelId()?.to_string() != expected.app
-            || props.Title()?.to_string() != expected.title
-            || props.Artist()?.to_string() != expected.artist {
-            return Ok(None);
+        // A second player (or the next song) may have become current since `read()`.
+        let album = props.AlbumTitle().map(|a| a.to_string()).unwrap_or_default();
+        let key = format!("{}|{}|{}|{album}", s.SourceAppUserModelId()?, props.Title()?, props.Artist()?);
+        if key != expected.track_id {
+            return Ok(ArtRead::NotReady("song changed"));
         }
-        let Ok(thumb) = props.Thumbnail() else { return Ok(None) };
+        let Ok(thumb) = props.Thumbnail() else { return Ok(ArtRead::NotReady("no thumbnail")) };
         let stream = thumb.OpenReadAsync()?.get()?;
-        let size = stream.Size()?;
-        if size == 0 || size > 8 * 1024 * 1024 {
-            return Ok(None);
-        }
-        let mime = stream.ContentType().map(|m| m.to_string()).unwrap_or_default();
-        let mime = if mime.is_empty() { "image/png".to_string() } else { mime };
+        let size = stream.Size()? as usize;
+        // 0 bytes = Windows hasn't filled it in yet (not "this song has no art").
+        if size == 0 { return Ok(ArtRead::NotReady("0 bytes")) }
+        if size > 8 * 1024 * 1024 { return Ok(ArtRead::NotReady("too big")) }
 
+        // One LoadAsync can return fewer bytes than asked: keep loading until we have all.
         let reader = DataReader::CreateDataReader(&stream)?;
-        if reader.LoadAsync(size as u32)?.get()? != size as u32 { return Ok(None); }
-        let mut bytes = vec![0u8; size as usize];
-        reader.ReadBytes(&mut bytes)?;
+        let mut bytes = Vec::with_capacity(size);
+        while bytes.len() < size {
+            let got = reader.LoadAsync((size - bytes.len()) as u32)?.get()? as usize;
+            if got == 0 { break; }
+            let mut chunk = vec![0u8; got];
+            reader.ReadBytes(&mut chunk)?;
+            bytes.extend_from_slice(&chunk);
+        }
+        if bytes.len() < size { return Ok(ArtRead::NotReady("short read")) }
 
-        let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
-        Ok(Some(format!("data:{mime};base64,{b64}")))
+        // Trust the bytes first, then Windows' label, then guess PNG.
+        let mime = super::sniff_mime(&bytes).unwrap_or_else(|| {
+            match stream.ContentType().map(|m| m.to_string()).unwrap_or_default().as_str() {
+                "image/jpeg" | "image/jpg" => "image/jpeg",
+                _ => "image/png",
+            }
+        });
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        Ok(ArtRead::Got { url: format!("data:{mime};base64,{b64}"), bytes: size, mime })
     }
 
     pub fn control(action: &str) -> std::result::Result<(), String> {
@@ -242,9 +319,32 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
-    use super::MediaState;
+    use super::{ArtRead, MediaState};
     pub type Result<T> = std::result::Result<T, String>;
     pub fn read() -> Result<Option<MediaState>> { Ok(None) }
-    pub fn read_art(_: &MediaState) -> Result<Option<String>> { Ok(None) }
+    pub fn read_art(_: &MediaState) -> Result<ArtRead> { Ok(ArtRead::NotReady("needs Windows")) }
     pub fn control(_action: &str) -> Result<()> { Err("Requires Windows".into()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn art_retry_schedule() {
+        let first: Vec<u64> = (0..7).map(art_try_at).collect();
+        assert_eq!(first, [0, 150, 400, 900, 1800, 2800, 3800]);
+        assert_eq!(art_try_at(13), 10_800); // last once-a-second try
+        assert_eq!(art_try_at(14), 20_800); // then every 10 s
+        assert_eq!(art_try_at(15), 30_800);
+        assert!((0..40).all(|n| art_try_at(n) < art_try_at(n + 1)));
+    }
+
+    #[test]
+    fn mime_from_bytes() {
+        assert_eq!(sniff_mime(b"\x89PNG\r\n\x1a\n...."), Some("image/png"));
+        assert_eq!(sniff_mime(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
+        assert_eq!(sniff_mime(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        assert_eq!(sniff_mime(b"hello"), None);
+    }
 }
