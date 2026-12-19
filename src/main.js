@@ -17,11 +17,11 @@ const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
 // Same sizes as styles.css, so we can tell Rust where the notch is
 // without waiting for the animation to finish.
 const SIZES = {
-  // Island sizes (v0.10b). Resting island = an EMPTY black capsule, like a phone's.
+  // Design 11: mint companion and local time in both resting modes.
   // "line" (auto-hide) now looks the same as idle: the resting capsule.
-  line: [120, 24],
+  line: [110, 24],
   home: [460, 244], // Home tab: your widgets (home.js)
-  idle: [120, 24], // short + thin resting island (owner's pick)
+  idle: [110, 24],
   playing: [200, 24], // art left, waveform right (island "live activity")
   alert: [290, 24],
   expanded: [460, 140],
@@ -82,6 +82,10 @@ function applySettings(s) {
   if (!s) return;
   const refreshArt = s.cover_search !== state.settings.cover_search || s.show_music !== state.settings.show_music;
   const wasHidden = state.settings.hidden_tabs?.includes(state.tab);
+  if (s.lyrics !== state.settings.lyrics || s.show_music !== state.settings.show_music) {
+    resetPhrase();
+    clearLyrics();
+  }
   state.settings = s;
   if (refreshArt) updateArtwork(state.media, true);
   // Tabs turned off in Settings disappear; if you were on one, go Home.
@@ -109,14 +113,13 @@ function mode() {
     return state.tab === "media" ? "expanded" : state.tab;
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
-  // Auto-hide: shrink to a thin line so the notch never covers browser tabs
-  // or close buttons. Hover it to open. Plain black, no colors.
+  // Auto-hide returns to the companion unless a live activity takes priority.
   // Live activities (island style, v0.10): music that is PLAYING or a running timer
   // still shows as the small pill even with auto-hide on (setting, default on).
   const live = state.settings.live_activities !== false && (activeClock() || music()?.playing);
   if (state.settings.auto_hide && !live) return "line";
   if (activeClock()) return "counting";
-  if (music()) return "playing";
+  if (music()?.playing) return "playing";
   return "idle";
 }
 
@@ -164,12 +167,15 @@ function render() {
     : found ? Math.min(200, 64 + 46 * found) : 200;
   notch.style.setProperty("--us-h", SIZES.usage[1] + "px");
   // Media tab grows a little when the song has lyrics (two lines under the player).
-  const hasLyrics = !!(lyr.lines && lyr.lines.length && state.settings.lyrics !== false && music());
+  const hasLyrics = !!(lyr.lines?.length && state.settings.lyrics !== false && music()?.duration_ms > 0);
+  SIZES.playing[0] = hasLyrics ? LYRIC_WIDTH : 200;
+  notch.style.setProperty("--playing-width", SIZES.playing[0] + "px");
   notch.classList.toggle("has-lyrics", hasLyrics);
   SIZES.expanded[1] = hasLyrics ? 176 : 140;
   notch.style.setProperty("--ex-h", SIZES.expanded[1] + "px");
   // Real sound level for the waveform: only while music plays and bars are on screen.
-  const wantLevel = !!music()?.playing && (m === "playing" || m === "expanded" || m === "home");
+  const wantLevel = !!music()?.playing && (m === "playing" || m === "expanded" ||
+    (m === "home" && (state.settings.home_widgets || DEFAULT_HOME_WIDGETS).includes("music")));
   if (wantLevel !== lastWantLevel) {
     lastWantLevel = wantLevel;
     invoke("set_level_watch", { on: wantLevel });
@@ -210,6 +216,7 @@ function render() {
   renderUsage(m);
   // Home tab lives in home.js (loaded after this file, so not there on the first render).
   if (typeof renderHome === "function") renderHome(m);
+  selectProgress(m);
   if (m === "line" || SIZES[m][1] < 100) document.querySelector(".ctx")?.classList.remove("show");
   if (state.alert) {
     const icon = state.alert.icon || "✳";
@@ -283,13 +290,8 @@ function setMedia(m) {
   if (m?.track_id !== state.media?.track_id) {
     clearTimeout(skipTimer);
     lyr.key = lyr.lines = null;
-    lyr.idx = -2;
-    $(".ly-now").textContent = $(".ly-next").textContent = "";
-    setWidgetLyric("");
-    if (!m?.duration_ms) {
-      $(".fill").style.width = "0";
-      $(".pos").textContent = $(".dur").textContent = "–:––";
-    }
+    resetPhrase();
+    clearLyrics();
   }
   state.media = m;
   render();
@@ -354,18 +356,21 @@ function renderMedia() {
 }
 
 // The progress bar moves smoothly between the once-a-second updates.
-function tickProgress() {
-  const m = state.media;
-  if (m && m.duration_ms > 0) {
-    let pos = m.position_ms;
-    if (m.playing && m.updated_at_ms > 0) pos += Date.now() - m.updated_at_ms;
-    pos = Math.min(Math.max(pos, 0), m.duration_ms);
-    $(".fill").style.width = `${(pos / m.duration_ms) * 100}%`;
-    $(".pos").textContent = fmt(pos);
-    $(".dur").textContent = fmt(m.duration_ms);
-    showLyric(pos);
-  }
+function tickProgress(now) {
+  const m = music();
   drawLevel();
+  const timed = m?.duration_ms > 0;
+  let pos = m?.position_ms || 0;
+  if (timed && m.playing && m.updated_at_ms > 0) pos += Date.now() - m.updated_at_ms;
+  pos = timed ? Math.min(Math.max(pos, 0), m.duration_ms) : 0;
+  if (lastMode === "expanded") {
+    const elapsed = timed ? fmt(pos) : "–:––";
+    const duration = timed ? fmt(m.duration_ms) : "–:––";
+    if ($(".pos").textContent !== elapsed) $(".pos").textContent = elapsed;
+    if ($(".dur").textContent !== duration) $(".dur").textContent = duration;
+  }
+  if (m && (lastMode === "home" || lastMode === "expanded" || lastMode === "playing")) showLyric(pos, m);
+  paintProgress(now, timed ? pos / m.duration_ms : null, !!m?.playing, Date.now() - levelAt < 500 ? smooth : .68);
   requestAnimationFrame(tickProgress);
 }
 requestAnimationFrame(tickProgress);
@@ -441,17 +446,27 @@ function loadLyrics(m) {
     })
     .catch(() => {});
 }
-function showLyric(pos) {
-  const lines = lyr.lines;
+function clearLyrics() {
+  lyr.idx = -2;
+  $(".ly-now").replaceChildren();
+  $(".ly-next").replaceChildren();
+  $(".wm-lyric")?.replaceChildren();
+}
+function showLyric(pos, m) {
+  const lines = state.settings.lyrics !== false && m.duration_ms > 0 ? lyr.lines : null;
   if (!lines || !lines.length) {
-    if (lyr.idx !== -2) { lyr.idx = -2; $(".ly-now").textContent = $(".ly-next").textContent = ""; setWidgetLyric(""); }
+    if (lyr.idx !== -2) clearLyrics();
+    if (lastMode === "playing") showPhrase(m, null);
     return;
   }
   notch.classList.toggle("ly-paused", !(state.media && state.media.playing));
   // Lyrics are a tiny bit early: feels in sync with the voice.
   const t = pos + 250;
-  let i = -1;
+  // Resume from the last cue, rewinding on backwards seeks.
+  let i = Math.max(-1, lyr.idx);
+  while (i >= 0 && lines[i].ms > t) i--;
   while (i + 1 < lines.length && lines[i + 1].ms <= t) i++;
+  if (lastMode === "playing") showPhrase(m, lines[i] || null, lines[i + 1], t);
   if (i === lyr.idx) return;
   lyr.idx = i;
   const now = i >= 0 ? lines[i].text || "♪" : "♪";
@@ -1479,7 +1494,7 @@ if (!tauri && demo) {
     };
   }
   if (demo === "expanded" || demo === "lyrics") { state.hovering = true; state.tab = "media"; }
-  if (demo === "lyrics") {
+  if (["lyrics", "pill-lyrics", "home-lyrics"].includes(demo)) {
     lyr.key = "demo";
     lyr.lines = parseLrc("[00:58.00] Streetlights painting the road in gold\n[01:03.00] Engine humming the songs we know\n[01:08.00] Midnight drive, never letting go");
   }

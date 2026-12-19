@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (Clip file shelf and hover shortcuts)_
+_Last updated: 2026-12-19 (Little Companion, compact lyrics and progress waves)_
 
 ## Done
 ### v0.1
@@ -847,3 +847,25 @@ _Last updated: 2026-12-18 (Clip file shelf and hover shortcuts)_
   succeeded for 7fd3d44. GitHub reports notchy-windows artifact 17275987392
   (3,373,537 bytes). Storage host returned HTTP 403 here, so the installer was
   not extracted or run. Follow-up changes are tests and handoff only.
+
+## Little Companion and music animations
+- Design 11 from the idle gallery is live in both resting modes (110 × 24).
+  The mint SVG floats, blinks, glances around and occasionally sends up a heart.
+  The time stays still. Pausing music returns to the companion when collapsed.
+- During playback, the cover and 6 level bars frame a single lyric phrase.
+  Synced tracks get 252 × 24. Without synced lyrics or a duration, the 200 × 24
+  pill shows the track title. Blank cues and long gaps also show the title.
+  src/now-playing.js measures text, splits long lines at word or grapheme
+  boundaries and estimates phrase times within each synced line from playback
+  position. No word timestamps. The existing Lyrics and Live activities
+  settings apply. Media and Home keep their previous karaoke presentation.
+- Both players share a playhead, accent-colored played section and two tapered
+  SVG waves. Height uses the existing Windows output peak meter, with a motion
+  fallback if no level events arrive. It is a stylized visualization of output
+  loudness. No changes to audio capture, playback commands or Rust.
+- Browser previews: ?demo=idle, pill-lyrics, playing, lyrics and home-lyrics.
+  python tests/playing.py covers resting modes, lyric cues, seeking, fallback,
+  disabling lyrics, both wave displays, pausing and unknown duration. Passed
+  in Chromium along with tests/home.py and tests/clip.py using mocked events.
+  Windows PC checks still needed for actual WebView2 motion, output meter and
+  timing with live players.

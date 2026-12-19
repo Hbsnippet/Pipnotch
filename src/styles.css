@@ -48,10 +48,10 @@ html, body {
   /* Sizes per state (JS reads the same numbers from SIZES). */
   --top: 8px;
   --r: 12px; /* = half the 24px height: a full capsule */
-  width: 120px;
+  width: 110px;
   height: 24px;
 }
-#notch.playing  { width: 200px; }
+#notch.playing  { width: var(--playing-width); }
 #notch.alert    { width: 290px; }
 #notch.home     { width: 460px; height: var(--home-height, 244px); --r: 36px; } /* Home tab: widgets */
 #notch.expanded { width: 460px; height: var(--ex-h, 140px); --r: 36px; } /* 176 with lyrics */
@@ -62,8 +62,7 @@ html, body {
 #notch.usage    { width: 460px; height: var(--us-h, 200px); --r: 36px; } /* set by main.js */
 #notch.counting { width: 170px; }
 #notch.approval { width: 480px; height: 124px; --r: 36px; }
-/* Auto-hide = the resting island: a small empty black capsule. Hover it to open. */
-#notch.line { width: 120px; height: 24px; }
+
 
 /* Each "view" is stacked on top of the others; only the active one shows. */
 .view {
@@ -75,6 +74,7 @@ html, body {
 }
 #notch.home .home,
 #notch.home .header,
+#notch.line .compact,
 #notch.idle .compact,
 #notch.playing .compact,
 #notch.alert .compact,
@@ -114,8 +114,50 @@ html, body {
   width: 17px; height: 17px; border-radius: 5px; object-fit: cover;
   display: none;
 }
-/* Resting island is empty, like a phone's: no clock text. */
-#notch.idle .compact-time, #notch.line .compact { opacity: 0; }
+/* Little Companion, design 11. Keep the clock still when the ghost moves. */
+.companion, .phrase { display: none; }
+#notch:is(.idle,.line) .compact { padding: 0 8px; gap: 10px; }
+#notch:is(.idle,.line) .companion { display: block; flex: none; width: 25px; height: 20px; }
+.compact-time { font-size: 11.5px; letter-spacing: 0; white-space: nowrap; }
+.companion g, .heart { transform-box: fill-box; transform-origin: center; }
+.floaty { animation: bob 3.2s ease-in-out infinite; }
+.face { animation: glance 9.6s ease-in-out infinite; }
+.eyes { animation: blink 6.4s linear infinite; }
+.heart { animation: affection 9.6s ease-in-out -6.4s infinite; }
+@keyframes bob {
+  0%,100% { transform: translateY(1px) rotate(-4deg); }
+  50% { transform: translateY(-1.6px) rotate(5deg); }
+}
+@keyframes glance {
+  0%,19%,45%,100% { transform: none; }
+  24%,38% { transform: translateX(-1.8px); }
+  72%,86% { transform: translate(1px,-1px); }
+}
+@keyframes blink {
+  0%,19%,22%,69%,72%,76%,79%,100% { transform: none; }
+  20.5%,70.5%,77.5% { transform: scaleY(.1); }
+}
+@keyframes affection {
+  0%,70%,100% { opacity: 0; transform: translate(-3px,6px) scale(.15); }
+  75% { opacity: 1; transform: translateY(2px) scale(1.15); }
+  79% { opacity: 1; transform: scale(.94); }
+  89%,99% { opacity: 0; transform: translate(1px,-3px) scale(.65); }
+}
+#notch.playing .phrase {
+  display: grid; flex: 1; min-width: 0; overflow: hidden; height: 22px; align-items: center;
+  font-size: 11.5px; font-weight: 600; letter-spacing: 0; text-align: center;
+}
+.phrase span {
+  grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  animation: focus-in .32s var(--soft) both;
+}
+.phrase .song-name { font-weight: 500; color: #d4d4da; }
+.phrase .leaving { animation: focus-out .2s ease-in both; }
+@keyframes focus-in {
+  0%,18% { opacity: 0; transform: translateY(4px) scale(.95); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes focus-out { to { opacity: 0; transform: translateY(-4px) scale(.95); } }
 /* Waveform: 6 thin round bars in the album art's colour (--accent, set by main.js). */
 .bars { display: none; gap: 2.5px; align-items: center; height: 12px; margin-right: 2px; }
 .bars i {
@@ -221,10 +263,25 @@ html, body {
 .title, .artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title { font-size: 15px; font-weight: 600; }
 .artist { font-size: 12.5px; color: var(--text-dim); margin-top: 2px; }
-.progress {
-  height: 4px; border-radius: 2px; background: #2c2c30; margin-top: 10px; overflow: hidden;
+/* Both players use the same track. Only the elapsed part carries the waves. */
+.song-track {
+  position: relative; margin: 2px 4px 0; height: 15px; flex: none;
+  --played: 0%; --ink: color-mix(in srgb, var(--accent, #abbafa) 81%, white);
 }
-.fill { height: 100%; width: 0; background: #fff; border-radius: 2px; }
+.song-track::before, .song-track::after, .elapsed {
+  content: ""; position: absolute; bottom: 2px; height: 4px; border-radius: 8px;
+}
+.song-track::before { left: 0; right: 0; background: #ffffff30; }
+.song-track.timed::before { left: min(100%, calc(var(--played) + 8px)); }
+.elapsed { width: var(--played); background: var(--ink); }
+.elapsed svg { position: absolute; left: 0; bottom: 3px; height: 10px; width: 100%; }
+.elapsed path:first-child { fill: color-mix(in srgb, var(--ink) 55%, white); opacity: .6; }
+.elapsed path:last-child { fill: color-mix(in srgb, var(--ink) 29%, white); opacity: .86; }
+.song-track.timed::after {
+  left: var(--played); bottom: -1px; width: 10px; height: 10px; box-sizing: border-box;
+  transform: translateX(-50%); border: 2px solid white; background: var(--accent, #abbafa);
+  box-shadow: 0 1px 3px #0004;
+}
 .times {
   display: flex; justify-content: space-between;
   font-size: 10.5px; color: var(--text-dim); margin-top: 4px;
@@ -607,7 +664,7 @@ html, body {
    usage buddies…) kept running and the window redrew non-stop = lag. Pause them unless
    that view is the one showing. */
 .view * { animation-play-state: paused !important; }
-#notch.idle .compact *, #notch.playing .compact *, #notch.alert .compact *,
+#notch.line .compact *, #notch.idle .compact *, #notch.playing .compact *, #notch.alert .compact *,
 #notch.expanded .big *, #notch.counting .compact *, #notch.tools .tools *,
 #notch.home .home *, #notch.timer .timer *, #notch.clip .clip *, #notch.phone .phone *, #notch.usage .usage *,
 #notch.approval .ask *, .header * { animation-play-state: running !important; }
@@ -765,8 +822,8 @@ html, body {
 .wm-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .wm-title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wm-artist { font-size: 12px; color: var(--text-dim); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wm-bar { height: 4px; border-radius: 2px; background: #2c2c30; margin-top: 12px; overflow: hidden; }
-.wm-fill { display: block; height: 100%; width: 0; background: #fff; border-radius: 2px; transition: width 1s linear; }
+.wm-bar { margin-top: 4px; }
+.wm-meta:has(.wm-lyric:not(:empty)) .wm-bar { margin-top: 1px; }
 .wm-ctrl { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; }
 .wm-ctrl button { width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent;
   color: #fff; cursor: pointer; display: grid; place-items: center; transition: background 0.15s, transform 0.15s var(--soft); }
@@ -944,7 +1001,8 @@ html, body {
 .ln.out { position: absolute; top: 0; left: 0; right: 0; margin: 0 auto; width: fit-content;
   background-position: 0 0; animation: ln-out 0.4s var(--soft) forwards; }
 .wm-lyric .ln.out { margin: 0; }
-#notch.ly-paused .ln { animation-play-state: paused; }
+/* Finish the entrance but pause the second animation (the lyric sweep). */
+#notch.ly-paused:is(.home,.expanded) .ln:not(.out) { animation-play-state: running, paused !important; }
 @keyframes ln-in { from { opacity: 0; transform: translateY(85%); } }
 @keyframes ln-out { to { opacity: 0; transform: translateY(-85%); } }
 @keyframes ln-sweep { to { background-position: 0 0; } }
@@ -993,7 +1051,6 @@ html, body {
 .ws-bar .ws-cpu-bar:not(.hot) { background: #92baff; }
 .ws-bar .ws-ram-bar { background: #7de4cc; }
 .w-music { background: linear-gradient(125deg, color-mix(in srgb, var(--accent, #a3acff) 16%, #17171b), #121215 85%); }
-.wm-fill, .fill { background: var(--accent, #e6e6ff); }
 .action-note:not(:empty) {
   position: absolute; z-index: 10; top: 42px; left: 50%; transform: translateX(-50%);
   border-radius: 12px; padding: 7px 12px; background: #33343b; color: white;

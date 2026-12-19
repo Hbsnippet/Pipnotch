@@ -33,7 +33,7 @@ function widgetHtml(id) {
           <div class="wm-title">Nothing playing</div>
           <div class="wm-artist">Play something to see it here</div>
           <div class="wm-lyric"></div>
-          <div class="wm-bar"><i class="wm-fill"></i></div>
+          <div class="wm-bar song-track" aria-hidden="true"></div>
           <div class="wm-ctrl">
             <button data-hm-media="previous" title="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
             <button data-hm-media="toggle" class="wm-play" title="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
@@ -115,7 +115,7 @@ function buildHome() {
   }
   home.drawnTasks = null;
   // The first lyric can arrive before home.js builds the music card.
-  setWidgetLyric($(".ly-now").textContent);
+  setWidgetLyric($(".ly-now .ln:not(.out)")?.textContent || "");
   fillHome();
 }
 
@@ -135,15 +135,9 @@ function fillHome() {
     if (m) {
       q(".wm-title").textContent = m.title || "Unknown";
       q(".wm-artist").textContent = m.artist || prettyApp(m.app);
-      if (m.duration_ms > 0) {
-        let pos = m.position_ms;
-        if (m.playing && m.updated_at_ms > 0) pos += Date.now() - m.updated_at_ms;
-        q(".wm-fill").style.width = `${Math.min(100, Math.max(0, (pos / m.duration_ms) * 100))}%`;
-      } else q(".wm-fill").style.width = "0";
     } else {
       q(".wm-title").textContent = "Nothing playing";
       q(".wm-artist").textContent = "Play something to see it here";
-      q(".wm-fill").style.width = "0";
     }
   }
 
