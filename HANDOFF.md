@@ -935,4 +935,4 @@ _Last updated: 2026-12-19 (v0.13: themes, new Settings layout, global shortcuts;
 - Ember muted (terracotta #e0775c family, near-neutral surfaces, tint 4%); Champagne tint 5%.
 - Settings chrome is neutral now: no coloured sidebar glow or gradient, plain cards, grey page
   icons, switches use a softened accent. Accent only for what is ON or selected.
-- On the branch; NOT merged to main yet (waiting for the owner's OK).
+- Merged to main on the owner's OK (build run 50429728824).
