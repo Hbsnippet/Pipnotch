@@ -54,7 +54,19 @@ with sync_playwright() as playwright:
     assert page.evaluate("document.fonts.check('40px Doto') && [...document.fonts].some(f => f.family.includes('Doto') && f.status === 'loaded')")
     assert "Doto" in page.evaluate("getComputedStyle(document.querySelector('.tm-display')).fontFamily")
 
+    # Companions: 13, unknown/old ids become Pip, the resting pill shows one, picker saves a pick.
+    page.goto(f"{base}/index.html?demo=idle&theme=graphite&companion=ghost")
+    page.wait_for_timeout(300)
+    assert page.evaluate("COMPANIONS.length") == 13
+    assert page.evaluate("document.querySelector('.companion-wrap').dataset.id") == "pip"
+    assert page.evaluate("getComputedStyle(document.querySelector('.c-body')).animationName") == "c-breathe"
+    page.goto(f"{base}/settings.html?theme=sorbet")
+    page.get_by_text("Appearance", exact=True).first.click()
+    page.click("#companions [data-id=octo]")
+    assert page.evaluate("settings.companion") == "octo"
+    assert page.evaluate("document.querySelector('#companions .on').dataset.id") == "octo"
+
     assert not outside, f"requests left the app: {outside}"
     assert not errors, errors
     browser.close()
-print("Theme checks passed")
+print("Theme and companion checks passed")

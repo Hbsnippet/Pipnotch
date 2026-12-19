@@ -79,6 +79,9 @@ black pill is drawn and clickable.
 - `usage.rs`: AI usage tab (`usage_read`): reads Claude Code/Codex/OpenCode log files. `cargo test usage`.
 - `hotkeys.rs`: global keyboard shortcuts (tauri-plugin-global-shortcut), `Settings.shortcuts`
   action → keys; emits `hotkey`, handled at "Keyboard shortcuts" in main.js.
+- `src/companions.js` (13 inline SVGs from design/companions/) + `src/companion.js` (mood classes
+  is-idle/working/done/sleepy) + `src/companion-motion.css` (breathe/blink/glance, no rotation).
+  Setting `companion` (default "pip"); picker in Settings → Appearance.
 - `guard.rs`: full-screen hiding, re-centering, always-on-top, Win32 window styles, `ready`.
 
 ## Build and check

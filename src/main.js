@@ -17,7 +17,7 @@ const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
 // Same sizes as styles.css, so we can tell Rust where the notch is
 // without waiting for the animation to finish.
 const SIZES = {
-  // Design 11: mint companion and local time in both resting modes.
+  // Resting capsule: Little Companion (companion.js) and local time.
   // "line" (auto-hide) now looks the same as idle: the resting capsule.
   line: [110, 24],
   home: [460, 244], // Home tab: your widgets (home.js)
@@ -101,7 +101,11 @@ function applyTheme(s) {
   const root = document.documentElement;
   root.dataset.theme = themeId(s.theme); // src/themes/index.js
   root.classList.toggle("snow-on", s.snow !== false);
+  companion.show(s.companion); // Settings → Appearance → Companion (unknown id → Pip)
 }
+// Hidden window (full screen app, etc.): pause the companion's CSS animations.
+document.addEventListener("visibilitychange", () =>
+  document.documentElement.classList.toggle("page-hidden", document.hidden));
 listen("settings", applySettings);
 invoke("get_settings").then(applySettings);
 
@@ -148,6 +152,8 @@ function render() {
   notch.classList.toggle("dragging", state.dragging);
   notch.classList.toggle("tm-stopwatch", clocks.kind === "stopwatch");
   notch.classList.toggle("tm-running", shownClock().running);
+  // Companion mood: busy while a timer/stopwatch or a conversion runs.
+  companion.setWorking(clocks.timer.running || clocks.stopwatch.running || !!state.busy);
   notch.classList.toggle("choosing", state.staged.length > 0 && !state.busy);
   // "working" (sliding bar) only once files are chosen, not while the
   // file picker is still open.
@@ -274,6 +280,7 @@ tickClock();
 let collapseTimer = null;
 let expandTimer = null;
 listen("hover", (inside) => {
+  if (inside) companion.poke(); // wakes a sleepy companion
   clearTimeout(collapseTimer);
   clearTimeout(expandTimer);
   if (inside) {
@@ -366,7 +373,6 @@ function renderMedia() {
 
 // The progress bar moves smoothly between the once-a-second updates.
 function tickProgress(now) {
-  if (lastMode === "idle" || lastMode === "line") flyCompanion(now);
   const m = music();
   drawLevel();
   const timed = m?.duration_ms > 0;
@@ -584,6 +590,7 @@ listen("claude-alert", (a) => {
   if (!state.settings.claude_alerts) return;
   const text = a.kind === "done" ? `${a.project} · Finished` : `${a.project} · ${a.message}`;
   state.alert = { text, until: Date.now() + 5000 };
+  if (a.kind === "done") companion.hop();
   render();
 });
 
@@ -707,6 +714,7 @@ setInterval(() => {
     t.running = false;
     t.leftMs = t.setMs; // ready to go again
     state.alert = { text: "Time's up", until: Date.now() + 12000, icon: "⏱" };
+    companion.hop();
     ring();
     render();
     return;
@@ -875,6 +883,7 @@ async function runTool(tool) {
     const r = await invoke("pdf_run", { tool, paths });
     state.staged = [];
     state.result = { ok: true, ...r };
+    companion.hop();
     state.doneUntil = Date.now() + 5000; // keep it open to show the result
     // Mouse is away (it went to the file picker): say it in the small pill too.
     if (!state.hovering) {
@@ -1518,10 +1527,10 @@ function escapeHtml(s) {
 //       tools-staged-images|tools-done|tools-working|timer|stopwatch|counting|clip|phone|usage
 // to see each state without running the app.
 const demo = new URLSearchParams(location.search).get("demo");
-// ?theme=graphite|frost|champagne|sorbet (+ &snow=0) previews a theme without Rust.
+// ?theme=graphite|frost|champagne|sorbet (+ &snow=0, &companion=octo) previews a theme without Rust.
 if (!tauri && new URLSearchParams(location.search).get("theme")) {
   const q = new URLSearchParams(location.search);
-  applyTheme({ theme: q.get("theme"), snow: q.get("snow") !== "0" });
+  applyTheme({ theme: q.get("theme"), snow: q.get("snow") !== "0", companion: q.get("companion") });
 }
 if (!tauri && demo) {
   document.body.style.background = "linear-gradient(160deg,#9ec5ff,#2f6fd6)";

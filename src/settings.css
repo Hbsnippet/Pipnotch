@@ -192,3 +192,17 @@ body.searching nav button.on svg { color: var(--t2); }
 .theme-tag { font-style: normal; font-size: 9px; font-weight: 600; letter-spacing: 0.04em;
   text-transform: uppercase; color: var(--a1); border: 1px solid var(--a-line);
   border-radius: 999px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; }
+
+/* Appearance → Companion picker (settings.js). One row of 13 tiles; the picked one sits on a
+   dark rounded tile. Only the picked and the hovered companion move (the rest are paused),
+   so the open Settings window stays cheap. */
+.companion-picker { display: grid; grid-template-columns: repeat(13, 1fr); gap: 4px;
+  padding: 6px; border-radius: 16px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--hair); }
+.companion-picker .companion-wrap { --companion-size: 30px; display: grid; place-items: center;
+  aspect-ratio: 1; border: 0; padding: 0; border-radius: 12px; background: transparent; cursor: pointer;
+  transition: background 0.15s; }
+.companion-picker .companion-wrap:hover { background: var(--s3); }
+.companion-picker .companion-wrap.on { background: var(--bg); box-shadow: inset 0 0 0 1px var(--hair); }
+.companion-picker .companion-wrap:not(.on):not(:hover) * { animation-play-state: paused; }
+.companion-picker .companion-wrap:focus-visible { outline: 2px solid var(--a-line); outline-offset: 1px; }
+.companion-note { margin-top: 8px; }

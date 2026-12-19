@@ -117,22 +117,17 @@ html, body {
   width: 17px; height: 17px; border-radius: 5px; object-fit: cover; flex: none;
   display: none;
 }
-/* Little Companion, design 11. Keep the clock still when the ghost moves. */
-.companion, .phrase { display: none; }
+/* Little Companion (design pack 04): one of 13 (companions.js), motion in companion-motion.css.
+   The slot keeps its old 34 × 24 size so the resting pill and the clock don't move. */
+.companion-wrap, .phrase { display: none; }
 #notch:is(.idle,.line) .compact { padding: 0 7px; gap: 6px; }
-#notch:is(.idle,.line) .companion { display: block; flex: none; width: 34px; height: 24px; }
+#notch:is(.idle,.line) .companion-wrap { display: grid; place-items: center; flex: none;
+  width: 34px; height: 24px; --companion-size: 22px; }
 .compact-time { font-size: 11.5px; letter-spacing: 0; white-space: nowrap; }
-.companion .eyes { transform-box: fill-box; transform-origin: center; animation: blink 6.4s linear infinite; }
-.companion .face { animation: glance 9.6s ease-in-out infinite; }
-@keyframes glance {
-  0%,19%,45%,100% { transform: none; }
-  24%,38% { transform: translateX(-1.8px); }
-  72%,86% { transform: translate(1px,-1px); }
-}
-@keyframes blink {
-  0%,19%,22%,69%,72%,76%,79%,100% { transform: none; }
-  20.5%,70.5%,77.5% { transform: scaleY(.1); }
-}
+/* Pause the companion whenever it isn't on screen (open notch, music, hidden window):
+   display:none already stops it; this also covers the moments in between. */
+#notch:not(.idle):not(.line) .companion-wrap *,
+html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 #notch.playing .phrase {
   display: grid; flex: 1; min-width: 0; overflow: hidden; height: 22px; align-items: center;
   font-size: 11.5px; font-weight: 600; letter-spacing: 0; text-align: center;
@@ -1107,16 +1102,6 @@ html, body {
 .snow::after { animation-name: snow-fall-b; }
 @keyframes snow-fall-b { to { transform: translateY(270px); } }
 
-/* Little Companion wears the theme (it was always mint). Companion styles + custom
-   colours are a later feature; until then: body = a light tint of a1, trails = a1/a2,
-   face = the theme's dark ink. CSS beats the SVG's own fill/stroke attributes. */
-.companion .floaty > path:first-child { fill: color-mix(in srgb, var(--a1) 72%, white); }
-.companion .floaty > path:nth-child(2) { stroke: color-mix(in srgb, var(--a1) 25%, white); }
-.companion .slipstream path:first-child { stroke: var(--a1); }
-.companion .slipstream path:nth-child(2) { stroke: var(--a2); }
-.companion .slipstream circle { fill: var(--a2); }
-.companion .eyes, .companion .face > path:nth-child(2) { stroke: var(--a-ink); }
-.companion .face > path:nth-child(3) { stroke: color-mix(in srgb, var(--a3) 60%, #ff9eaa); }
 /* No cover art: the built-in record picture is drawn in grey + a whisper of the theme
    accent, so its purple gradient doesn't fight Champagne or Sorbet. Real covers untouched. */
 img[src="record.svg"] { filter: grayscale(1) brightness(1.05) drop-shadow(0 0 0 transparent); }

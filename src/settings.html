@@ -5,6 +5,7 @@
   <title>Notchy Settings</title>
   <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="settings.css" />
+  <link rel="stylesheet" href="companion-motion.css" />
   <link rel="stylesheet" href="themes/graphite.css" />
   <link rel="stylesheet" href="themes/frost.css" />
   <link rel="stylesheet" href="themes/champagne.css" />
@@ -59,6 +60,10 @@
           <div class="row static"><span><b>Theme</b><small>One calm colour family for the whole notch and this window</small></span></div>
           <!-- Filled by settings.js (THEMES); each card previews its own colours -->
           <div class="themes" id="themes"></div>
+          <h3>Companion</h3>
+          <!-- Little Companion at rest. Tiles filled by settings.js from companions.js. -->
+          <div class="companion-picker" id="companions" role="radiogroup" aria-label="Companion"></div>
+          <p class="note companion-note">All 13 included. Switch anytime.</p>
           <h3>Effects</h3>
           <label class="row"><span><b>Snowfall</b><small>Soft snow in the open notch with the Frost theme</small></span><input type="checkbox" data-key="snow" /></label>
         </div>
@@ -136,6 +141,7 @@
   </div>
 
   <script src="themes/index.js"></script>
+  <script src="companions.js"></script>
   <script src="tools.js"></script>
   <script src="widgets.js"></script>
   <script src="settings.js"></script>

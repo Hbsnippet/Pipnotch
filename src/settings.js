@@ -110,6 +110,27 @@ themeBox.addEventListener("click", (e) => {
   save();
 });
 
+// Appearance → Companion: a row of 13 tiles (companions.js). Picked tile = dark rounded
+// background; hover = a little bob (companion-motion.css). Saved as settings.companion.
+const companionBox = document.getElementById("companions");
+companionBox.innerHTML = COMPANIONS.map((c) =>
+  `<button class="companion-wrap" role="radio" data-id="${c.id}" title="${c.name} · ${c.kind}" aria-label="${c.name}">${c.svg}</button>`
+).join("");
+function showCompanion() {
+  const id = companionId(settings.companion);
+  companionBox.querySelectorAll("button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.id === id);
+    b.setAttribute("aria-checked", b.dataset.id === id);
+  });
+}
+companionBox.addEventListener("click", (e) => {
+  const id = e.target.closest("button")?.dataset.id;
+  if (!id || id === settings.companion) return;
+  settings.companion = id;
+  showCompanion();
+  save();
+});
+
 // Tabs: a switch per tab; off = listed in hidden_tabs.
 const tabBox = document.getElementById("tab-toggles");
 tabBox.innerHTML = OPTIONAL_TABS.map((t) =>
@@ -146,6 +167,7 @@ const DEFAULTS = {
     live_activities: true, lyrics: true, cover_search: false,
     show_wifi: true, show_bluetooth: true, show_recent: true, radio_controls: true,
     theme: new URLSearchParams(location.search).get("theme") || "graphite", snow: true,
+    companion: "pip",
     tabs_configured: true,
     shortcuts: { home: "Ctrl+Alt+N", clip: "Ctrl+Alt+V", usage: "Ctrl+Alt+L", timer: "Ctrl+Alt+T",
       media: "Ctrl+Alt+M", tools: "Ctrl+Alt+C", playpause: "Ctrl+Alt+P", snip: "Ctrl+Alt+S" },
@@ -156,6 +178,7 @@ function showAll() {
   showWidgetPicks();
   showTabs();
   showTheme();
+  showCompanion();
   showHotkeys();
 }
 
@@ -188,7 +211,7 @@ function runSearch() {
       if (hit) hits++;
     });
     // Group titles/notes/grids hide when nothing under them matches.
-    page.querySelectorAll("h3, .note, .tool-picks, .themes").forEach((el) => { el.hidden = !!q; });
+    page.querySelectorAll("h3, .note, .tool-picks, .themes, .companion-picker").forEach((el) => { el.hidden = !!q; });
     page.classList.toggle("hit", !!q && hits > 0);
     if (hits) any = true;
   });
@@ -265,8 +288,8 @@ if (tauri?.app?.getVersion) tauri.app.getVersion().then((v) => {
   document.getElementById("about-version").textContent = `Version ${v}`;
 });
 document.getElementById("reset").addEventListener("click", () => {
-  if (!confirm("Reset all settings to the defaults? Your theme stays.")) return;
-  settings = { ...structuredClone(DEFAULTS), theme: settings.theme };
+  if (!confirm("Reset all settings to the defaults? Your theme and companion stay.")) return;
+  settings = { ...structuredClone(DEFAULTS), theme: settings.theme, companion: settings.companion };
   showAll();
   save().then(refreshFailed);
 });

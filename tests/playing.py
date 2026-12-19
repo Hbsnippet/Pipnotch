@@ -44,30 +44,21 @@ with sync_playwright() as playwright:
     js = page.evaluate
     find = page.locator
     current = find(".phrase span:not(.leaving)")
-    expect(find(".companion")).to_be_visible()
+    expect(find(".companion-wrap")).to_be_visible()
     expect(find(".compact-time")).not_to_be_empty()
     assert js("mode() === 'line' && SIZES.line[0] === 110")
-    expect(find(".companion .heart")).to_have_count(0)
-    # Sample multiple complete loops without waiting for wall time. The SVG
-    # transform maps the ghost's local centre (11, 12) to the flight path.
-    flight = js("""() => {
-      const ghost = document.querySelector('.floaty');
-      const clock = document.querySelector('.compact-time');
-      const wake = document.querySelector('.slipstream path');
-      const start = performance.now();
-      return Array.from({length: 480}, (_, i) => {
-        flyCompanion(start + i * 34);
-        const m = ghost.transform.baseVal.getItem(0).matrix;
-        const size = ghost.transform.baseVal.getItem(2).matrix.a;
-        return [m.e, m.f, size, clock.getBoundingClientRect().x, wake.getTotalLength()];
-      });
-    }""")
-    xs, ys, scales, clock_x, trails = zip(*flight)
-    assert min(xs) < 15 and max(xs) > 25
-    assert min(ys) < 11 and max(ys) > 17
-    assert max(scales) - min(scales) > .2
-    assert max(trails) > 20 and min(trails) > 0
-    assert len(set(clock_x)) == 1
+    # Design pack 04: one of 13 SVG companions, CSS motion only (breathe/blink/glance),
+    # no orbit and no rotation, and the clock never moves.
+    assert js("document.querySelector('.companion-wrap').dataset.id") == "pip"
+    assert js("getComputedStyle(document.querySelector('.companion .c-body')).animationName") == "c-breathe"
+    assert js("getComputedStyle(document.querySelector('.companion .c-eyes')).animationName") == "c-blink, c-look"
+    no_turn = js("""() => [...document.styleSheets].flatMap((s) => [...s.cssRules])
+      .filter((r) => r.type === CSSRule.KEYFRAMES_RULE && r.name.startsWith('c-'))
+      .every((r) => !/rotate/.test(r.cssText))""")
+    assert no_turn
+    clock_x = js("document.querySelector('.compact-time').getBoundingClientRect().x")
+    page.wait_for_timeout(600)
+    assert js("document.querySelector('.compact-time').getBoundingClientRect().x") == clock_x
     js("events.settings({...state.settings, auto_hide:false})")
     assert js("mode() === 'idle'")
     js("events.media(song)")
@@ -119,7 +110,7 @@ with sync_playwright() as playwright:
     js("events.media({...song, track_id:'2',title:'No lyrics'});events.hover(false)")
     expect(current).to_have_text("No lyrics")
     js("events.media({...song,playing:false})")
-    expect(find(".companion")).to_be_visible()
+    expect(find(".companion-wrap")).to_be_visible()
     assert not errors, errors
     browser.close()
 server.shutdown()

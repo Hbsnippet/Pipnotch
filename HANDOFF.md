@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-19 (v0.13: themes, new Settings layout, global shortcuts; merged to main on owner's OK)_
+_Last updated: 2026-12-19 (design pack 01-04 done: Spotify art fix, Ember out, theme files + Sorbet, 13 companions; merged to main on owner's OK)_
 
 ## Done
 ### v0.1
@@ -963,3 +963,54 @@ _Last updated: 2026-12-19 (v0.13: themes, new Settings layout, global shortcuts;
 - NOT verified: real Spotify on Windows. Owner test: (1) skip tracks fast in Spotify, (2) play a
   podcast, (3) play a local file, (4) pause/resume, (5) switch Spotify → YouTube in the browser.
   If a picture is still wrong, send the matching lines from notchy-media-debug.txt.
+
+### 02 Remove "shiny" + Ember: DONE
+- Ember theme deleted (theme.css block, picker entry, THEMES list). Saved `ember` → `graphite`
+  in settings.rs `load()` and in JS (`themeId()`). Graphite/Frost/Champagne unchanged.
+- There was no layout literally called "shiny". Removed the closest thing: the cursor-following
+  "spotlight" shine on cards (.w/.us-row/.ph-card ::after + the pointermove listener in main.js).
+  The 1px top edge on cards stays (THEME_SPEC allows it, it isn't shine).
+
+### 03 Theme files + Sorbet: DONE
+- `src/theme.css` = shared defaults (--fg, --font-ui, --grain) + derived helpers + @font-face.
+  `src/themes/{graphite,frost,champagne,sorbet}.css` = one file per theme, linked AFTER
+  styles.css. `src/themes/index.js` = registry (THEME_LIST/THEME_IDS/themeId, premium flag);
+  `src/themes/tokens.js` = required tokens. Plain .js, not .ts (no bundler in Notchy).
+- Kept Notchy's existing token names (--s1.., --t1.., --a1..) as the contract instead of renaming
+  every component to THEME_SPEC's names; Sorbet sets the spec's card tokens too.
+- All hard-coded whites in styles.css/settings.css → `color-mix(var(--fg) N%)` (still pure white in
+  the old themes). Only the phone QR code keeps #fff on purpose.
+- Sorbet: dark shell; Home widgets, Media player card, to-do panel, usage rows, phone card, clip
+  cards, Convert tiles and launchers are matte pastel cards by role with dark ink. Each card
+  re-defines the text/surface/accent tokens, so content inside turns dark-on-pastel by itself.
+  Grain = static PNG `src/themes/grain.png` (rendered from the pack's SVG noise), blended with
+  background-blend-mode: no pseudo-element, no animation, no backdrop-filter. Timer + Focus
+  digits use Doto. Inter + Doto bundled in src/fonts (variable, Latin, 48 KB + 5 KB, OFL).
+  Settings shows a pastel preview card and a "Premium" tag (a label, nothing is locked).
+- Champagne kept (the spec's final list doesn't mention it; the prompts only said remove Ember).
+- Verified here: pixel diff of 27 screenshots before/after the split (graphite/frost/champagne,
+  9 tabs): only the clock, live CPU numbers and the waveform differ. `tests/themes.py` passes.
+
+### 04 Companions: DONE
+- Old orbiting ghost removed (SVG in index.html, flight code, CSS). 13 new companions in
+  `src/companions.js` (SVG text inlined so CSS can animate .c-body/.c-eyes and file:// previews
+  work). `src/companion-motion.css` copied from the pack unchanged.
+- Moods on `.companion-wrap`: is-working (timer/stopwatch/conversion running), is-done (hop on
+  timer end, conversion success, "Claude finished"; 900 ms), is-sleepy (10 min without hover).
+- Animations paused when the companion isn't shown (open notch, music, hidden window via
+  visibilitychange) and in the picker except the picked/hovered tile. No JS animation loop now.
+- Settings → Appearance → Companion: 13 tiles, picked = dark rounded tile, hover = bob, caption
+  "All 13 included. Switch anytime." `Settings.companion` (default "pip"; unknown/old → Pip).
+  Reset keeps theme and companion. Preview: `index.html?demo=idle&companion=octo`.
+- Left alone: the pixel "buddies" in the AI usage tab (they stand for Claude/Codex/OpenCode).
+- Verified here: Windows `cargo check --tests`; tests/themes.py, home.py, playing.py pass
+  (playing.py now checks the new companion: breathes, no rotate keyframes, clock still).
+- Pre-existing: tests/clip.py fails at a `Locator.check` timeout, same on the commit before
+  today's work (not caused by this). Worth a look in a later session.
+- NOT verified on Windows: real look of Sorbet + fonts in WebView2, companion motion smoothness,
+  CPU at rest (should be lower than the old 30 fps JS orbit). Owner: check Task Manager at rest.
+
+## Next
+- Owner tests the installer: Spotify art (5 steps above), Sorbet in every tab, companion picker,
+  moods (start a timer → bobbing; timer ends → hop; leave 10 min → sleepy eyes).
+- Ideas left from before: fonts choice in Appearance, Claude limit on the pill, animation level.

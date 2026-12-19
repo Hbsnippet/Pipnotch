@@ -47,6 +47,8 @@ pub struct Settings {
     pub theme: String,
     /// Soft snowfall in the open notch (only with the Frost theme).
     pub snow: bool,
+    /// Little Companion at rest (src/companions.js ids, e.g. "pip", "octo"). Unknown → Pip.
+    pub companion: String,
     /// Global keyboard shortcuts: action → keys (hotkeys.rs). Empty keys = off.
     pub shortcuts: BTreeMap<String, String>,
     /// Tabs the user turned off (ids like "phone", "usage"). Home can't be hidden.
@@ -77,6 +79,7 @@ impl Default for Settings {
             lyrics: true,
             theme: "graphite".into(),
             snow: true,
+            companion: "pip".into(),
             shortcuts: crate::hotkeys::defaults(),
         }
     }
