@@ -34,13 +34,13 @@
 }
 [data-theme="ember"] {
   /* Ember: one warm family, cherry → coral → amber, on a warm black. */
-  --s1: #15110f; --s2: #1e1815; --s3: #29211c; --s4: #332822;
-  --hair: rgba(255, 214, 190, 0.07);
-  --t1: #fbf3ee; --t2: #a7988e; --t3: #66574e;
-  --a1: #ff7a59; --a2: #ffa463; --a3: #f25c78;
+  --s1: #131111; --s2: #1b1918; --s3: #242120; --s4: #2d2928;
+  --hair: rgba(255, 230, 215, 0.06);
+  --t1: #f7f2ef; --t2: #9d9490; --t3: #5e5754;
+  --a1: #e0775c; --a2: #e39a72; --a3: #cf6676;
   --a-ink: #1a0d08;
-  --warn: #ffc46b; --danger: #ff5f5f;
-  --tint: 9%;
+  --warn: #e8b86e; --danger: #e8605c;
+  --tint: 4%;
 }
 [data-theme="frost"] {
   /* Frost (winter): ice blue → frost white → periwinkle, with a soft snowfall. */
@@ -50,7 +50,7 @@
   --a1: #a8c8ff; --a2: #dce8ff; --a3: #9ea6ff;
   --a-ink: #0a1020;
   --warn: #f3d39a; --danger: #ff8094;
-  --tint: 8%;
+  --tint: 5%;
 }
 [data-theme="champagne"] {
   /* Champagne: gold → cream → bronze on a deep warm brown-black. */
@@ -60,7 +60,7 @@
   --a1: #e6c28f; --a2: #f3deb8; --a3: #c99a6b;
   --a-ink: #1a130a;
   --warn: #f0c070; --danger: #ef7c66;
-  --tint: 8%;
+  --tint: 5%;
 }
 
 /* Helpers every theme shares (derived, so a new theme only sets the values above). */
