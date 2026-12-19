@@ -91,15 +91,11 @@ wPicks.addEventListener("click", (e) => {
 });
 
 // Appearance → Theme: 4 cards (colours in theme.css). The page itself follows the pick.
-const THEMES = [
-  { id: "graphite", name: "Graphite", mood: "Silver on black" },
-  { id: "frost", name: "Frost", mood: "Ice blue, winter", snow: true },
-  { id: "champagne", name: "Champagne", mood: "Gold and cream" },
-];
+const THEMES = THEME_LIST; // src/themes/index.js
 const themeBox = document.getElementById("themes");
 themeBox.innerHTML = THEMES.map((t) =>
   `<button class="theme" data-theme="${t.id}" data-id="${t.id}"><span class="tp${t.snow ? " snowy" : ""}"><span><i></i><i></i></span><b></b></span>` +
-  `<span class="theme-name">${t.name}</span><span class="theme-mood">${t.mood}</span></button>`
+  `<span class="theme-name">${t.label}${t.premium ? '<em class="theme-tag">Premium</em>' : ""}</span><span class="theme-mood">${t.mood}</span></button>`
 ).join("");
 function showTheme() {
   const id = THEMES.some((t) => t.id === settings.theme) ? settings.theme : "graphite";

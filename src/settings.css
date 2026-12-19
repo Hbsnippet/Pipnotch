@@ -3,7 +3,7 @@
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
 body {
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-ui); /* theme.css */
   background: var(--bg); color: var(--t1); padding: 12px;
   user-select: none; -webkit-font-smoothing: antialiased; overflow: hidden;
 }
@@ -106,7 +106,7 @@ button.ghost:hover { background: var(--s4); color: var(--t1); }
 .keys:hover { background: var(--s3); }
 .keys kbd {
   font: 600 11px "Segoe UI Variable Text", "Segoe UI", sans-serif; color: var(--t1);
-  background: var(--s4); border-radius: 6px; padding: 3px 7px; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: var(--s4); border-radius: 6px; padding: 3px 7px; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.4), inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent);
 }
 .keys .off { font-size: 11.5px; color: var(--t3); padding: 2px 4px; }
 .keys.rec { box-shadow: inset 0 0 0 1.5px var(--a1); background: var(--a-soft); }
@@ -188,3 +188,7 @@ select {
     radial-gradient(1px 1px at 40px 30px, #fff8, transparent), radial-gradient(1.6px 1.6px at 70px 16px, #fff7, transparent);
 }
 body.searching nav button.on svg { color: var(--t2); }
+/* "Premium" label next to a theme name (src/themes/index.js premium: true). */
+.theme-tag { font-style: normal; font-size: 9px; font-weight: 600; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--a1); border: 1px solid var(--a-line);
+  border-radius: 999px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; }

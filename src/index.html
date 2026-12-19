@@ -6,6 +6,11 @@
   <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="clip.css" />
+  <!-- One file per theme, AFTER the app CSS so theme rules win ties (src/themes/index.js). -->
+  <link rel="stylesheet" href="themes/graphite.css" />
+  <link rel="stylesheet" href="themes/frost.css" />
+  <link rel="stylesheet" href="themes/champagne.css" />
+  <link rel="stylesheet" href="themes/sorbet.css" />
 </head>
 <body>
   <!-- The black notch. Its class says which state it's in:
@@ -259,6 +264,7 @@
     </div>
   </div>
 
+  <script src="themes/index.js"></script>
   <script src="tools.js"></script>
   <script src="widgets.js"></script>
   <script src="artwork.js"></script>

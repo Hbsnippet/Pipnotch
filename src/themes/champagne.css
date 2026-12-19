@@ -1,0 +1,12 @@
+/* Theme: CHAMPAGNE. One file per theme (design/themes/THEME_SPEC.md). Only token values
+   live here; components read them with var(--token). Registry: src/themes/index.js. */
+[data-theme="champagne"] {
+  /* Champagne: gold → cream → bronze on a deep warm brown-black. */
+  --s1: #14120f; --s2: #1d1a16; --s3: #27231e; --s4: #302b25;
+  --hair: rgba(255, 235, 200, 0.07);
+  --t1: #f8f2e8; --t2: #a39a8b; --t3: #625a4e;
+  --a1: #e6c28f; --a2: #f3deb8; --a3: #c99a6b;
+  --a-ink: #1a130a;
+  --warn: #f0c070; --danger: #ef7c66;
+  --tint: 5%;
+}

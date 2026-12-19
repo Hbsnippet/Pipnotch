@@ -1,0 +1,22 @@
+/* Theme: GRAPHITE (default). One file per theme (design/themes/THEME_SPEC.md). Only token values
+   live here; components read them with var(--token). Registry: src/themes/index.js. */
+:root,
+[data-theme="graphite"] {
+  /* Graphite (default): monochrome, like brushed aluminium on black. */
+  --bg: #000;
+  --s1: #111113;   /* card */
+  --s2: #19191c;   /* raised: inputs, chips */
+  --s3: #232327;   /* hover */
+  --s4: #2c2c31;   /* selected tab, pressed */
+  --hair: rgba(255, 255, 255, 0.06); /* hairline borders */
+  --t1: #f5f5f7;   /* main text */
+  --t2: #9b9ba3;   /* secondary text */
+  --t3: #5d5d64;   /* faint text */
+  --a1: #e9e9ee;   /* accent: silver */
+  --a2: #b8bcc8;   /* steel */
+  --a3: #8d93a3;   /* slate */
+  --a-ink: #0b0b0d; /* text/icons drawn ON an accent fill */
+  --warn: #e8c48c;
+  --danger: #f07c70;
+  --tint: 0%;      /* how much accent bleeds into cards */
+}

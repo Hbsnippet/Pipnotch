@@ -21,7 +21,7 @@ html, body {
   overflow: hidden;
   width: 100%;
   height: 100%;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-ui); /* theme.css; Sorbet uses the bundled Inter */
   color: var(--t1);
   user-select: none;
   -webkit-font-smoothing: antialiased;
@@ -238,7 +238,7 @@ html, body {
 #notch.capture .tabs [data-tab="capture"],
 #notch.clip .tabs [data-tab="clip"],
 #notch.phone .tabs [data-tab="phone"],
-#notch.usage .tabs [data-tab="usage"] { background: var(--s4); color: var(--t1); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+#notch.usage .tabs [data-tab="usage"] { background: var(--s4); color: var(--t1); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent); }
 
 /* ---------- Expanded: Media tab ---------- */
 .big { padding: 28px 22px 16px; }
@@ -261,7 +261,7 @@ html, body {
 .song-track::before, .song-track::after, .elapsed {
   content: ""; position: absolute; bottom: 2px; height: 4px; border-radius: 8px;
 }
-.song-track::before { left: 0; right: 0; background: #ffffff30; }
+.song-track::before { left: 0; right: 0; background: color-mix(in srgb, var(--fg) 18.8%, transparent); }
 .song-track.timed::before { left: min(100%, calc(var(--played) + 8px)); }
 .elapsed { width: var(--played); background: var(--ink); }
 .elapsed svg { position: absolute; left: 0; bottom: 3px; height: 10px; width: 100%; }
@@ -325,8 +325,8 @@ html, body {
 .ask-buttons .ghost:hover { border-color: var(--t3); color: var(--t1); }
 .ask-buttons .deny {
   margin-right: auto; color: color-mix(in srgb, var(--danger) 70%, white);
-  background: rgba(255, 255, 255, 0.063); border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13);
+  background: color-mix(in srgb, var(--fg) 6.3%, transparent); border: 1px solid color-mix(in srgb, var(--fg) 11%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 13%, transparent);
 }
 .ask-buttons .deny:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 35%, transparent); color: color-mix(in srgb, var(--danger) 55%, white); }
 .ask-buttons .always.hidden { display: none; }
@@ -434,6 +434,7 @@ html, body {
 .tm-display {
   font-size: 50px; font-weight: 600; letter-spacing: -1px; line-height: 1.1;
   margin-top: 6px; font-variant-numeric: tabular-nums; color: var(--t1);
+  font-family: var(--font-dot, inherit); /* Sorbet: dot-matrix Doto digits */
 }
 #notch.tm-running .tm-display { color: var(--a1); }
 .tm-right { display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
@@ -597,7 +598,7 @@ html, body {
 /* soft light sweeping across the filled part */
 .us-bar i::after {
   content: ""; position: absolute; inset: 0; transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fg) 16%, transparent), transparent);
   animation: us-sweep 4s ease-in-out infinite;
 }
 @keyframes us-sweep { 60%, 100% { transform: translateX(100%); } }
@@ -639,7 +640,7 @@ html, body {
 /* "live" tag / Connect button next to a tool's name (Claude, Codex). */
 .us-tag { font: 500 8px/1 "Geist Mono", ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--a1); background: color-mix(in srgb, var(--a1) 13%, transparent); padding: 3px 5px; border-radius: 4px; }
-.us-tag.off { color: var(--t2); background: rgba(255, 255, 255, 0.06); }
+.us-tag.off { color: var(--t2); background: color-mix(in srgb, var(--fg) 6%, transparent); }
 .us-link { border: 0; cursor: pointer; border-radius: 999px; padding: 2px 8px; font-size: 9px; font-weight: 600; line-height: 1.3; font-family: inherit;
   background: var(--a1); color: var(--a-ink); }
 .us-link:hover { background: color-mix(in srgb, var(--a1) 84%, white); }
@@ -677,7 +678,7 @@ html, body {
 /* Labels: small, tracked-out mono caps. */
 .tool-grid button span {
   font: 500 9.5px "Geist Mono", "Cascadia Mono", Consolas, monospace;
-  text-transform: uppercase; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.72);
+  text-transform: uppercase; letter-spacing: 0.06em; color: color-mix(in srgb, var(--fg) 72%, transparent);
   transition: color 0.2s;
 }
 .tool-grid.compact button span { font-size: 8.5px; letter-spacing: 0.03em; }
@@ -826,28 +827,28 @@ html, body {
 
 /* System */
 .ws-line { display: flex; justify-content: space-between; font-size: 10.5px; margin-top: 7px;
-  color: rgba(255, 255, 255, 0.7); font-variant-numeric: tabular-nums; }
+  color: color-mix(in srgb, var(--fg) 70%, transparent); font-variant-numeric: tabular-nums; }
 .ws-line b { color: var(--t1); font-weight: 600; }
-.ws-bar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.14); margin-top: 3px; overflow: hidden; }
+.ws-bar { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 14%, transparent); margin-top: 3px; overflow: hidden; }
 .ws-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--a1);
   transition: width 0.8s var(--soft), background 0.3s; }
 .ws-bar i.hot { background: var(--warn); }
 .ws-net { display: flex; justify-content: space-between; margin-top: auto; padding-bottom: 2px;
-  font-size: 9.5px; color: rgba(255, 255, 255, 0.7); font-variant-numeric: tabular-nums; white-space: nowrap; gap: 4px; }
+  font-size: 9.5px; color: color-mix(in srgb, var(--fg) 70%, transparent); font-variant-numeric: tabular-nums; white-space: nowrap; gap: 4px; }
 .ws-net b { color: var(--t1); font-weight: 600; }
 
 /* Battery */
-.wb-cell { position: relative; width: 52px; height: 24px; margin: 12px 0 0; border: 2px solid #fff;
+.wb-cell { position: relative; width: 52px; height: 24px; margin: 12px 0 0; border: 2px solid var(--fg);
   border-radius: 7px; padding: 2px; }
 .wb-cell::after { content: ""; position: absolute; right: -6px; top: 6px; width: 3px; height: 8px;
-  border-radius: 0 2px 2px 0; background: #fff; }
+  border-radius: 0 2px 2px 0; background: var(--fg); }
 .wb-level { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--w); transition: width 0.8s var(--soft); }
 .wb-bolt { position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; fill: var(--a-ink);
   stroke: var(--t1); stroke-width: 1.5; display: none; }
 .w-battery.charging .wb-bolt { display: block; animation: zap 1.6s ease-in-out infinite; }
 @keyframes zap { 50% { transform: scale(1.15); } }
 .wb-pct { font-size: 26px; font-weight: 700; margin-top: 8px; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
-.wb-state { font-size: 10.5px; color: rgba(255, 255, 255, 0.8); }
+.wb-state { font-size: 10.5px; color: color-mix(in srgb, var(--fg) 80%, transparent); }
 .w-battery.low { --w: var(--danger); }
 .w-battery.none { --w: var(--t3); }
 
@@ -856,26 +857,26 @@ html, body {
   background: transparent; color: var(--t1); font: 500 11.5px/1.4 inherit; font-family: inherit; padding: 0; }
 .wn-text::placeholder { color: var(--t3); }
 .wn-text::-webkit-scrollbar { width: 4px; }
-.wn-text::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.35); border-radius: 2px; }
-.wn-foot { font-size: 9.5px; color: rgba(255, 255, 255, 0.75); padding-bottom: 3px; }
+.wn-text::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg) 35%, transparent); border-radius: 2px; }
+.wn-foot { font-size: 9.5px; color: color-mix(in srgb, var(--fg) 75%, transparent); padding-bottom: 3px; }
 
 /* Tasks */
 .wt-count { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 2px; border-radius: 8px;
-  background: rgba(255, 255, 255, 0.22); font-size: 10px; text-align: center; }
+  background: color-mix(in srgb, var(--fg) 22%, transparent); font-size: 10px; text-align: center; }
 .wt-count:empty { display: none; }
 .wt-list { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; min-height: 0; overflow: hidden; }
 .wt-item { display: flex; align-items: center; gap: 6px; font-size: 11px; transition: opacity 0.3s; }
 .wt-item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wt-item .task-check { border-color: rgba(255, 255, 255, 0.7); }
+.wt-item .task-check { border-color: color-mix(in srgb, var(--fg) 70%, transparent); }
 .wt-item.done .task-check { background: var(--w); border-color: var(--w); }
 .wt-item.done .task-check svg { opacity: 1; }
 .wt-item.done { opacity: 0.5; text-decoration: line-through; }
-.wt-empty { font-size: 11px; color: rgba(255, 255, 255, 0.85); margin-top: 4px; line-height: 1.35; }
+.wt-empty { font-size: 11px; color: color-mix(in srgb, var(--fg) 85%, transparent); margin-top: 4px; line-height: 1.35; }
 
 /* Focus */
 .wf-time { font-size: 27px; font-weight: 700; margin-top: 6px; letter-spacing: -0.5px;
-  font-family: "Geist Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
-.wf-state { font-size: 10.5px; color: rgba(255, 255, 255, 0.8); }
+  font-family: var(--font-dot, "Geist Mono", ui-monospace, monospace); font-variant-numeric: tabular-nums; }
+.wf-state { font-size: 10.5px; color: color-mix(in srgb, var(--fg) 80%, transparent); }
 .w-focus.running .wf-time { animation: breathe 2.4s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: 0.75; } }
 .wf-btns { display: flex; gap: 6px; margin-top: auto; padding-bottom: 4px; }
@@ -883,20 +884,20 @@ html, body {
   transition: transform 0.15s var(--soft), background 0.15s; }
 .wf-btns button:active { transform: scale(0.93); }
 .wf-go { flex: 1; background: var(--w); color: var(--a-ink); font: 600 11.5px inherit; font-family: inherit; }
-.wf-reset { width: 26px; background: rgba(255, 255, 255, 0.2); display: grid; place-items: center; color: var(--t1); }
+.wf-reset { width: 26px; background: color-mix(in srgb, var(--fg) 20%, transparent); display: grid; place-items: center; color: var(--t1); }
 .wf-reset svg { width: 13px; height: 13px; fill: currentColor; }
 
 /* Calendar */
 .wc-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px 0; margin-top: 4px;
   font-size: 8.5px; text-align: center; font-variant-numeric: tabular-nums; }
-.wc-grid b { font-weight: 600; color: rgba(255, 255, 255, 0.6); }
+.wc-grid b { font-weight: 600; color: color-mix(in srgb, var(--fg) 60%, transparent); }
 .wc-grid span { line-height: 13px; border-radius: 50%; }
 .wc-grid .today { background: var(--w); color: var(--a-ink); font-weight: 700; }
 
 /* Clock */
 .wk-time small { font-size: 13px; font-weight: 600; letter-spacing: 0; margin-left: 3px; }
 .wk-time { font-size: 30px; font-weight: 700; margin-top: 10px; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
-.wk-date { font-size: 11px; color: rgba(255, 255, 255, 0.8); }
+.wk-date { font-size: 11px; color: color-mix(in srgb, var(--fg) 80%, transparent); }
 
 /* Nothing picked */
 .hm-empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 8px;
@@ -942,7 +943,7 @@ html, body {
 /* ---------- Right-click menu ---------- */
 .ctx {
   position: absolute; z-index: 10; width: 168px; padding: 4px; border-radius: 14px;
-  background: color-mix(in srgb, var(--s3) 97%, transparent); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--s3) 97%, transparent); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), inset 0 0 0 1px color-mix(in srgb, var(--fg) 8%, transparent);
   display: flex; flex-direction: column; gap: 1px;
   opacity: 0; transform: scale(0.94); transform-origin: top left; pointer-events: none;
   transition: opacity 0.14s, transform 0.2s var(--soft);
@@ -952,7 +953,7 @@ html, body {
   font: 500 12.5px inherit; font-family: inherit; padding: 7px 9px; border-radius: 10px; cursor: pointer; text-align: left; }
 .ctx button:hover { background: var(--s4); }
 .ctx svg { width: 15px; height: 15px; flex: none; }
-.ctx-quit { color: var(--danger) !important; border-top: 1px solid rgba(255, 255, 255, 0.06) !important; border-radius: 0 0 10px 10px !important; }
+.ctx-quit { color: var(--danger) !important; border-top: 1px solid color-mix(in srgb, var(--fg) 6%, transparent) !important; border-radius: 0 0 10px 10px !important; }
 
 /* ---------- v0.12 synced lyrics + live waveform ---------- */
 /* Real sound level drives the bars (main.js drawLevel): switch the fake CSS wave off. */
@@ -1073,7 +1074,7 @@ html, body {
 .wm-artist, .artist { color: var(--t15); }
 .wm-ctrl { gap: 10px; }
 .wm-ctrl button:not(.wm-play) { width: 34px; height: 34px; }
-.wm-ctrl button:hover, .controls button:hover { background: #ffffff20; }
+.wm-ctrl button:hover, .controls button:hover { background: color-mix(in srgb, var(--fg) 12.5%, transparent); }
 .wm-ctrl .wm-play:hover, .controls .play:hover { background: color-mix(in srgb, var(--a1) 84%, white); }
 #notch.expanded .player { border-radius: 18px; padding: 8px 10px; margin: 11px -10px 0;
   background: linear-gradient(110deg, color-mix(in srgb, var(--tone) 13%, var(--s2)), var(--s1)); }

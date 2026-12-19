@@ -89,6 +89,8 @@ black pill is drawn and clickable.
   `curl http://127.0.0.1:47821/health`.
 - UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|approval-agy`
   in Playwright/Chromium and screenshot it. Add `&theme=graphite|frost|champagne|sorbet` for a theme.
-- Colours: only from the variables in `src/theme.css` (one accent family per theme, no stray hex).
+- Colours: only from variables. `src/theme.css` = shared defaults/helpers + bundled fonts; one file
+  per theme in `src/themes/` (graphite, frost, champagne, sorbet), list in `src/themes/index.js`,
+  required tokens in `src/themes/tokens.js` (`python tests/themes.py` checks). No stray hex.
 - Installer: GitHub Actions `Build Windows` on push to `main`, which uploads the artifact
   `notchy-windows` (NSIS `.exe`).

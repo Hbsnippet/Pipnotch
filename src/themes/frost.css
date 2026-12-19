@@ -1,0 +1,12 @@
+/* Theme: FROST. One file per theme (design/themes/THEME_SPEC.md). Only token values
+   live here; components read them with var(--token). Registry: src/themes/index.js. */
+[data-theme="frost"] {
+  /* Frost (winter): ice blue → frost white → periwinkle, with a soft snowfall. */
+  --s1: #0f1218; --s2: #171b23; --s3: #20252f; --s4: #29303c;
+  --hair: rgba(200, 220, 255, 0.07);
+  --t1: #f2f6ff; --t2: #939db0; --t3: #545d6e;
+  --a1: #a8c8ff; --a2: #dce8ff; --a3: #9ea6ff;
+  --a-ink: #0a1020;
+  --warn: #f3d39a; --danger: #ff8094;
+  --tint: 5%;
+}

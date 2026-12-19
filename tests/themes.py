@@ -1,0 +1,60 @@
+"""Theme checks. Run with: python tests/themes.py (needs Playwright + `chromium` on PATH).
+
+- every theme in src/themes/index.js sets every token in src/themes/tokens.js
+- Sorbet also sets its card tokens, its fonts load from the app (no CDN), cards use dark ink
+- a saved theme that no longer exists (e.g. the removed "ember") falls back to graphite
+"""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from shutil import which
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+root = Path(__file__).resolve().parents[1] / "src"
+server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=root))
+Thread(target=server.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{server.server_port}"
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(executable_path=which("chromium"))
+    page = browser.new_page(viewport={"width": 900, "height": 420})
+    errors, outside = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("request", lambda r: r.url.startswith(base) or r.url.startswith("data:") or outside.append(r.url))
+
+    page.goto(f"{base}/index.html?demo=home")
+    page.add_script_tag(url=f"{base}/themes/tokens.js")
+    themes = page.evaluate("THEME_IDS")
+    assert themes == ["graphite", "frost", "champagne", "sorbet"], themes
+    for theme in themes:
+        missing = page.evaluate("""(t) => {
+          document.documentElement.dataset.theme = t;
+          const cs = getComputedStyle(document.documentElement);
+          const need = THEME_TOKENS.concat(t === "sorbet" ? SORBET_TOKENS : []);
+          return need.filter((n) => !cs.getPropertyValue(n).trim());
+        }""", theme)
+        assert not missing, f"{theme} is missing {missing}"
+
+    assert page.evaluate('themeId("ember")') == "graphite"
+
+    page.goto(f"{base}/index.html?demo=home&theme=sorbet")
+    page.wait_for_timeout(500)
+    ink = page.evaluate("getComputedStyle(document.querySelector('.w-stats')).color")
+    assert ink == "rgb(27, 28, 30)", ink  # dark ink on pastel, never white
+    page.goto(f"{base}/index.html?demo=timer&theme=sorbet")
+    page.wait_for_timeout(500)
+    assert page.evaluate("document.fonts.check('40px Doto') && [...document.fonts].some(f => f.family.includes('Doto') && f.status === 'loaded')")
+    assert "Doto" in page.evaluate("getComputedStyle(document.querySelector('.tm-display')).fontFamily")
+
+    assert not outside, f"requests left the app: {outside}"
+    assert not errors, errors
+    browser.close()
+print("Theme checks passed")

@@ -97,10 +97,9 @@ function applySettings(s) {
 }
 // Theme (theme.css): one attribute on <html> swaps every colour. Unknown names fall back
 // to Graphite so an old or hand-edited settings file can't leave the notch unstyled.
-const THEMES = ["graphite", "frost", "champagne"];
 function applyTheme(s) {
   const root = document.documentElement;
-  root.dataset.theme = THEMES.includes(s.theme) ? s.theme : "graphite";
+  root.dataset.theme = themeId(s.theme); // src/themes/index.js
   root.classList.toggle("snow-on", s.snow !== false);
 }
 listen("settings", applySettings);

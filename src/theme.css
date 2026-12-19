@@ -1,56 +1,36 @@
 /* ======================================================================
-   Themes (v0.13). One file, shared by the notch (index.html) and the
-   Settings window (settings.html). Every colour in the app comes from these
-   variables, so a theme is just a different set of values.
+   Themes: shared part. Loaded FIRST by index.html and settings.html, then one
+   file per theme from src/themes/ (graphite, frost, champagne, sorbet).
+   Every colour in the app comes from variables, so a theme is just a set of values.
+   The list of themes (names, "premium") is src/themes/index.js; the list of
+   variables every theme must set is src/themes/tokens.js.
 
    The rule that keeps it "premium" and not rainbow:
    - Surfaces (s1..s4) are near-black, very slightly tinted toward the theme.
    - ONE accent family per theme: a1 (main), a2 and a3 are close neighbours of
-     a1 (like ice → frost white → periwinkle). Icons, bars, toggles and highlights only
-     use these three, never a random "Wi-Fi green" or "Bluetooth blue".
+     a1 (like ice → frost white → periwinkle). Icons, bars, toggles and highlights
+     only use these three, never a random "Wi-Fi green" or "Bluetooth blue".
    - warn/danger exist only for real warnings (limit almost used, low battery,
      Quit/Deny), and each theme tunes them so they still sit in its mood.
+   - Sorbet is the one exception by design: pastel cards, one colour per card role.
    Set by main.js / settings.js as <html data-theme="...">.
    ====================================================================== */
-:root,
-[data-theme="graphite"] {
-  /* Graphite (default): monochrome, like brushed aluminium on black. */
-  --bg: #000;
-  --s1: #111113;   /* card */
-  --s2: #19191c;   /* raised: inputs, chips */
-  --s3: #232327;   /* hover */
-  --s4: #2c2c31;   /* selected tab, pressed */
-  --hair: rgba(255, 255, 255, 0.06); /* hairline borders */
-  --t1: #f5f5f7;   /* main text */
-  --t2: #9b9ba3;   /* secondary text */
-  --t3: #5d5d64;   /* faint text */
-  --a1: #e9e9ee;   /* accent: silver */
-  --a2: #b8bcc8;   /* steel */
-  --a3: #8d93a3;   /* slate */
-  --a-ink: #0b0b0d; /* text/icons drawn ON an accent fill */
-  --warn: #e8c48c;
-  --danger: #f07c70;
-  --tint: 0%;      /* how much accent bleeds into cards */
-}
-[data-theme="frost"] {
-  /* Frost (winter): ice blue → frost white → periwinkle, with a soft snowfall. */
-  --s1: #0f1218; --s2: #171b23; --s3: #20252f; --s4: #29303c;
-  --hair: rgba(200, 220, 255, 0.07);
-  --t1: #f2f6ff; --t2: #939db0; --t3: #545d6e;
-  --a1: #a8c8ff; --a2: #dce8ff; --a3: #9ea6ff;
-  --a-ink: #0a1020;
-  --warn: #f3d39a; --danger: #ff8094;
-  --tint: 5%;
-}
-[data-theme="champagne"] {
-  /* Champagne: gold → cream → bronze on a deep warm brown-black. */
-  --s1: #14120f; --s2: #1d1a16; --s3: #27231e; --s4: #302b25;
-  --hair: rgba(255, 235, 200, 0.07);
-  --t1: #f8f2e8; --t2: #a39a8b; --t3: #625a4e;
-  --a1: #e6c28f; --a2: #f3deb8; --a3: #c99a6b;
-  --a-ink: #1a130a;
-  --warn: #f0c070; --danger: #ef7c66;
-  --tint: 5%;
+
+/* Bundled fonts (offline, SIL Open Font License, src/fonts/LICENSE-*.txt). Variable
+   weight, Latin only. Only Sorbet uses them; other themes keep Segoe UI. */
+@font-face { font-family: "Inter"; font-weight: 100 900; font-style: normal; font-display: swap;
+  src: url("fonts/inter.woff2") format("woff2"); }
+@font-face { font-family: "Doto"; font-weight: 100 900; font-style: normal; font-display: swap;
+  src: url("fonts/doto.woff2") format("woff2"); }
+
+/* Defaults for the newer tokens. A theme file overrides what it needs. These must stay
+   in THIS file (loaded before the theme files): same specificity, so later files win. */
+:root {
+  --fg: #fff;                 /* "white" ink for overlays on dark (faded with color-mix) */
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --grain: none;              /* paper texture on cards (Sorbet only) */
+  --grain-opacity: 0;
+  --grain-blend: normal;
 }
 
 /* Helpers every theme shares (derived, so a new theme only sets the values above). */
