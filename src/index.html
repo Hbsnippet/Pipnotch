@@ -15,8 +15,13 @@
     <!-- Collapsed: Little Companion or the current lyric between cover and sound meter -->
     <div class="view compact">
       <img class="mini-art" alt="" />
-      <svg class="companion" viewBox="0 0 30 24" aria-hidden="true">
-        <g class="floaty">
+      <svg class="companion" viewBox="0 0 40 28" aria-hidden="true">
+        <g class="slipstream" fill="none" stroke-linecap="round">
+          <path stroke="#a2f3de" stroke-width="1.45"/>
+          <path stroke="#84d5ff" stroke-width="1.1" opacity=".7"/>
+          <circle fill="#c2fff3" r=".95"/>
+        </g>
+        <g class="floaty" transform="translate(9 2)">
           <path fill="#aff2cf" d="M2 18v-6a9 9 0 0 1 18 0v6q0 4-3 2l-2-1.5-2.4 2a2.5 2.5 0 0 1-3.2 0l-2.4-2L5 20q-3 2-3-2Z"/>
           <path d="M5 9q1-3 4-3.6" fill="none" stroke="#ebfff4" stroke-width="1.5" stroke-linecap="round"/>
           <g class="face">
@@ -27,7 +32,6 @@
             <path d="M6 14h1.5m9 0H18" stroke="#ff9eaa" stroke-width="1.8" stroke-linecap="round"/>
           </g>
         </g>
-        <path class="heart" fill="#ff94af" d="M25 10 21.8 7C19.5 4.7 22.4 2 25 4.4 27.6 2 30.5 4.7 28.2 7Z"/>
       </svg>
       <span class="compact-time"></span>
       <div class="phrase"></div>
@@ -256,6 +260,7 @@
   <script src="widgets.js"></script>
   <script src="artwork.js"></script>
   <script src="clip.js"></script>
+  <script src="companion.js"></script>
   <script src="now-playing.js"></script>
   <script src="main.js"></script>
   <script src="home.js"></script>

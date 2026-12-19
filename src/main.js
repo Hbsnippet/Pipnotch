@@ -357,6 +357,7 @@ function renderMedia() {
 
 // The progress bar moves smoothly between the once-a-second updates.
 function tickProgress(now) {
+  if (lastMode === "idle" || lastMode === "line") flyCompanion(now);
   const m = music();
   drawLevel();
   const timed = m?.duration_ms > 0;

@@ -116,18 +116,11 @@ html, body {
 }
 /* Little Companion, design 11. Keep the clock still when the ghost moves. */
 .companion, .phrase { display: none; }
-#notch:is(.idle,.line) .compact { padding: 0 8px; gap: 10px; }
-#notch:is(.idle,.line) .companion { display: block; flex: none; width: 25px; height: 20px; }
+#notch:is(.idle,.line) .compact { padding: 0 7px; gap: 6px; }
+#notch:is(.idle,.line) .companion { display: block; flex: none; width: 34px; height: 24px; }
 .compact-time { font-size: 11.5px; letter-spacing: 0; white-space: nowrap; }
-.companion g, .heart { transform-box: fill-box; transform-origin: center; }
-.floaty { animation: bob 3.2s ease-in-out infinite; }
-.face { animation: glance 9.6s ease-in-out infinite; }
-.eyes { animation: blink 6.4s linear infinite; }
-.heart { animation: affection 9.6s ease-in-out -6.4s infinite; }
-@keyframes bob {
-  0%,100% { transform: translateY(1px) rotate(-4deg); }
-  50% { transform: translateY(-1.6px) rotate(5deg); }
-}
+.companion .eyes { transform-box: fill-box; transform-origin: center; animation: blink 6.4s linear infinite; }
+.companion .face { animation: glance 9.6s ease-in-out infinite; }
 @keyframes glance {
   0%,19%,45%,100% { transform: none; }
   24%,38% { transform: translateX(-1.8px); }
@@ -136,12 +129,6 @@ html, body {
 @keyframes blink {
   0%,19%,22%,69%,72%,76%,79%,100% { transform: none; }
   20.5%,70.5%,77.5% { transform: scaleY(.1); }
-}
-@keyframes affection {
-  0%,70%,100% { opacity: 0; transform: translate(-3px,6px) scale(.15); }
-  75% { opacity: 1; transform: translateY(2px) scale(1.15); }
-  79% { opacity: 1; transform: scale(.94); }
-  89%,99% { opacity: 0; transform: translate(1px,-3px) scale(.65); }
 }
 #notch.playing .phrase {
   display: grid; flex: 1; min-width: 0; overflow: hidden; height: 22px; align-items: center;

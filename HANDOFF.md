@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-19 (Little Companion, compact lyrics and progress waves)_
+_Last updated: 2026-12-19 (orbiting Little Companion)_
 
 ## Done
 ### v0.1
@@ -875,3 +875,14 @@ _Last updated: 2026-12-19 (Little Companion, compact lyrics and progress waves)_
   Recorded a 20-second browser preview with sample lyrics and simulated levels
   in /workspace/Notchy-Motion.mp4 outside the app. Checked clock fit at 1×,
   1.25×, 1.5× and 2× plus multilingual text measurement in Chromium.
+
+## Orbiting Little Companion
+- Replaced the resting heart and bob with a little flight path in src/companion.js.
+  The ghost blinks and glances, banks around a tilted ellipse, grows toward the
+  front and recedes at the back. Two curved air trails and a dot fade at turns.
+  Random speed, width and tilt per lap. Direction reverses every 1–3 laps.
+- Only active in idle and line, using the existing frame callback at up to
+  ~30 updates per second. Resting size remains 110 × 24. No music or Clip changes.
+- Passed tests/playing.py, tests/home.py and tests/clip.py in Chromium. Checked
+  sampled motion over 480 steps, including depth, trails and steady clock position.
+  The older Notchy-Motion.mp4 preview shows the superseded heart animation.
