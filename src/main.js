@@ -126,7 +126,7 @@ function stayOpen() {
 }
 function mode() {
   if (state.approvals.length) return "approval";
-  if (state.hovering || state.dragging || state.shotBusy || state.typing || stayOpen()) {
+  if (state.hovering || state.dragging || state.shotBusy || state.typing || stayOpen() || hotkeyOpen()) {
     return state.tab === "media" ? "expanded" : state.tab;
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
@@ -166,7 +166,7 @@ function render() {
 
   // While asking for approval or a PDF choice (or working on one), stay
   // clickable even if the mouse is away.
-  const pinned = m === "approval" || (m === "tools" && stayOpen()) || state.typing;
+  const pinned = m === "approval" || (m === "tools" && stayOpen()) || state.typing || hotkeyOpen();
   // Convert tab: "More" closes again once the notch closes.
   if (m !== "tools") state.toolsMore = false;
   // Convert tab height: one row of big buttons, or a taller grid of all tools.
@@ -296,6 +296,7 @@ listen("hover", (inside) => {
     // Small delay so a mouse wiggle at the edge doesn't flicker.
     collapseTimer = setTimeout(() => {
       state.hovering = false;
+      state.hotkeyUntil = 0; // opened by a shortcut, then visited: leaving closes it
       render();
     }, 250);
   }
@@ -815,6 +816,29 @@ document.querySelectorAll(".tabs [data-tab]").forEach((btn) =>
     render();
   })
 );
+
+// ---------- Keyboard shortcuts (hotkeys.rs, Settings → Shortcuts) ----------
+// Rust sends the action name. A tab action opens the notch on that tab for 8 s
+// (clickable, like hovering); moving the mouse onto it and away closes it, and the
+// same shortcut again closes it at once.
+const HOTKEY_TABS = ["home", "media", "timer", "clip", "usage", "tools"];
+let hotkeyTimer;
+function hotkeyOpen() { return Date.now() < (state.hotkeyUntil || 0); }
+listen("hotkey", (action) => {
+  if (action === "playpause") return controlMedia("toggle");
+  if (action === "snip") return takeShot("snip");
+  if (!HOTKEY_TABS.includes(action)) return;
+  clearTimeout(hotkeyTimer);
+  if (hotkeyOpen() && state.tab === action) {
+    state.hotkeyUntil = 0;
+  } else {
+    state.tab = action;
+    state.toolsMore = false;
+    state.hotkeyUntil = Date.now() + 8000;
+    hotkeyTimer = setTimeout(render, 8050);
+  }
+  render();
+});
 
 // One click handler for the whole grid (its buttons are rebuilt often).
 $(".tool-grid").addEventListener("click", (e) => {

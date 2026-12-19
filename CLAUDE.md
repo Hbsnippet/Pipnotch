@@ -70,6 +70,8 @@ black pill is drawn and clickable.
 - `settings.rs` + `src/settings.html/.css/.js`: settings window (opened from the tray). Add new
   options to the `Settings` struct (with a default), the settings page, and `applySettings` in main.js.
 - `usage.rs`: AI usage tab (`usage_read`): reads Claude Code/Codex/OpenCode log files. `cargo test usage`.
+- `hotkeys.rs`: global keyboard shortcuts (tauri-plugin-global-shortcut), `Settings.shortcuts`
+  action → keys; emits `hotkey`, handled at "Keyboard shortcuts" in main.js.
 - `guard.rs`: full-screen hiding, re-centering, always-on-top, Win32 window styles, `ready`.
 
 ## Build and check

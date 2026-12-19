@@ -7,122 +7,130 @@
   <link rel="stylesheet" href="settings.css" />
 </head>
 <body>
-  <h1><img src="notchy.svg" width="34" height="34" alt="">Notchy</h1>
+  <!-- Layout (v0.13): sidebar with search + pages on the left, the chosen page on the
+       right, a footer bar at the bottom. Every switch saves at once (no Save button). -->
+  <div class="app">
+    <aside class="side">
+      <label class="search">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="search" type="search" placeholder="Search settings…" autocomplete="off" spellcheck="false" />
+      </label>
+      <nav id="nav">
+        <button data-page="general" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17m10-10 2.1-2.1"/></svg>General</button>
+        <button data-page="appearance"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.2-4-7.6-9-7.6Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="8" r="1"/></svg>Appearance</button>
+        <button data-page="media"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Media</button>
+        <button data-page="home"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Home</button>
+        <button data-page="tabs"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Tabs &amp; tools</button>
+        <button data-page="shortcuts"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Shortcuts</button>
+        <button data-page="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>About</button>
+      </nav>
+      <div class="side-glow" aria-hidden="true"></div>
+    </aside>
 
-  <section>
-    <h2>Appearance</h2>
-    <div class="row tools-head">
-      <span><b>Theme</b><small>One calm colour family for the whole notch and this window</small></span>
-    </div>
-    <!-- Filled by settings.js (THEMES); each card previews its own colours -->
-    <div class="themes" id="themes"></div>
-    <label class="row">
-      <span><b>Snowfall</b><small>Soft snow in the open notch with the Frost theme</small></span>
-      <input type="checkbox" data-key="snow" />
-    </label>
-  </section>
+    <main id="main">
+      <!-- ===== General ===== -->
+      <section class="page on" data-page="general">
+        <h1><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17m10-10 2.1-2.1"/></svg>General</h1>
+        <div class="card">
+          <h3>Startup</h3>
+          <label class="row"><span><b>Start with Windows</b><small>Open Notchy when you sign in</small></span><input type="checkbox" data-key="launch_at_startup" /></label>
+          <h3>Behaviour</h3>
+          <label class="row"><span><b>Hide in full screen</b><small>Get out of the way of games and videos</small></span><input type="checkbox" data-key="hide_in_fullscreen" /></label>
+          <label class="row"><span><b>Auto-hide</b><small>Show the little companion and clock at rest. Hover to open.</small></span><input type="checkbox" data-key="auto_hide" /></label>
+          <label class="row"><span><b>Live activities</b><small>With auto-hide on, still show playing music and running timers in the pill</small></span><input type="checkbox" data-key="live_activities" /></label>
+          <label class="row"><span><b>Hover delay</b><small>How long to rest on the notch before it opens</small></span>
+            <select data-key="hover_delay_ms" data-number>
+              <option value="0">Instant</option><option value="150">Short</option><option value="350">Medium</option><option value="600">Long</option>
+            </select></label>
+          <h3>Alerts</h3>
+          <label class="row"><span><b>Claude alerts</b><small>"Finished" and "needs you" pop-ups</small></span><input type="checkbox" data-key="claude_alerts" /></label>
+        </div>
+      </section>
 
-  <section>
-    <h2>General</h2>
-    <label class="row">
-      <span><b>Start with Windows</b><small>Open Notchy when you sign in</small></span>
-      <input type="checkbox" data-key="launch_at_startup" />
-    </label>
-    <label class="row">
-      <span><b>Hide in full screen</b><small>Get out of the way of games and videos</small></span>
-      <input type="checkbox" data-key="hide_in_fullscreen" />
-    </label>
-    <label class="row">
-      <span><b>Auto-hide</b><small>Show the little companion and clock at rest. Hover to open.</small></span>
-      <input type="checkbox" data-key="auto_hide" />
-    </label>
-    <label class="row">
-      <span><b>Live activities</b><small>With auto-hide on, still show playing music and running timers in the pill</small></span>
-      <input type="checkbox" data-key="live_activities" />
-    </label>
-    <label class="row">
-      <span><b>Hover delay</b><small>How long to rest on the notch before it opens</small></span>
-      <select data-key="hover_delay_ms" data-number>
-        <option value="0">Instant</option>
-        <option value="150">Short</option>
-        <option value="350">Medium</option>
-        <option value="600">Long</option>
-      </select>
-    </label>
-  </section>
+      <!-- ===== Appearance ===== -->
+      <section class="page" data-page="appearance">
+        <h1><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.2-4-7.6-9-7.6Z"/></svg>Appearance</h1>
+        <div class="card">
+          <h3>Theme</h3>
+          <div class="row static"><span><b>Theme</b><small>One calm colour family for the whole notch and this window</small></span></div>
+          <!-- Filled by settings.js (THEMES); each card previews its own colours -->
+          <div class="themes" id="themes"></div>
+          <h3>Effects</h3>
+          <label class="row"><span><b>Snowfall</b><small>Soft snow in the open notch with the Frost theme</small></span><input type="checkbox" data-key="snow" /></label>
+        </div>
+      </section>
 
-  <section>
-    <h2>Widgets</h2>
-    <label class="row">
-      <span><b>Music</b><small>Show what's playing</small></span>
-      <input type="checkbox" data-key="show_music" />
-    </label>
-    <label class="row">
-      <span><b>Find missing covers</b><small>If artwork is missing, send the title and artist to Apple’s music search after 3.5 seconds.</small></span>
-      <input type="checkbox" data-key="cover_search" />
-    </label>
-    <label class="row">
-      <span><b>Lyrics</b><small>Synced lyrics in the pill, Home and Music (looks up the title + artist on lrclib.net)</small></span>
-      <input type="checkbox" data-key="lyrics" />
-    </label>
-    <label class="row">
-      <span><b>Claude alerts</b><small>"Finished" and "needs you" pop-ups</small></span>
-      <input type="checkbox" data-key="claude_alerts" />
-    </label>
-    <label class="row">
-      <span><b>Clipboard history</b><small>Up to 40 text, image and file copies in memory. Files you drop stay until cleared, evicted or you quit.</small></span>
-      <input type="checkbox" data-key="clipboard_history" />
-    </label>
-  </section>
+      <!-- ===== Media ===== -->
+      <section class="page" data-page="media">
+        <h1><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Media</h1>
+        <div class="card">
+          <h3>Now playing</h3>
+          <label class="row"><span><b>Music</b><small>Show what's playing</small></span><input type="checkbox" data-key="show_music" /></label>
+          <label class="row"><span><b>Find missing covers</b><small>If artwork is missing, send the title and artist to Apple’s music search after 3.5 seconds.</small></span><input type="checkbox" data-key="cover_search" /></label>
+          <label class="row"><span><b>Lyrics</b><small>Synced lyrics in the pill, Home and Music (looks up the title + artist on lrclib.net)</small></span><input type="checkbox" data-key="lyrics" /></label>
+        </div>
+      </section>
 
-  <section>
-    <h2>Home shortcuts</h2>
-    <label class="row">
-      <span><b>Wi-Fi</b><small>Show the network and a link to Wi-Fi settings</small></span>
-      <input type="checkbox" data-key="show_wifi" />
-    </label>
-    <label class="row">
-      <span><b>Bluetooth</b><small>Show connected devices and Bluetooth settings</small></span>
-      <input type="checkbox" data-key="show_bluetooth" />
-    </label>
-    <label class="row">
-      <span><b>Power switches</b><small>Turn Wi-Fi and Bluetooth on or off from Home</small></span>
-      <input type="checkbox" data-key="radio_controls" />
-    </label>
-    <label class="row">
-      <span><b>Recent apps</b><small>Show up to four apps and switch between them</small></span>
-      <input type="checkbox" data-key="show_recent" />
-    </label>
-  </section>
+      <!-- ===== Home ===== -->
+      <section class="page" data-page="home">
+        <h1><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Home</h1>
+        <div class="card">
+          <h3>Widgets</h3>
+          <div class="row static"><span><b>Widgets</b><small>Click in the order you want them. Music is wide (2 slots).</small></span><span class="pick-count" id="widget-count"></span></div>
+          <div class="tool-picks widget-picks" id="widget-picks"></div>
+          <h3>Shortcuts row</h3>
+          <label class="row"><span><b>Wi-Fi</b><small>Show the network and a link to Wi-Fi settings</small></span><input type="checkbox" data-key="show_wifi" /></label>
+          <label class="row"><span><b>Bluetooth</b><small>Show connected devices and Bluetooth settings</small></span><input type="checkbox" data-key="show_bluetooth" /></label>
+          <label class="row"><span><b>Power switches</b><small>Turn Wi-Fi and Bluetooth on or off from Home</small></span><input type="checkbox" data-key="radio_controls" /></label>
+          <label class="row"><span><b>Recent apps</b><small>Show up to four apps and switch between them</small></span><input type="checkbox" data-key="show_recent" /></label>
+        </div>
+      </section>
 
-  <section>
-    <h2>Home tab</h2>
-    <div class="row tools-head">
-      <span><b>Widgets</b><small>Click in the order you want them. Music is wide (2 slots).</small></span>
-      <span class="pick-count" id="widget-count"></span>
-    </div>
-    <!-- Filled by settings.js from the shared list in widgets.js -->
-    <div class="tool-picks widget-picks" id="widget-picks"></div>
-  </section>
+      <!-- ===== Tabs & tools ===== -->
+      <section class="page" data-page="tabs">
+        <h1><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Tabs &amp; tools</h1>
+        <div class="card">
+          <h3>Main tabs</h3>
+          <p class="note">Home and Shortcuts always stay. Turn off a tab to keep it in Shortcuts only.</p>
+          <div id="tab-toggles"></div>
+          <h3>Clipboard</h3>
+          <label class="row"><span><b>Clipboard history</b><small>Up to 40 text, image and file copies in memory. Files you drop stay until cleared, evicted or you quit.</small></span><input type="checkbox" data-key="clipboard_history" /></label>
+          <h3>Convert tab</h3>
+          <div class="row static"><span><b>Tools shown in the notch</b><small>Pick 4. The others are under "More".</small></span><span class="pick-count" id="pick-count"></span></div>
+          <div class="tool-picks" id="tool-picks"></div>
+        </div>
+      </section>
 
-  <section>
-    <h2>Main tabs</h2>
-    <p>Home and Shortcuts always stay. Turn off a tab to keep it in Shortcuts only.</p>
-    <!-- One switch per tab (settings.js), saved as hidden_tabs -->
-    <div id="tab-toggles"></div>
-  </section>
+      <!-- ===== Shortcuts ===== -->
+      <section class="page" data-page="shortcuts">
+        <h1><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Shortcuts</h1>
+        <div class="card">
+          <h3>Keyboard shortcuts</h3>
+          <p class="note">Work from any app. Click a shortcut, then press the new keys (Ctrl or Alt + a letter, number or F-key). Backspace turns it off, Esc cancels.</p>
+          <!-- Filled by settings.js (HOTKEYS) -->
+          <div id="hotkeys"></div>
+        </div>
+      </section>
 
-  <section>
-    <h2>Convert tab</h2>
-    <div class="row tools-head">
-      <span><b>Tools shown in the notch</b><small>Pick 4. The others are under "More".</small></span>
-      <span class="pick-count" id="pick-count"></span>
-    </div>
-    <!-- Filled by settings.js from the shared list in tools.js -->
-    <div class="tool-picks" id="tool-picks"></div>
-  </section>
+      <!-- ===== About ===== -->
+      <section class="page" data-page="about">
+        <h1><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>About</h1>
+        <div class="card about">
+          <img src="notchy.svg" width="56" height="56" alt="">
+          <div><b>Notchy</b><small id="about-version">Version</small><small>A notch for Windows 11. Everything runs on this PC.</small></div>
+        </div>
+      </section>
 
-  <p class="saved" id="saved">Saved</p>
+      <p class="no-hits" id="no-hits">No settings match.</p>
+    </main>
+
+    <footer class="foot">
+      <span class="brand"><img src="notchy.svg" width="22" height="22" alt=""><span id="version">Notchy</span></span>
+      <button class="ghost" id="reset">Reset</button>
+      <span class="status" id="saved">Changes save instantly</span>
+    </footer>
+  </div>
+
   <script src="tools.js"></script>
   <script src="widgets.js"></script>
   <script src="settings.js"></script>

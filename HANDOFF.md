@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-19 (v0.13 themes: 4 premium themes, branch claude/intelligent-brahmagupta-p2r3cr)_
+_Last updated: 2026-12-19 (v0.13: themes, new Settings layout, global shortcuts; merged to main on owner's OK)_
 
 ## Done
 ### v0.1
@@ -906,13 +906,27 @@ _Last updated: 2026-12-19 (v0.13 themes: 4 premium themes, branch claude/intelli
 - Preview without Rust: `src/index.html?demo=expanded&theme=ember`, `src/settings.html?theme=frost`.
 - Verified here: Chromium screenshots of every tab in all 4 themes + Settings, no JS errors, theme
   click saves + repaints. NOT verified: the real look on the owner's Windows PC.
-- NOT merged to main: owner's rule, merge only after they say "approve".
+- Merged to main after the owner said "merge it" (rule: merge only on their OK).
+
+## v0.13: Settings layout + global keyboard shortcuts
+- Settings window is now 780×540: sidebar (search box + pages General, Appearance, Media, Home,
+  Tabs & tools, Shortcuts, About), page on the right with grouped cards, footer (version, Reset,
+  "Saved" status). Layout follows the owner's reference screenshot, styled with our themes.
+  Search shows matching rows from every page. Reset = defaults (DEFAULTS in settings.js, keep in
+  step with Settings::default()), theme kept. Still saves instantly; no Apply/Save buttons.
+- `hotkeys.rs` (tauri-plugin-global-shortcut): `Settings.shortcuts` action → keys. Defaults
+  Ctrl+Alt+ N home, V clip, L usage (AI limits), T timer, M media, C convert, P play/pause,
+  S snip. Re-registered on every settings save; combos another app owns are reported by
+  `hotkey_status` ("In use by another app"). main.js `hotkey` event: tab actions open the notch
+  on that tab for 8 s (pinned clickable); same combo again or mouse in-and-out closes it.
+- Settings → Shortcuts: click a box, press keys (Ctrl/Alt/Win + letter, digit, F1–F12, Space);
+  Backspace = off, Esc = cancel; a combo moves away from any other action that had it.
+- Verified here: Windows cargo check --tests, Chromium test of the Settings page (record, move,
+  clear, search, reset, all themes). NOT verified: real shortcuts on Windows (owner must test,
+  especially Ctrl+Alt+letter on keyboards where Ctrl+Alt = AltGr).
 
 ## Next (owner's list from the Codex prompt, one feature per session)
-1. Settings window redesign: sidebar sections (General, Appearance, Behavior, Media, Shortcuts,
-   System). Take the FEATURES of the reference app, not its look.
-2. Companion styles: 3–4 cute companions (same motion, different looks) + companion colours.
-3. Fonts: a few font choices in Appearance.
-4. Claude limit shown on the pill at rest (optional, customisable).
-5. Performance: animation level (Full / Medium / Light).
-6. Keyboard shortcuts in Settings to open Clipboard, Claude limits, Tasks, etc.
+1. Companion styles: 3–4 cute companions (same motion, different looks) + companion colours.
+2. Fonts: a few font choices in Appearance.
+3. Claude limit shown on the pill at rest (optional, customisable).
+4. Performance: animation level (Full / Medium / Light).

@@ -5,6 +5,7 @@
 //! needs Rust (start with Windows), and broadcast a `settings` event so the
 //! notch page updates right away.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -46,6 +47,8 @@ pub struct Settings {
     pub theme: String,
     /// Soft snowfall in the open notch (only with the Frost theme).
     pub snow: bool,
+    /// Global keyboard shortcuts: action → keys (hotkeys.rs). Empty keys = off.
+    pub shortcuts: BTreeMap<String, String>,
     /// Tabs the user turned off (ids like "phone", "usage"). Home can't be hidden.
     pub tabs_configured: bool,
     pub hidden_tabs: Vec<String>,
@@ -74,6 +77,7 @@ impl Default for Settings {
             lyrics: true,
             theme: "graphite".into(),
             snow: true,
+            shortcuts: crate::hotkeys::defaults(),
         }
     }
 }
@@ -101,6 +105,7 @@ pub fn load(app: &AppHandle) {
         settings.tabs_configured = true;
     }
     apply_autostart(app, settings.launch_at_startup);
+    crate::hotkeys::apply(app, &settings.shortcuts);
     *app.state::<SettingsState>().0.lock().unwrap() = settings;
 }
 
@@ -125,6 +130,7 @@ pub fn get_settings(app: AppHandle) -> Settings {
 #[tauri::command]
 pub fn set_settings(settings: Settings, app: AppHandle) -> Result<(), String> {
     apply_autostart(&app, settings.launch_at_startup);
+    crate::hotkeys::apply(&app, &settings.shortcuts);
     if let Some(path) = file(&app) {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -146,7 +152,7 @@ pub fn open_window(app: &AppHandle) {
     }
     let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
         .title("Notchy Settings")
-        .inner_size(420.0, 640.0)
+        .inner_size(780.0, 540.0) // sidebar layout (v0.13)
         .resizable(false)
         .maximizable(false)
         .minimizable(false)

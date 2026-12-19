@@ -1,5 +1,6 @@
 mod antigravity_hooks;
 mod audio_level;
+mod hotkeys;
 mod approvals;
 mod claude_hooks;
 mod codex_hooks;
@@ -60,6 +61,8 @@ pub fn run() {
         .manage(clip::ClipHistory::default())
         .manage(phone::PhoneState::default())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(hotkeys::plugin())
+        .manage(hotkeys::Failed::default())
         .invoke_handler(tauri::generate_handler![
             hover::set_hit_rect,
             hover::set_pinned,
@@ -71,6 +74,7 @@ pub fn run() {
             guard::set_typing,
             settings::get_settings,
             settings::set_settings,
+            hotkeys::hotkey_status,
             pdf::pdf_pick,
             pdf::pdf_run,
             pdf::pdf_reveal,

@@ -23,6 +23,7 @@ tauri-plugin-autostart = "2"
 lopdf = { version = "0.48", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
 # Phone tab: QR code for the phone to scan (src/phone.rs).
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 # Clip tab: read/write the clipboard (text + screenshot pictures).
