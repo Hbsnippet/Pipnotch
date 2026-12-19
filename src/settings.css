@@ -1,75 +1,104 @@
+/* Settings window. Colours come from theme.css (same theme as the notch). */
 :root { color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; }
 body {
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  background: #161618; color: #f2f2f4; padding: 22px 22px 14px;
-  user-select: none;
+  background: radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--a1) 7%, var(--s1)), var(--bg) 70%) fixed;
+  color: var(--t1); padding: 22px 22px 14px;
+  user-select: none; -webkit-font-smoothing: antialiased;
 }
-h1 { font-size: 20px; font-weight: 600; margin-bottom: 16px; }
+h1 { display: flex; gap: 10px; align-items: center; font-size: 20px; font-weight: 600; letter-spacing: -0.5px; margin-bottom: 16px; }
 h2 {
   font-size: 11px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase;
-  color: #8d8d95; margin: 0 0 6px 4px;
+  color: var(--t2); margin: 0 0 6px 4px;
 }
-section { background: #1f1f22; border-radius: 12px; padding: 4px 14px; margin-bottom: 16px; }
+section {
+  background: var(--card); border-radius: 16px; padding: 4px 14px; margin-bottom: 16px;
+  box-shadow: var(--edge);
+}
+section > p { color: var(--t2); margin: 5px 4px 8px; font-size: 12px; line-height: 1.5; }
 .row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 11px 0; cursor: pointer;
 }
-.row + .row { border-top: 1px solid #2b2b30; }
+.row + .row { border-top: 1px solid var(--hair); }
 .row b { display: block; font-size: 14px; font-weight: 500; }
-.row small { display: block; font-size: 12px; color: #8d8d95; margin-top: 2px; }
+.row small { display: block; font-size: 12px; color: var(--t2); margin-top: 2px; }
 
-/* Toggle switch made from a checkbox */
+/* Toggle switch made from a checkbox: accent track, dark knob when on. */
 input[type="checkbox"] {
   appearance: none; flex: none; width: 40px; height: 22px; border-radius: 11px;
-  background: #3a3a40; position: relative; cursor: pointer; transition: background 0.2s;
+  background: var(--s4); position: relative; cursor: pointer; transition: background 0.2s;
 }
 input[type="checkbox"]::after {
   content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
-  border-radius: 50%; background: #fff; transition: transform 0.2s;
+  border-radius: 50%; background: var(--t1); transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s;
 }
-input[type="checkbox"]:checked { background: #30d158; }
-input[type="checkbox"]:checked::after { transform: translateX(18px); }
+input[type="checkbox"]:checked { background: var(--a1); }
+input[type="checkbox"]:checked::after { transform: translateX(18px); background: var(--a-ink); }
 
 select {
-  background: #2b2b30; color: inherit; border: 0; border-radius: 8px;
+  background: var(--s3); color: inherit; border: 0; border-radius: 8px;
   padding: 6px 8px; font: inherit; font-size: 13px;
 }
 .saved {
-  text-align: center; font-size: 12px; color: #30d158;
+  text-align: center; font-size: 12px; color: var(--a1);
   opacity: 0; transition: opacity 0.3s;
 }
 .saved.show { opacity: 1; }
 
-/* Convert tab: pick 4 tools (chips with the same icons as the notch) */
+/* Convert tab tools + Home widgets: chips, picked = accent outline */
 .tools-head { cursor: default; }
-.pick-count { font-size: 12px; color: #8d8d95; flex: none; }
-.pick-count.full { color: #30d158; }
+.pick-count { font-size: 12px; color: var(--t2); flex: none; }
+.pick-count.full { color: var(--a1); }
 .tool-picks {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 0 12px;
 }
 .tool-picks button {
   display: flex; align-items: center; gap: 5px; border: 0; border-radius: 9px;
-  background: #2b2b30; color: #f2f2f4; font: inherit; font-size: 11.5px; text-align: left;
+  background: var(--s3); color: var(--t1); font: inherit; font-size: 11.5px; text-align: left;
   padding: 7px 6px; cursor: pointer; white-space: nowrap; overflow: hidden; min-width: 0;
   box-shadow: inset 0 0 0 1.5px transparent; transition: background 0.15s, opacity 0.15s;
 }
-.tool-picks button:hover { background: #34343a; }
-.tool-picks svg { width: 14px; height: 14px; fill: #8d8d95; flex: none; }
-.tool-picks button.on { background: #2a1c1b; box-shadow: inset 0 0 0 1.5px #ff6b5e; }
-.tool-picks button.on svg { fill: #ff6b5e; }
+.tool-picks button:hover { background: var(--s4); }
+.tool-picks svg { width: 14px; height: 14px; fill: var(--t2); flex: none; }
+.tool-picks button.on { background: var(--a-soft); box-shadow: inset 0 0 0 1.5px var(--a-line); }
+.tool-picks button.on svg { fill: var(--a1); }
 /* 4 already picked: the rest fade until one is un-picked */
 .tool-picks button:disabled { opacity: 0.4; cursor: default; }
-
-/* Home tab widgets: stroked icons, blue = picked, number = order */
-.widget-picks svg { fill: none; stroke: #8d8d95; }
+.widget-picks svg { fill: none; stroke: var(--t2); }
 .widget-picks button { position: relative; }
-.widget-picks button.on { background: #18233a; box-shadow: inset 0 0 0 1.5px #5b8cff; }
-.widget-picks button.on svg { fill: none; stroke: #5b8cff; }
-.widget-picks .n { margin-left: auto; font-style: normal; font-size: 10px; font-weight: 700; color: #5b8cff; }
-h1 { display: flex; gap: 10px; align-items: center; letter-spacing: -.5px; }
-section { border: 1px solid #ffffff0b; border-radius: 16px; }
-.row small { color: #adadb8; }
-input[type="checkbox"]:checked { background: #75dfcd; }
-input[type="checkbox"]:checked::after { background: #122321; }
-section > p { color:#adadb8; margin:5px 4px 8px; font-size:12px; line-height:1.5 }
+.widget-picks button.on svg { fill: none; stroke: var(--a1); }
+.widget-picks .n { margin-left: auto; font-style: normal; font-size: 10px; font-weight: 700; color: var(--a1); }
+
+/* ---------- Appearance: theme cards ----------
+   Each card carries its own data-theme, so theme.css paints its preview in THAT
+   theme's colours even while the page uses another. */
+.themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 6px 0 14px; }
+.theme {
+  border: 0; cursor: pointer; text-align: left; font: inherit; color: var(--t1);
+  background: var(--s1); border-radius: 14px; padding: 8px 8px 9px;
+  box-shadow: inset 0 0 0 1px var(--hair);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s;
+}
+.theme:hover { transform: translateY(-2px); }
+.theme.on { box-shadow: inset 0 0 0 1.5px var(--a1), 0 6px 18px color-mix(in srgb, var(--a1) 14%, transparent); }
+/* the mini notch: a black pill with a card, two meter bars and a play dot */
+.tp {
+  height: 62px; border-radius: 12px; background: var(--bg); padding: 7px;
+  display: grid; grid-template-columns: 1fr 18px; gap: 6px; align-items: center;
+  background-image: linear-gradient(165deg, color-mix(in srgb, var(--a1) 9%, var(--s2)), var(--s1) 80%);
+  background-origin: content-box; background-clip: content-box; position: relative; overflow: hidden;
+}
+.tp i { display: block; height: 4px; border-radius: 2px; background: var(--s4); margin: 5px 4px; }
+.tp i::before { content: ""; display: block; height: 100%; border-radius: inherit; width: 70%; background: var(--a1); }
+.tp i + i::before { width: 45%; background: var(--a2); }
+.tp b { width: 18px; height: 18px; border-radius: 50%; background: var(--a1); align-self: center; margin-right: 4px;
+  box-shadow: -9px 16px 0 -5px var(--a3); }
+.theme-name { display: block; font-size: 12.5px; font-weight: 600; margin-top: 7px; color: var(--t1); }
+.theme-mood { display: block; font-size: 10.5px; color: var(--t2); margin-top: 1px; }
+.tp.snowy::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(1.4px 1.4px at 12px 10px, #fff9, transparent),
+    radial-gradient(1px 1px at 40px 30px, #fff8, transparent), radial-gradient(1.6px 1.6px at 70px 16px, #fff7, transparent);
+}

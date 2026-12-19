@@ -5,16 +5,17 @@
 .header .date { overflow:hidden; text-overflow:ellipsis }
 .tabs button { width:28px }
 .quick,.capture,.clip { padding:44px 15px 14px; font-size:12px }
-.quick button,.clip button { border:none; color:inherit; font:inherit; background:#1c1c20; cursor:pointer; transition:background .15s }
-.quick button:hover,.clip button:hover { background:#303036 }
+.quick button,.clip button { border:none; color:inherit; font:inherit; background:var(--s2); cursor:pointer; transition:background .15s }
+.quick button:hover,.clip button:hover { background:var(--s3) }
 .launchers,.more-tabs,.shots { display:flex; gap:7px }
 .launchers button,.shots button { flex:1; height:102px; border-radius:19px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px }
-.launchers button { background:linear-gradient(155deg,#24242a,#141416) }
-.launchers svg { width:27px; height:27px; margin-bottom:7px; stroke:#68caff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; fill:none }
-.launchers button:nth-child(2) svg { stroke:#bb9aff }
-.launchers button:nth-child(3) svg { stroke:#ff847c }
-.launchers button:nth-child(4) svg { stroke:#ffc568 }
-.launchers small,.copy-card small { color:#aaaab3; font-size:10.5px }
+.launchers button { background:var(--card); box-shadow:var(--edge) }
+.launchers svg { width:27px; height:27px; margin-bottom:7px; stroke:var(--a1); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; fill:none }
+/* one accent family, not four unrelated colours */
+.launchers button:nth-child(2) svg { stroke:var(--a2) }
+.launchers button:nth-child(3) svg { stroke:var(--a3) }
+.launchers button:nth-child(4) svg { stroke:var(--a2) }
+.launchers small,.copy-card small { color:var(--t2); font-size:10.5px }
 .more-tabs { margin-top:9px; flex-wrap:wrap }
 .more-tabs button { flex:1 0 28%; border-radius:15px; display:flex; align-items:center; gap:6px; height:31px; justify-content:center }
 .more-tabs svg { width:14px; height:14px }
@@ -22,32 +23,32 @@
 .capture .shot-status { margin-top:6px }
 .clip-bar,.filters,.shelf { display:flex; gap:6px }
 .clip-bar input,.clip-bar button,.filters button,.clip-menu button { border-radius:18px; padding:0 11px; font-size:11px }
-.clip-bar input { background:#19191c; border:1px solid #28282c; flex:1; color:white; height:28px; user-select:text; font:inherit; outline:none; color-scheme:dark }
-.clip-bar input:focus { border-color:#529fff }
-.clip-bar button { color:#ccc }
-.filters,.shelf { overflow-x:auto; scrollbar-width:thin; scrollbar-color:#414145 transparent }
+.clip-bar input { background:var(--s2); border:1px solid var(--hair); flex:1; color:var(--t1); height:28px; user-select:text; font:inherit; outline:none; color-scheme:dark }
+.clip-bar input:focus { border-color:var(--a-line) }
+.clip-bar button { color:var(--t15) }
+.filters,.shelf { overflow-x:auto; scrollbar-width:thin; scrollbar-color:var(--s4) transparent }
 .filters { margin:7px 0; height:24px; scrollbar-width:none }
-.filters button { white-space:nowrap; color:#c6c6cd; padding:0 9px }
+.filters button { white-space:nowrap; color:var(--t15); padding:0 9px }
 .filters span { opacity:.72; margin-left:2px }
-.filters button[aria-pressed=true] { background:#2474da; color:white }
+.filters button[aria-pressed=true] { background:var(--a1); color:var(--a-ink) }
 .shelf { height:103px; gap:8px; padding-bottom:6px }
 .shelf article { position:relative; flex:none; width:161px; height:93px }
-.shelf .copy-card { width:100%; height:100%; border-radius:16px; display:flex; flex-direction:column; align-items:stretch; text-align:left; padding:9px 12px; gap:4px; background:linear-gradient(135deg,#222229,#151517); border:1px solid #303035 }
-.shelf .file .copy-card { cursor:grab; background:linear-gradient(135deg,#18283c,#14171d) }
-.shelf .copy-card:hover { border-color:#6583a9; background:#262730 }
-.copy-card small:first-child { color:#91c2ff; font-weight:600 }
+.shelf .copy-card { width:100%; height:100%; border-radius:16px; display:flex; flex-direction:column; align-items:stretch; text-align:left; padding:9px 12px; gap:4px; background:var(--card); border:1px solid var(--hair) }
+.shelf .file .copy-card { cursor:grab; background:linear-gradient(135deg,color-mix(in srgb,var(--a2) 10%,var(--s2)),var(--s1)) }
+.shelf .copy-card:hover { border-color:var(--a-line); background:var(--s3) }
+.copy-card small:first-child { color:var(--a1); font-weight:600 }
 .copy-card span { flex:1; min-height:0; overflow:hidden; line-height:16px; overflow-wrap:anywhere; white-space:pre-wrap; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical }
 .copy-card img { width:100%; height:100%; object-fit:cover; border-radius:4px; pointer-events:none }
-.shelf .item-more { position:absolute; right:5px; top:4px; border-radius:12px; height:22px; font-size:10px; background:transparent; color:#ccc }
-.clip-hint,.empty-shelf { text-align:center; font-size:11px; color:#a1a1ab }
-.empty-shelf { width:100%; border:1px dashed #44444b; border-radius:18px; display:grid; place-content:center; gap:5px }
-.empty-shelf b { color:#eee; font-size:14px }
-.dragging .shelf { outline:2px dashed #64afff; border-radius:16px; pointer-events:none }
-.clip-menu { position:absolute; z-index:3; bottom:17px; left:50%; transform:translateX(-50%); background:#202126; padding:10px; width:346px; border-radius:19px; box-shadow:0 4px 24px #000b; border:1px solid #393940 }
+.shelf .item-more { position:absolute; right:5px; top:4px; border-radius:12px; height:22px; font-size:10px; background:transparent; color:var(--t15) }
+.clip-hint,.empty-shelf { text-align:center; font-size:11px; color:var(--t2) }
+.empty-shelf { width:100%; border:1px dashed var(--s4); border-radius:18px; display:grid; place-content:center; gap:5px }
+.empty-shelf b { color:var(--t1); font-size:14px }
+.dragging .shelf { outline:2px dashed var(--a1); border-radius:16px; pointer-events:none }
+.clip-menu { position:absolute; z-index:3; bottom:17px; left:50%; transform:translateX(-50%); background:var(--s2); padding:10px; width:346px; border-radius:19px; box-shadow:0 4px 24px #000b; border:1px solid var(--hair) }
 .clip-menu:not([hidden]) { display:grid; grid-template-columns:repeat(4,1fr); gap:5px }
-.clip-menu button { height:32px; background:#303138 }
-.clip-menu button:hover,.clip-menu button.selected { background:#215892 }
-.clip-menu button:nth-child(4) { color:#ff8884 }
+.clip-menu button { height:32px; background:var(--s3) }
+.clip-menu button:hover,.clip-menu button.selected { background:var(--a-soft); box-shadow:inset 0 0 0 1px var(--a-line) }
+.clip-menu button:nth-child(4) { color:var(--danger) }
 .clip-menu pre { grid-column:1/-1; max-height:104px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; padding:6px }
 .filter-row { display:flex; align-items:center; gap:4px }
 .filter-row .filter-next { flex:none; width:24px; height:24px; font:18px/1 system-ui; border-radius:50%; padding:0 0 3px }

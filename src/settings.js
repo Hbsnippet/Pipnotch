@@ -85,6 +85,31 @@ wPicks.addEventListener("click", (e) => {
   save();
 });
 
+// Appearance → Theme: 4 cards (colours in theme.css). The page itself follows the pick.
+const THEMES = [
+  { id: "graphite", name: "Graphite", mood: "Silver on black" },
+  { id: "ember", name: "Ember", mood: "Cherry to amber" },
+  { id: "frost", name: "Frost", mood: "Ice blue, winter", snow: true },
+  { id: "champagne", name: "Champagne", mood: "Gold and cream" },
+];
+const themeBox = document.getElementById("themes");
+themeBox.innerHTML = THEMES.map((t) =>
+  `<button class="theme" data-theme="${t.id}" data-id="${t.id}"><span class="tp${t.snow ? " snowy" : ""}"><span><i></i><i></i></span><b></b></span>` +
+  `<span class="theme-name">${t.name}</span><span class="theme-mood">${t.mood}</span></button>`
+).join("");
+function showTheme() {
+  const id = THEMES.some((t) => t.id === settings.theme) ? settings.theme : "graphite";
+  document.documentElement.dataset.theme = id;
+  themeBox.querySelectorAll(".theme").forEach((b) => b.classList.toggle("on", b.dataset.id === id));
+}
+themeBox.addEventListener("click", (e) => {
+  const id = e.target.closest(".theme")?.dataset.id;
+  if (!id || id === settings.theme) return;
+  settings.theme = id;
+  showTheme();
+  save();
+});
+
 // Tabs: a switch per tab; off = listed in hidden_tabs.
 const tabBox = document.getElementById("tab-toggles");
 tabBox.innerHTML = OPTIONAL_TABS.map((t) =>
@@ -107,6 +132,7 @@ if (tauri && tauri.event) tauri.event.listen("settings", (e) => {
   showPicks();
   showWidgetPicks();
   showTabs();
+  showTheme();
 });
 
 invoke("get_settings").then((s) => {
@@ -117,6 +143,7 @@ invoke("get_settings").then((s) => {
     notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: ["phone", "usage", "tools", "capture"],
     live_activities: true, lyrics: true, cover_search: false,
     show_wifi: true, show_bluetooth: true, show_recent: true, radio_controls: true,
+    theme: new URLSearchParams(location.search).get("theme") || "graphite", snow: true,
   };
   // Keep only tools that still exist (an old settings file may name others).
   settings.notch_tools = (settings.notch_tools || []).filter((id) => TOOLS.some((t) => t.id === id));
@@ -124,4 +151,5 @@ invoke("get_settings").then((s) => {
   showPicks();
   showWidgetPicks();
   showTabs();
+  showTheme();
 });

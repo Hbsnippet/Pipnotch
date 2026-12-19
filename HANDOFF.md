@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-19 (orbiting Little Companion)_
+_Last updated: 2026-12-19 (v0.13 themes: 4 premium themes, branch claude/intelligent-brahmagupta-p2r3cr)_
 
 ## Done
 ### v0.1
@@ -886,3 +886,33 @@ _Last updated: 2026-12-19 (orbiting Little Companion)_
 - Passed tests/playing.py, tests/home.py and tests/clip.py in Chromium. Checked
   sampled motion over 480 steps, including depth, trails and steady clock position.
   The older Notchy-Motion.mp4 preview shows the superseded heart animation.
+
+## v0.13: themes (branch `claude/intelligent-brahmagupta-p2r3cr`, built on top of `codex/notchy-home-controls`)
+- Owner: the visual refresh looked "AI-ish"/rainbow (mint Wi-Fi, blue Bluetooth, green/yellow/red
+  stats, a different colour per widget). Wanted premium, ONE colour family per theme, only 4 themes.
+- `src/theme.css` (loaded first by index.html AND settings.html): all colours are variables.
+  Surfaces `--s1..--s4`, text `--t1/--t15/--t2/--t3`, accent family `--a1/--a2/--a3` (+ `--a-ink` for
+  text on accent), `--warn`/`--danger` only for real warnings. Derived: `--a-soft`, `--a-line`,
+  `--card`, `--edge`. `<html data-theme="...">` picks: **graphite** (default, silver), **ember**
+  (cherry→coral→amber), **frost** (ice blue, winter, optional snowfall), **champagne** (gold/cream).
+- styles.css + clip.css: every hard-coded colour replaced by those variables. Widgets/usage rows/
+  launchers use a1/a2/a3 shades. Music colour `--tone` = album colour pulled 65% toward the theme accent.
+  The Little Companion now wears the theme too (was always mint). Fallback record art is greyed.
+- Premium touches: spotlight glow following the cursor on cards (`.w`, `.us-row`, `.ph-card`;
+  main.js pointermove sets --mx/--my), glassy 1px top edge on cards, snowfall layer `.snow`
+  (transform-only animation, shown only open + Frost + setting on).
+- Settings: new `theme` (String, "graphite") and `snow` (bool, true) in settings.rs. Settings window
+  has an Appearance section with 4 preview cards; the Settings window follows the theme too.
+- Preview without Rust: `src/index.html?demo=expanded&theme=ember`, `src/settings.html?theme=frost`.
+- Verified here: Chromium screenshots of every tab in all 4 themes + Settings, no JS errors, theme
+  click saves + repaints. NOT verified: the real look on the owner's Windows PC.
+- NOT merged to main: owner's rule, merge only after they say "approve".
+
+## Next (owner's list from the Codex prompt, one feature per session)
+1. Settings window redesign: sidebar sections (General, Appearance, Behavior, Media, Shortcuts,
+   System). Take the FEATURES of the reference app, not its look.
+2. Companion styles: 3–4 cute companions (same motion, different looks) + companion colours.
+3. Fonts: a few font choices in Appearance.
+4. Claude limit shown on the pill at rest (optional, customisable).
+5. Performance: animation level (Full / Medium / Light).
+6. Keyboard shortcuts in Settings to open Clipboard, Claude limits, Tasks, etc.

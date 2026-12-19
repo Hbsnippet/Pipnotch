@@ -42,6 +42,10 @@ pub struct Settings {
     pub live_activities: bool,
     /// Show synced lyrics (asks lrclib.net with the song title + artist).
     pub lyrics: bool,
+    /// Colour theme (src/theme.css): graphite, ember, frost or champagne.
+    pub theme: String,
+    /// Soft snowfall in the open notch (only with the Frost theme).
+    pub snow: bool,
     /// Tabs the user turned off (ids like "phone", "usage"). Home can't be hidden.
     pub tabs_configured: bool,
     pub hidden_tabs: Vec<String>,
@@ -68,6 +72,8 @@ impl Default for Settings {
             hidden_tabs: ["phone", "usage", "tools", "capture"].map(String::from).to_vec(),
             live_activities: true,
             lyrics: true,
+            theme: "graphite".into(),
+            snow: true,
         }
     }
 }

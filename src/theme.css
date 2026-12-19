@@ -1,0 +1,74 @@
+/* ======================================================================
+   Themes (v0.13). One file, shared by the notch (index.html) and the
+   Settings window (settings.html). Every colour in the app comes from these
+   variables, so a theme is just a different set of values.
+
+   The rule that keeps it "premium" and not rainbow:
+   - Surfaces (s1..s4) are near-black, very slightly tinted toward the theme.
+   - ONE accent family per theme: a1 (main), a2 and a3 are close neighbours of
+     a1 (like cherry → coral → amber). Icons, bars, toggles and highlights only
+     use these three, never a random "Wi-Fi green" or "Bluetooth blue".
+   - warn/danger exist only for real warnings (limit almost used, low battery,
+     Quit/Deny), and each theme tunes them so they still sit in its mood.
+   Set by main.js / settings.js as <html data-theme="...">.
+   ====================================================================== */
+:root,
+[data-theme="graphite"] {
+  /* Graphite (default): monochrome, like brushed aluminium on black. */
+  --bg: #000;
+  --s1: #111113;   /* card */
+  --s2: #19191c;   /* raised: inputs, chips */
+  --s3: #232327;   /* hover */
+  --s4: #2c2c31;   /* selected tab, pressed */
+  --hair: rgba(255, 255, 255, 0.06); /* hairline borders */
+  --t1: #f5f5f7;   /* main text */
+  --t2: #9b9ba3;   /* secondary text */
+  --t3: #5d5d64;   /* faint text */
+  --a1: #e9e9ee;   /* accent: silver */
+  --a2: #b8bcc8;   /* steel */
+  --a3: #8d93a3;   /* slate */
+  --a-ink: #0b0b0d; /* text/icons drawn ON an accent fill */
+  --warn: #e8c48c;
+  --danger: #f07c70;
+  --tint: 0%;      /* how much accent bleeds into cards */
+}
+[data-theme="ember"] {
+  /* Ember: one warm family, cherry → coral → amber, on a warm black. */
+  --s1: #15110f; --s2: #1e1815; --s3: #29211c; --s4: #332822;
+  --hair: rgba(255, 214, 190, 0.07);
+  --t1: #fbf3ee; --t2: #a7988e; --t3: #66574e;
+  --a1: #ff7a59; --a2: #ffa463; --a3: #f25c78;
+  --a-ink: #1a0d08;
+  --warn: #ffc46b; --danger: #ff5f5f;
+  --tint: 9%;
+}
+[data-theme="frost"] {
+  /* Frost (winter): ice blue → frost white → periwinkle, with a soft snowfall. */
+  --s1: #0f1218; --s2: #171b23; --s3: #20252f; --s4: #29303c;
+  --hair: rgba(200, 220, 255, 0.07);
+  --t1: #f2f6ff; --t2: #939db0; --t3: #545d6e;
+  --a1: #a8c8ff; --a2: #dce8ff; --a3: #9ea6ff;
+  --a-ink: #0a1020;
+  --warn: #f3d39a; --danger: #ff8094;
+  --tint: 8%;
+}
+[data-theme="champagne"] {
+  /* Champagne: gold → cream → bronze on a deep warm brown-black. */
+  --s1: #14120f; --s2: #1d1a16; --s3: #27231e; --s4: #302b25;
+  --hair: rgba(255, 235, 200, 0.07);
+  --t1: #f8f2e8; --t2: #a39a8b; --t3: #625a4e;
+  --a1: #e6c28f; --a2: #f3deb8; --a3: #c99a6b;
+  --a-ink: #1a130a;
+  --warn: #f0c070; --danger: #ef7c66;
+  --tint: 8%;
+}
+
+/* Helpers every theme shares (derived, so a new theme only sets the values above). */
+:root {
+  --t15: color-mix(in srgb, var(--t1) 68%, var(--t2));     /* between main and secondary text */
+  --a-soft: color-mix(in srgb, var(--a1) 14%, var(--s1));   /* selected chip background */
+  --a-line: color-mix(in srgb, var(--a1) 55%, transparent); /* selected outline */
+  --card: linear-gradient(165deg, color-mix(in srgb, var(--a1) var(--tint), var(--s2)), var(--s1) 80%);
+  /* A 1px light edge on the top of cards: the "glass" highlight premium UIs use. */
+  --edge: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 0 0 1px var(--hair);
+}

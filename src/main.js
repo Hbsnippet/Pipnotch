@@ -87,6 +87,7 @@ function applySettings(s) {
     clearLyrics();
   }
   state.settings = s;
+  applyTheme(s);
   if (refreshArt) updateArtwork(state.media, true);
   // Tabs turned off in Settings disappear; if you were on one, go Home.
   const hidden = s.hidden_tabs || [];
@@ -94,6 +95,22 @@ function applySettings(s) {
   if (hidden.includes(state.tab) && !wasHidden) state.tab = "home";
   render();
 }
+// Theme (theme.css): one attribute on <html> swaps every colour. Unknown names fall back
+// to Graphite so an old or hand-edited settings file can't leave the notch unstyled.
+const THEMES = ["graphite", "ember", "frost", "champagne"];
+function applyTheme(s) {
+  const root = document.documentElement;
+  root.dataset.theme = THEMES.includes(s.theme) ? s.theme : "graphite";
+  root.classList.toggle("snow-on", s.snow !== false);
+}
+// Spotlight cards (styles.css): tell the card where the cursor is, in its own pixels.
+document.addEventListener("pointermove", (e) => {
+  const card = e.target.closest?.(".w, .us-row, .ph-card");
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+  card.style.setProperty("--my", `${e.clientY - r.top}px`);
+});
 listen("settings", applySettings);
 invoke("get_settings").then(applySettings);
 
@@ -1486,6 +1503,11 @@ function escapeHtml(s) {
 //       tools-staged-images|tools-done|tools-working|timer|stopwatch|counting|clip|phone|usage
 // to see each state without running the app.
 const demo = new URLSearchParams(location.search).get("demo");
+// ?theme=graphite|ember|frost|champagne (+ &snow=0) previews a theme without Rust.
+if (!tauri && new URLSearchParams(location.search).get("theme")) {
+  const q = new URLSearchParams(location.search);
+  applyTheme({ theme: q.get("theme"), snow: q.get("snow") !== "0" });
+}
 if (!tauri && demo) {
   document.body.style.background = "linear-gradient(160deg,#9ec5ff,#2f6fd6)";
   if (demo !== "idle") {
