@@ -1,0 +1,80 @@
+[
+  {
+    "id": "pip",
+    "name": "Pip",
+    "kind": "little robot",
+    "file": "svg/pip.svg"
+  },
+  {
+    "id": "duckling",
+    "name": "Dabble",
+    "kind": "duckling",
+    "file": "svg/duckling.svg"
+  },
+  {
+    "id": "puff",
+    "name": "Puff",
+    "kind": "cloud",
+    "file": "svg/puff.svg"
+  },
+  {
+    "id": "octo",
+    "name": "Inky",
+    "kind": "octopus",
+    "file": "svg/octo.svg"
+  },
+  {
+    "id": "bitbit",
+    "name": "Bitbit",
+    "kind": "pixel slime",
+    "file": "svg/bitbit.svg"
+  },
+  {
+    "id": "acorn",
+    "name": "Hazel",
+    "kind": "squirrel",
+    "file": "svg/acorn.svg"
+  },
+  {
+    "id": "dot",
+    "name": "Dot",
+    "kind": "ladybug",
+    "file": "svg/dot.svg"
+  },
+  {
+    "id": "sprout",
+    "name": "Sprout",
+    "kind": "plant mug",
+    "file": "svg/sprout.svg"
+  },
+  {
+    "id": "disk",
+    "name": "Floppi",
+    "kind": "floppy disk",
+    "file": "svg/disk.svg"
+  },
+  {
+    "id": "moo",
+    "name": "Moo",
+    "kind": "calf",
+    "file": "svg/moo.svg"
+  },
+  {
+    "id": "shelly",
+    "name": "Shelly",
+    "kind": "snail",
+    "file": "svg/shelly.svg"
+  },
+  {
+    "id": "stack",
+    "name": "Stacky",
+    "kind": "pancakes",
+    "file": "svg/stack.svg"
+  },
+  {
+    "id": "fuzz",
+    "name": "Fuzz",
+    "kind": "dust bunny",
+    "file": "svg/fuzz.svg"
+  }
+]

@@ -24,6 +24,13 @@
   to start a fresh session for the next feature.
 - Remind the owner (once) if they ask unrelated side questions mid-task: a separate chat is cheaper.
 
+## Design source of truth
+- Theme rules: design/themes/THEME_SPEC.md. Themes live one-per-file in src/themes/.
+- Companions: design/companions/. Motion = breathe/blink/glance only, never rotation.
+- Never hardcode colors in components. Keep idle CPU ~0 and memory where it is.
+- Explain the plan before editing. Small diffs. I review each step.
+- Order of work (one per session): design/prompts/01 → 02 → 03 → 04.
+
 ## What it is
 A notch for Windows 11 built with **Tauri 2** (Rust backend + plain HTML/CSS/JS frontend,
 no framework, no bundler). A transparent always-on-top window sits top-center; only the

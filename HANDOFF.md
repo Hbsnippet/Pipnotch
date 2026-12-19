@@ -936,3 +936,25 @@ _Last updated: 2026-12-19 (v0.13: themes, new Settings layout, global shortcuts;
 - Settings chrome is neutral now: no coloured sidebar glow or gradient, plain cards, grey page
   icons, switches use a softened accent. Accent only for what is ON or selected.
 - On the branch; NOT merged to main yet (waiting for the owner's OK).
+
+## Design pack (2026-12-19): `design/` folder
+- Owner's design pack added as `design/` (themes spec + Sorbet theme, 13 companions, preview.html,
+  4 prompts). CLAUDE.md has a "Design source of truth" section. Work order, one per session:
+  01 Spotify art fix → 02 remove shiny + Ember → 03 theme files + Sorbet → 04 companions.
+- Note for 03: the pack says `src/themes/index.ts`/`tokens.ts`, but Notchy has no bundler/TS;
+  use plain `.js` + one `<link>` per theme file instead (discuss with owner first).
+- Note for 04: current companion orbits (src/companion.js); pack says no rotation/orbit.
+
+### 01 Spotify art: findings (no code changed yet, waiting for owner's OK on the plan)
+- Already handled: late thumbnail (re-read every 1 s for 10 s, then every 10 s, media.rs ~78-98),
+  wrong-player race (read_art re-checks app/title/artist), MIME from ContentType, fixed art boxes
+  with min-width:0 text (styles.css .art/.meta, .wm-art/.wm-meta).
+- Real gaps: (1) on a song change the frontend drops to the vinyl placeholder at once
+  (artwork.js `state.art = {}`), then swaps when art arrives = flash/jump; (2) Spotify can hand the
+  PREVIOUS song's picture for the new title for ~1 s, and we only re-check once a second;
+  (3) a short DataReader load is treated as "no art" (no loop); (4) track key has no album;
+  (5) no debug log to see which songs fail. `.mini-art` lacks `flex: none` (harmless today).
+- Proposed: faster retries (150/400/900/1800 ms, then current schedule), loop the read, sniff
+  PNG/JPEG bytes, add album to the key, keep old art up to ~2 s until the new one decodes, a
+  per-attempt line in %TEMP%\notchy-media-debug.txt. Skip the 30-entry backend art cache
+  (could add several MB; frontend already caches 6, raise to ~12).

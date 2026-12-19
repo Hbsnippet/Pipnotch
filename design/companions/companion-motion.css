@@ -1,0 +1,65 @@
+/* OkayNotchy companions: motion
+   Rules: no rotation, no circular orbit, no spin. Small squash/bob/blink only.
+   Each companion SVG has: svg.companion > g.c-body > ... g.c-eyes
+   State is set by a class on the wrapper: .companion-wrap.is-idle | .is-working | .is-done | .is-sleepy
+*/
+
+.companion-wrap { display: inline-block; line-height: 0; }
+.companion-wrap svg.companion { width: var(--companion-size, 28px); height: auto; overflow: visible; }
+
+/* body squash, anchored at the feet so it never drifts */
+.companion .c-body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: c-breathe 3.4s ease-in-out infinite;
+}
+/* blink: eyes squash vertically, fast, every ~5s */
+.companion .c-eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: c-blink 5.2s infinite, c-look 11s ease-in-out infinite;
+}
+
+@keyframes c-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50%      { transform: scale(1.035, 0.965); }
+}
+@keyframes c-blink {
+  0%, 93%, 100% { transform: scaleY(1); }
+  95%           { transform: scaleY(0.12); }
+}
+/* glance left, then right, then back. Translate only. */
+@keyframes c-look {
+  0%, 30%, 100% { translate: 0 0; }
+  36%, 48%      { translate: -1.2px 0; }
+  56%, 66%      { translate: 1.2px 0; }
+  72%           { translate: 0 0; }
+}
+
+/* agent/task working: quicker little bob */
+.is-working .companion .c-body { animation: c-bob 0.9s ease-in-out infinite; }
+@keyframes c-bob {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50%      { transform: translateY(-2px) scale(0.98, 1.02); }
+}
+
+/* done: one happy hop, then back to idle (JS removes .is-done after 900ms) */
+.is-done .companion .c-body { animation: c-hop 0.9s cubic-bezier(.3,1.6,.5,1) 1; }
+@keyframes c-hop {
+  0%   { transform: translateY(0) scale(1, 1); }
+  20%  { transform: translateY(0) scale(1.08, 0.9); }
+  50%  { transform: translateY(-6px) scale(0.95, 1.06); }
+  80%  { transform: translateY(0) scale(1.05, 0.95); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+/* sleepy after long idle: slow breathe, half-closed eyes */
+.is-sleepy .companion .c-body { animation-duration: 5.5s; }
+.is-sleepy .companion .c-eyes { animation: none; transform: scaleY(0.35); }
+
+/* hover in the picker: tiny lift */
+.companion-picker .companion-wrap:hover .companion .c-body { animation: c-bob 0.7s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .companion .c-body, .companion .c-eyes { animation: none !important; }
+}

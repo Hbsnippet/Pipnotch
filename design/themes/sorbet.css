@@ -1,0 +1,111 @@
+/* OkayNotchy theme: SORBET (premium)
+   Black notch shell + matte pastel cards with paper grain.
+   Inspired by the references: sage / lavender / olive / powder-blue / taupe cards,
+   dot-matrix timer digits, dark pill buttons, icon toolbar pill.
+   Applied via [data-theme="sorbet"] on the root element. Only tokens live here,
+   components must read these variables and never hardcode colors.
+*/
+[data-theme="sorbet"] {
+  /* shell */
+  --shell-bg: #050506;
+  --shell-border: rgba(255,255,255,0.06);
+  --shell-radius: 26px;
+  --shell-shadow: 0 18px 50px rgba(0,0,0,0.45);
+
+  /* toolbar pill (top icon row) and tab pill (Home / Week / Insights / Settings) */
+  --pill-bg: rgba(255,255,255,0.07);
+  --pill-border: rgba(255,255,255,0.08);
+  --pill-icon: rgba(255,255,255,0.72);
+  --pill-icon-active: #ffffff;
+  --pill-active-bg: rgba(255,255,255,0.14);
+
+  /* cards: one color per card role */
+  --card-radius: 20px;
+  --card-pad: 14px;
+  --card-gap: 8px;
+  --card-tasks:    #9fb79a;  /* sage */
+  --card-focus:    #a99bc9;  /* lavender */
+  --card-notes:    #b4ad6c;  /* olive mustard */
+  --card-calendar: #a6b8cf;  /* powder blue */
+  --card-media:    #b3a295;  /* warm taupe */
+  --card-system:   #a99bc9;  /* lavender */
+  --card-toggles:  #9fb79a;  /* sage */
+  --card-clipboard:#b4ad6c;
+  --card-insights: #9a8cba;
+
+  /* text on cards (dark ink, never pure black) */
+  --ink: #1b1c1e;
+  --ink-2: rgba(27,28,30,0.62);
+  --ink-3: rgba(27,28,30,0.40);
+  --divider: rgba(27,28,30,0.12);
+
+  /* surfaces inside a card */
+  --row-bg: rgba(255,255,255,0.16);
+  --row-bg-hover: rgba(255,255,255,0.26);
+  --row-selected: rgba(255,255,255,0.32);
+
+  /* buttons */
+  --btn-dark-bg: rgba(28,28,32,0.62);
+  --btn-dark-fg: #f4f2f7;
+  --btn-dark-hover: rgba(28,28,32,0.78);
+  --btn-soft-bg: rgba(255,255,255,0.22);
+  --toggle-on: #1b1c1e;
+  --toggle-off: rgba(27,28,30,0.22);
+  --toggle-knob: #ffffff;
+
+  /* progress bars (media, CPU, RAM) */
+  --bar-track: rgba(27,28,30,0.16);
+  --bar-fill: rgba(27,28,30,0.78);
+
+  /* accents */
+  --accent-high: #3a2f2a;      /* "High" flag */
+  --event-chip-bg: #141416;    /* highlighted calendar event */
+  --event-chip-fg: #ffffff;
+
+  /* grain: SVG noise as a data URI, layered on every card */
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  --grain-opacity: 0.22;
+  --grain-blend: overlay;
+
+  /* type */
+  --font-ui: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Inter Display", "Inter", "Segoe UI Variable Display", sans-serif;
+  --font-dot: "Doto", "Inter", monospace;   /* dot-matrix timer digits, Google Font "Doto" */
+  --fs-title: 15px; --fw-title: 650;
+  --fs-body: 13px;  --fw-body: 500;
+  --fs-meta: 11px;  --fw-meta: 500;
+  --fs-timer: 44px; --fw-timer: 700;
+
+  /* motion */
+  --ease: cubic-bezier(.2,.8,.2,1);
+  --dur-fast: 140ms;
+  --dur: 240ms;
+}
+
+/* card base, shared by every theme; Sorbet adds the grain layer */
+[data-theme="sorbet"] .card {
+  position: relative;
+  background: var(--card-color, var(--card-tasks));
+  color: var(--ink);
+  border-radius: var(--card-radius);
+  padding: var(--card-pad);
+  overflow: hidden;
+  isolation: isolate;
+}
+[data-theme="sorbet"] .card::after {
+  content: "";
+  position: absolute; inset: 0;
+  background-image: var(--grain);
+  opacity: var(--grain-opacity);
+  mix-blend-mode: var(--grain-blend);
+  pointer-events: none;
+  z-index: -1;
+}
+/* subtle inner top highlight, keeps it matte (NOT shiny) */
+[data-theme="sorbet"] .card::before {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
+  pointer-events: none;
+}
