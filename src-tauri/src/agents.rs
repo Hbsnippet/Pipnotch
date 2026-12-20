@@ -123,7 +123,8 @@ impl Agents {
                     s.step = "Ready".into();
                 }
             }
-            "UserPromptSubmit" => {
+            // "Reply" = you answered a finished turn from the notch (reply.rs).
+            "UserPromptSubmit" | "Reply" => {
                 s.prompt = short(input["prompt"].as_str().unwrap_or(""), 80);
                 s.state = "idle".into(); // force a fresh turn timer
                 start_turn(s);

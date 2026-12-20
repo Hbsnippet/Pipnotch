@@ -40,6 +40,9 @@ pub enum Decision {
     Allow,
     Always,
     Deny,
+    /// "Allow all edits": allow this one, and let Claude edit files without asking for the
+    /// rest of THIS session (Claude Code's acceptEdits mode; commands still ask).
+    Session,
     /// Let the normal terminal prompt handle it.
     Terminal,
 }
@@ -55,6 +58,8 @@ pub struct ApprovalCard {
     /// One line describing the action, e.g. "Run: cargo test --workspace".
     pub summary: String,
     pub can_always: bool,
+    /// Show "Allow all edits" (Claude only: Codex/Antigravity have no such mode).
+    pub can_session: bool,
 }
 
 /// One card waiting for a click: its agent session ("Claude:abc123", None if the agent
@@ -180,17 +185,29 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
         }
         (true, "/stop") | (true, "/codex/stop") => {
             let agent = if path.starts_with("/codex") { "Codex" } else { "Claude" };
+            let key = session_key(agent, &input);
             // The turn is over: any card still open for it was abandoned.
-            if let Some(key) = session_key(agent, &input) {
-                app.state::<Approvals>().drop_session(&key);
-                crate::agents::update(&app, &key, agent, "Stop", &input);
+            if let Some(key) = &key {
+                app.state::<Approvals>().drop_session(key);
+                crate::agents::update(&app, key, agent, "Stop", &input);
             }
+            let project = project_name(&input, agent);
             let _ = app.emit("claude-alert", json!({
                 "kind": "done",
-                "project": project_name(&input, agent),
+                "project": project,
                 "message": "Finished",
+                "can_reply": agent == "Claude", // pop-up says "hover to reply" (reply.rs)
             }));
-            None
+            // Reply from the notch (reply.rs), Claude only. `stop_hook_active` = this stop
+            // comes right after an earlier reply: don't hold again, so it can never loop.
+            let again = input["stop_hook_active"].as_bool().unwrap_or(false);
+            match (agent, key, again) {
+                ("Claude", Some(key), false) => crate::reply::offer(&app, &key, &project).map(|text| {
+                    crate::agents::update(&app, &key, agent, "Reply", &json!({ "prompt": text }));
+                    json!({ "decision": "block", "reason": text })
+                }),
+                _ => None,
+            }
         }
         (false, "/health") => Some(json!({ "ok": true })),
         (true, "/statusline") => {
@@ -288,6 +305,12 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
         // "Always" = accept the rule Claude Code itself suggested,
         // e.g. "always allow `npm run lint` in this project".
         Decision::Always => json!({ "behavior": "allow", "updatedPermissions": suggestions }),
+        // "Allow all edits": switch THIS session (destination "session" = in memory only,
+        // gone when the session ends) to acceptEdits. Never sent for Codex (can_session).
+        Decision::Session if agent == "Claude" => json!({ "behavior": "allow", "updatedPermissions": [
+            { "type": "setMode", "mode": "acceptEdits", "destination": "session" }
+        ] }),
+        Decision::Session => json!({ "behavior": "allow" }),
         Decision::Deny => json!({ "behavior": "deny", "message": "Denied from the notch." }),
         Decision::Terminal => return None,
     };
@@ -315,6 +338,7 @@ fn ask(app: &AppHandle, agent: &str, project: String, tool: &str, summary: Strin
         tool: tool.to_string(),
         summary,
         can_always,
+        can_session: agent == "Claude",
     };
 
     let (tx, rx) = channel();
@@ -359,7 +383,7 @@ fn agy_pretool(app: &AppHandle, input: &Value) -> Value {
         crate::agents::update(app, &key, "Antigravity", "PermissionDone", &cwd);
     }
     match decision {
-        Decision::Allow | Decision::Always => json!({ "decision": "auto_approve" }),
+        Decision::Allow | Decision::Always | Decision::Session => json!({ "decision": "auto_approve" }),
         Decision::Deny => json!({ "decision": "deny", "reason": "The user denied this command." }),
         Decision::Terminal => json!({ "decision": "allow" }),
     }

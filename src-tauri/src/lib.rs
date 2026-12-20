@@ -16,6 +16,7 @@ mod lyrics;
 mod media;
 mod artwork;
 mod pdf;
+mod reply;
 mod phone;
 mod settings;
 mod shot;
@@ -58,6 +59,7 @@ pub fn run() {
         .manage(Arc::new(hover::HoverState::default()))
         .manage(media::MediaCache::default())
         .manage(approvals::Approvals::default())
+        .manage(reply::Replies::default())
         .manage(pdf::Outputs::default())
         .manage(clip::ClipHistory::default())
         .manage(phone::PhoneState::default())
@@ -71,6 +73,7 @@ pub fn run() {
             artwork::cover_search,
             media::media_control,
             approvals::resolve_approval,
+            reply::stop_reply,
             agents::agents_list,
             guard::ready,
             guard::set_typing,

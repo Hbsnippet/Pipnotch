@@ -53,7 +53,9 @@ fn settings_file() -> PathBuf {
 const HOOKS: [(&str, Option<&str>, &str, u32); 8] = [
     ("PermissionRequest", Some("*"), "/permission", 600),
     ("Notification", None, "/notify", 5),
-    ("Stop", None, "/stop", 5),
+    // 120 s: the Stop hook may wait while you type a reply in the notch (reply.rs holds
+    // it 4 s normally, up to 110 s while the reply box has focus).
+    ("Stop", None, "/stop", 120),
     ("SessionStart", None, "/event", 5),
     ("UserPromptSubmit", None, "/event", 5),
     ("PreToolUse", Some("*"), "/event", 5),
@@ -78,6 +80,15 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
         let list = hooks.entry(event).or_insert_with(|| json!([]));
         let Some(list) = list.as_array_mut() else { continue }; // odd shape: don't touch
         if list.iter().any(|e| has_our_hook(e, "url")) {
+            // Already there. Upgrade: only RAISE the timeout of Notchy's own hook (older
+            // installs had Stop at 5 s); never lower it or touch anyone else's hooks.
+            for h in list.iter_mut().filter_map(|e| e["hooks"].as_array_mut()).flatten() {
+                let ours = h["url"].as_str().is_some_and(|u| u.contains(PORT_MARK) && u.ends_with(path));
+                if ours && h["timeout"].as_u64().is_some_and(|t| t < u64::from(timeout)) {
+                    h["timeout"] = json!(timeout);
+                    changed = true;
+                }
+            }
             continue;
         }
         let mut entry = Map::new();
@@ -175,6 +186,21 @@ mod tests {
         assert_eq!(v["statusLine"]["type"], "command");
         let backup = std::fs::read_to_string(f.with_extension("json.notchy-backup")).unwrap();
         assert_eq!(backup, original);
+    }
+
+    #[test]
+    fn hooks_raise_old_stop_timeout_only() {
+        let f = tmp("raise");
+        // An older Notchy install (Stop at 5 s) plus someone else's Stop hook.
+        let old = r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"beep","timeout":5}]},
+            {"hooks":[{"type":"http","url":"http://127.0.0.1:47821/stop","timeout":5}]}]}}"#;
+        std::fs::write(&f, old).unwrap();
+        assert!(install_into(&f).unwrap());
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["timeout"], 5); // theirs untouched
+        assert_eq!(v["hooks"]["Stop"][1]["hooks"][0]["timeout"], 120); // ours raised
+        assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 2); // nothing added twice
+        assert!(!install_into(&f).unwrap()); // second run: nothing to do
     }
 
     #[test]

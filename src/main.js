@@ -55,6 +55,7 @@ const state = {
   media: null, // latest MediaState from Rust
   art: {}, // track_id -> data URL
   approvals: [], // queue of cards; first one is shown
+  reply: null, // {id, key, project}: a finished Claude turn you can answer (reply.rs)
   alert: null, // { text, until }
   tab: "home", // which expanded tab: "home", "media", "timer", "clip", "phone", "usage", "agents" or "tools"
   dragging: false, // files are being dragged over the notch
@@ -128,6 +129,7 @@ function stayOpen() {
 function mode() {
   if (state.approvals.length) return "approval";
   if ((state.hovering && !state.dismissed) || state.dragging || state.shotBusy || state.typing || stayOpen() || hotkeyOpen()) {
+    if (replyOffered()) return "agents"; // hover the "Finished" pop-up → reply box
     return state.tab === "media" ? "expanded" : state.tab;
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
@@ -658,6 +660,7 @@ function renderApproval() {
   const more = state.approvals.length - 1;
   $(".ask-more").textContent = more > 0 ? `+${more} more` : "";
   $(".always").classList.toggle("hidden", !card.can_always);
+  $(".session").classList.toggle("hidden", !card.can_session);
 }
 
 document.querySelectorAll("[data-decision]").forEach((btn) =>
@@ -672,10 +675,63 @@ document.querySelectorAll("[data-decision]").forEach((btn) =>
 // "Claude finished" / "Claude needs you" pops up for a few seconds.
 listen("claude-alert", (a) => {
   if (!state.settings.claude_alerts) return;
-  const text = a.kind === "done" ? `${a.project} · Finished` : `${a.project} · ${a.message}`;
+  // Claude (not Codex) can be answered from the notch: say so in the pop-up.
+  const canReply = a.kind === "done" && a.can_reply && !state.settings.hidden_tabs?.includes("agents");
+  const text = a.kind === "done" ? `${a.project} · Finished${canReply ? " · hover to reply" : ""}` : `${a.project} · ${a.message}`;
   state.alert = { text, until: Date.now() + 5000 };
   if (a.kind === "done") companion.hop();
   render();
+});
+
+// ---------- Reply from the notch (reply.rs) ----------
+// Rust holds Claude's Stop hook ~4 s after "stop-reply"; clicking the reply box asks for
+// longer ("hold"), Enter sends it ("send"), Esc / empty / leaving lets Claude stop.
+// Nothing runs on a timer here: Rust ends it and sends "stop-reply-closed".
+function replyOffered() {
+  return !!state.reply && !state.settings.hidden_tabs?.includes("agents");
+}
+function replyAct(action, text) {
+  if (state.reply) invoke("stop_reply", { id: state.reply.id, action, text });
+}
+listen("stop-reply", (r) => {
+  // Hidden notch (full-screen app), pop-ups off or Agents tab off: don't keep Claude waiting.
+  const off = document.hidden || !state.settings.claude_alerts || state.settings.hidden_tabs?.includes("agents");
+  if (off) return invoke("stop_reply", { id: r.id, action: "release" });
+  state.reply = r;
+  render();
+});
+listen("stop-reply-closed", (id) => {
+  if (state.reply?.id !== id) return;
+  const box = $(".ag-reply input");
+  if (box && document.activeElement === box) box.blur();
+  state.reply = null;
+  render();
+});
+const agList = $(".ag-list");
+agList.addEventListener("pointerdown", (e) => {
+  const input = e.target.closest(".ag-reply input");
+  if (!input) return;
+  replyAct("hold");
+  startTyping(input);
+});
+agList.addEventListener("keydown", (e) => {
+  const input = e.target.closest(".ag-reply input");
+  if (!input) return;
+  if (e.key === "Enter" && input.value.trim()) {
+    replyAct("send", input.value);
+    input.value = "";
+    input.blur();
+  } else if (e.key === "Escape") {
+    input.value = "";
+    input.blur();
+  }
+});
+// focusout bubbles (blur doesn't). Empty box left behind = done, let Claude stop.
+agList.addEventListener("focusout", (e) => {
+  const input = e.target.closest(".ag-reply input");
+  if (!input) return;
+  stopTyping();
+  if (!input.value.trim()) replyAct("release");
 });
 
 // ---------- Timer + stopwatch ----------
@@ -1646,8 +1702,10 @@ function renderAgents(m) {
   if (!showing) return;
   // Rebuild only when something visible changed (render() runs on every hover/tick).
   const key = JSON.stringify(rows.map((a) => [a.key, a.state, a.step, a.prompt, a.folder, a.added, a.removed,
-    a.state === "working" || a.state === "waiting" ? agentElapsed(a) : a.until]));
+    a.state === "working" || a.state === "waiting" ? agentElapsed(a) : a.until]).concat(state.reply?.id ?? -1));
   if (key === agents.key) return;
+  // Don't wipe the reply box while you type in it; rebuild once you leave it.
+  if (document.activeElement?.closest?.(".ag-reply")) return;
   agents.key = key;
   const list = $(".ag-list");
   if (!rows.length) {
@@ -1666,7 +1724,9 @@ function renderAgents(m) {
       ${buddySvg(a.agent.toLowerCase())}
       <div class="ag-text">
         <div class="us-name"><span class="ag-dot"></span><span class="ag-title">${escapeHtml(title)}</span></div>
-        <div class="us-sub"><span class="ag-state">${AGENT_LABEL[a.state] || ""}</span> · ${escapeHtml(a.step)}</div>
+        ${state.reply?.key === a.key
+          ? `<div class="ag-reply"><input maxlength="2000" placeholder="Reply to ${escapeHtml(a.agent)}… (Enter)" autocomplete="off"></div>`
+          : `<div class="us-sub"><span class="ag-state">${AGENT_LABEL[a.state] || ""}</span> · ${escapeHtml(a.step)}</div>`}
       </div>
       <div class="ag-side">${time}${lines}</div>
     </div>`;
@@ -1778,6 +1838,17 @@ if (!tauri && demo) {
         state: "done", since: t - 400000, until: t - 120000, updated: t - 120000, added: 42, removed: 9 },
     ];
   }
+  // ?demo=agents-reply: the finished Claude row offers a reply box.
+  if (demo === "agents-reply") {
+    const t = Date.now();
+    agents.list = [
+      { key: "Claude:1", agent: "Claude", folder: "notchy", prompt: "Add the live agents tab", step: "Finished",
+        state: "done", since: t - 754000, until: t - 2000, updated: t - 2000, added: 128, removed: 14 },
+      { key: "Codex:2", agent: "Codex", folder: "api-server", prompt: "", step: "Run: cargo test --workspace",
+        state: "working", since: t - 95000, until: 0, updated: t, added: 6, removed: 1 },
+    ];
+    state.reply = { id: 1, key: "Claude:1", project: "notchy" };
+  }
   if (demo === "counting" || demo === "counting-both") {
     clocks.timer = { running: true, setMs: 1500000, leftMs: 0, endAt: Date.now() + 754000 };
   }
@@ -1803,10 +1874,11 @@ if (!tauri && demo) {
     };
   }
   if (demo === "alert") state.alert = { text: "api-server · Finished", until: Date.now() + 9e9 };
+  if (demo === "alert-reply") state.alert = { text: "api-server · Finished · hover to reply", until: Date.now() + 9e9 };
   if (demo === "approval") {
     state.approvals.push({
       id: 1, project: "api-server", tool: "Bash",
-      summary: "Run: cargo test --workspace", can_always: true,
+      summary: "Run: cargo test --workspace", can_always: true, can_session: true,
     });
   }
   if (demo === "approval-agy") {

@@ -358,7 +358,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
    white "allow", outlined "terminal"/"always", and "deny" in a frosted pinkish-red.
    The same card is used for Claude and Codex, so this covers both. */
 .ask-buttons button {
-  border-radius: 6px; padding: 7px 13px; cursor: pointer;
+  border-radius: 6px; padding: 7px 11px; cursor: pointer; white-space: nowrap;
   font: 500 12px "Geist Mono", "Cascadia Mono", Consolas, monospace;
   text-transform: lowercase;
 }
@@ -372,7 +372,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 13%, transparent);
 }
 .ask-buttons .deny:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 35%, transparent); color: color-mix(in srgb, var(--danger) 55%, white); }
-.ask-buttons .always.hidden { display: none; }
+.ask-buttons .always.hidden, .ask-buttons .session.hidden { display: none; }
 
 /* ---------- Expanded: Convert tab ---------- */
 .view.tools { padding: 40px 14px 12px; }
@@ -1175,3 +1175,9 @@ img[src="record.svg"].art, .wm-art[src="record.svg"] { background: var(--a-soft)
 /* A startup fade can overlap an immediate hover without scaling the icons. */
 html.intro #notch { animation: notch-in 320ms var(--soft) both; }
 @keyframes notch-in { from { opacity: 0; } }
+
+/* Reply from the notch (reply.rs): the finished row's second line becomes a text box. */
+.ag-reply input { width: 100%; height: 19px; margin-top: 2px; border: 0; outline: 0; border-radius: 6px;
+  background: var(--s2); color: var(--t1); font-family: inherit; font-size: 11px; font-weight: 500; padding: 0 7px; }
+.ag-reply input::placeholder { color: var(--t3); }
+.ag-reply input:focus { background: var(--s3); box-shadow: 0 0 0 1px var(--a1); }

@@ -1,6 +1,25 @@
 # Handoff
 
-_Last updated 2026-12-21 (live Agents tab, steps 1–3 of prompt 05, Windows check pending)_
+_Last updated 2026-12-21 (prompt 05 step 4: reply from notch + "Allow all edits"; branch claude/agents-reply-*, NOT merged)_
+
+## Reply from the notch + "Allow all edits" (2026-12-21, prompt 05 step 4)
+- Branch `claude/agents-reply-1797805167` (from the Agents tab branch). NOT merged: owner says "approve" first.
+- Reply: `reply.rs`. Claude's Stop hook (`/stop`) is held 4 s after "Finished"; the pop-up says
+  "hover to reply", hovering opens the Agents tab where the finished row's 2nd line is a text box.
+  Clicking it holds up to 110 s; Enter → `{"decision":"block","reason":text}` = Claude carries on.
+  Esc / empty / leaving the box → stops normally. Released at once if the window is hidden,
+  pop-ups are off or the Agents tab is off. `stop_hook_active` → no hold (no loops). Codex: no reply.
+- Stop hook timeout 5 → 120 s (`claude_hooks.rs`, `hooks/claude-settings.json`); upgrade only
+  RAISES the timeout on Notchy's own entry (test `hooks_raise_old_stop_timeout_only`).
+- "Allow all edits" button (Claude cards only, `can_session`): allow + `updatedPermissions`
+  `[{type:"setMode", mode:"acceptEdits", destination:"session"}]`. Owner chose edits-only (not bypass).
+- Verified here: `cargo test --release` 42 pass (incl. `reply_*`), Windows `cargo check` clean,
+  demos `?demo=agents-reply`, `?demo=alert-reply`, `?demo=approval` (previews
+  `design/agents-reply-preview.png`, `design/approval-allow-edits-preview.png`).
+- NOT verified (owner's PC): the real Stop hold/reply with Claude Code, that a normal finish
+  isn't noticeably slower, that "Allow all edits" really stops edit prompts for that session.
+- Next: tokens per session (skipped). Open question: if Claude Code ignores the block JSON from
+  an http hook, fall back to a curl command hook.
 
 ## Agents tab (2026-12-21, prompt 05 steps 1–3)
 - New tab (terminal icon, between AI usage and Convert; on by default, can be turned off in
@@ -21,7 +40,7 @@ _Last updated 2026-12-21 (live Agents tab, steps 1–3 of prompt 05, Windows che
 - NOT verified (owner's PC): real Claude/Codex/Antigravity sessions showing up, that Claude
   doesn't feel slower, lines counts on real edits. A NEW Claude session is needed after Notchy
   adds the hooks.
-- Next (step 4, ask owner first): reply from the notch via Stop hook; tokens per session.
+- Step 4 done on its own branch (see section above). Tokens per session still to do.
 - Note: headless Linux run panics in tao's event loop (no D-Bus) even without these changes.
 
 
