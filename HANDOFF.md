@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-20 (polish pass: companion motion, charging sign, waves, smooth open; on branch, NOT merged)_
+_Last updated: 2026-12-20 (v0.16 merged; cloud-session pop-up researched, waiting for owner's pick A/B/C)_
 
 ## Done
 ### v0.1
@@ -1112,3 +1112,12 @@ I click Settings", "all motion even if Windows animations are off", "waves synce
   hooks; the Claude desktop app only shows a Windows toast. Idea: read Windows notifications
   (WinRT UserNotificationListener, user grants access once) and pop "Claude · Finished · <text>"
   when the Claude app posts one. Unknown: whether an unpackaged (NSIS) app may use the listener.
+  Research (2026-12-20): Microsoft says Windows notification APIs need "package identity"; Notchy's
+  NSIS install has none, so the listener will almost surely refuse (APPMODEL_ERROR_NO_PACKAGE).
+  Ways round it, owner must pick before coding:
+  A) "Sparse package" (identity package next to the NSIS install): official, but must be signed
+     with a certificate Windows trusts → needs a code-signing cert + installer changes. Big.
+  B) Read Windows' own notification list file (%LOCALAPPDATA%\Microsoft\Windows\Notifications\
+     wpndatabase.db, SQLite) every ~2 s, pick rows from the Claude app, pop the text. Works with
+     no identity, but the format is undocumented (could change in a Windows update) + adds SQLite.
+  C) Skip it. Nothing coded yet.
