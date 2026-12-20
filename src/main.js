@@ -170,11 +170,9 @@ function render() {
   notch.classList.toggle("is-playing", !!music()?.playing);
   notch.classList.toggle("no-media", !music());
   notch.classList.toggle("dragging", state.dragging);
-  // Plugged in: a small bolt in the resting pill (pill grows 12 px to fit it). Uses `plugged`,
-  // not `charging`: Windows stops "charging" at 100% but the bolt stays while the cable is in.
-  const charging = !!state.battery?.plugged;
-  notch.classList.toggle("is-charging", charging);
-  SIZES.idle[0] = SIZES.line[0] = charging ? 122 : 110;
+  // No bolt in the resting pill (owner: "constant charging logo at top is annoying").
+  // Plugging in still shows the short "Charging 64%" pop-up, and the open notch's header
+  // battery keeps its bolt while plugged in.
   if (m === "charge" && state.battery) {
     $(".cb-pct").textContent = state.battery.percent + "%";
     $(".cb-fill").style.width = state.battery.percent + "%";
@@ -282,8 +280,6 @@ function tickClock() {
   $(".date").textContent = now.toLocaleDateString([], {
     weekday: "short", day: "numeric", month: "short",
   });
-  // Home's sys_stats can also learn that the charger went in/out: redraw the bolt then.
-  if (!!state.battery?.plugged !== notch.classList.contains("is-charging")) render();
   // The plug-in pop-up goes away on its own too.
   if (state.charge && Date.now() >= state.charge.until) {
     state.charge = null;
