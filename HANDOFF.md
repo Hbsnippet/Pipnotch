@@ -1,10 +1,33 @@
 # Handoff
 
-_Last updated 2026-12-21 (anti-shake: pill width is now a clip mask, Windows check pending)_
+_Last updated 2026-12-21 (live Agents tab, steps 1–3 of prompt 05, Windows check pending)_
+
+## Agents tab (2026-12-21, prompt 05 steps 1–3)
+- New tab (terminal icon, between AI usage and Convert; on by default, can be turned off in
+  Settings → Tabs). One row per session: agent buddy, folder · last prompt, state
+  (Working / Needs you / Done / Ready), current step ("Edit hover.rs", "Run: cargo test"),
+  elapsed time, +lines −lines. Up to 3 rows, then it scrolls. Pulsing dot on the tab icon
+  and the companion's `is-working` mood while an agent works.
+- Rust: `agents.rs` (in-memory map, dropped 10 min after done / 60 min silent). Claude Code
+  sends 5 new NON-blocking http hooks to `/event` (empty reply at once, never a decision);
+  `/permission`, `/notify`, `/stop` also update it. Codex: waiting on permission, done on stop.
+  Antigravity: one row per folder (no session id), waiting on run_command card, done on stop.
+- Hooks: added to `claude_hooks.rs` (auto install, only adds) and `hooks/claude-settings.json`.
+- JS: `renderAgents` in main.js, reacts to the `agents` event only; 1 s ticker only while the
+  tab is open and something works. All 10 tabs on → slimmer tab buttons (`.tabs.many`).
+- Verified here: `cargo test --release` (38 pass, incl. agents_*), Windows `cargo check` clean,
+  Linux run: `/event` answers 200 empty in ~1 ms, demo screenshots in all themes
+  (`design/agents-preview.png`, `?demo=agents`, `?demo=agents-empty`).
+- NOT verified (owner's PC): real Claude/Codex/Antigravity sessions showing up, that Claude
+  doesn't feel slower, lines counts on real edits. A NEW Claude session is needed after Notchy
+  adds the hooks.
+- Next (step 4, ask owner first): reply from the notch via Stop hook; tokens per session.
+- Note: headless Linux run panics in tao's event loop (no D-Bus) even without these changes.
+
 
 ## Competitor research (2026-12-20)
 - Owner sent recordings of two rival notch sites. Notes: `design/research/competitors-2026-12.md`.
-- NEXT SESSION prompt: `design/prompts/05-agents-live.md` (live Agents view).
+- Prompt 05 (live Agents view): steps 1–3 DONE (see Agents tab below); step 4 waits for owner.
 - Biggest gap: a LIVE agents view (each step, lines changed, tokens, reply from notch). Both
   rivals sell it as their headline. Proposed as the next feature; waiting for owner's OK.
 - Phone task sync like the Mac rival (Apple Reminders) is not doable on Windows; our LAN
