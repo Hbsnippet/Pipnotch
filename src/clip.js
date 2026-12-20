@@ -15,7 +15,7 @@ function buildShortcuts(hidden) {
     ["calculator", "Calculator", "Quick maths", "M5 2h14v20H5zM8 6h8M9 11h1m4 0h1m-6 4h1m4 0h1m-6 4h1m4 0h1"]
   ];
   const extra = OPTIONAL_TABS.map(t => t.id).filter(id => id !== "capture" && hidden.includes(id));
-  $(".quick").innerHTML = '<div class="launchers">' + cards.map(([id, name, hint, path]) =>
+  $(".view.quick").innerHTML = '<div class="launchers">' + cards.map(([id, name, hint, path]) =>
     `<button data-launch="${id}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg><b>${name}</b><small>${hint}</small></button>`
   ).join("") + '</div><div class="more-tabs">' + extra.map(id => {
     const tab = $('.tabs [data-tab="' + id + '"]');
@@ -23,7 +23,6 @@ function buildShortcuts(hidden) {
   }).join("") + '</div>';
   document.querySelectorAll(".tabs [data-tab]").forEach(b => b.hidden = extra.includes(b.dataset.tab) || (b.dataset.tab === "capture" && hidden.includes("capture")));
   SIZES.quick[1] = extra.length > 3 ? 240 : extra.length ? 208 : 164;
-  notch.style.setProperty("--quick-h", SIZES.quick[1] + "px");
 }
 document.querySelector(".quick").onclick = e => {
   const kind = e.target.closest("button")?.dataset.launch;

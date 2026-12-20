@@ -30,62 +30,46 @@ html, body {
   position: absolute;
   /* A floating pill a little below the screen edge. main.js TOP/TOP_LINE use the same numbers. */
   top: var(--top);
-  left: 50%;
-  transform: translateX(-50%);
-  border-radius: var(--r);
+  inset-inline: 0;
+  margin-inline: auto;
+  border-radius: 12px;
   background: var(--bg);
-  overflow: hidden;
+  overflow: clip;
   /* Music colour: the album art's colour (--accent, main.js) pulled toward the theme
      accent, so a blue cover can't paint a blue stripe into a theme. */
   --tone: color-mix(in srgb, var(--accent, var(--a1)) 35%, var(--a1));
   /* Small blur on purpose: the shadow is redrawn on every frame of the open/close animation. */
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.26);
   contain: layout style; /* the pill's size changes never re-lay-out anything outside it */
-  /* The springy open/close the owner likes. */
-  transition:
-    width 0.42s var(--ease),
-    height 0.42s var(--ease),
-    border-radius 0.42s var(--ease),
-    top 0.42s var(--ease);
-  /* Sizes per state (JS reads the same numbers from SIZES). */
+  /* Center in layout so fractional widths never translate the entire icon layer.
+     A bounded curve also keeps the pill inside its target on a quick reversal. */
+  --resize: 320ms cubic-bezier(.25, .8, .25, 1);
+  transition: width var(--resize), height var(--resize), border-radius var(--resize);
   --top: 8px;
-  --r: 12px; /* = half the 24px height: a full capsule */
   width: 110px;
   height: 24px;
 }
-#notch.playing  { width: var(--playing-width); }
-#notch.alert    { width: 290px; }
-#notch:is(.idle,.line) { width: var(--idle-w, 110px); } /* 122 while charging (bolt) */
-#notch.charge   { width: 178px; }
-#notch.home     { width: 460px; height: var(--home-height, 244px); --r: 36px; } /* Home tab: widgets */
-#notch.expanded { width: 460px; height: var(--ex-h, 140px); --r: 36px; } /* 176 with lyrics */
-#notch.tools    { width: 460px; height: var(--tl-h, 164px); --r: 36px; } /* set by main.js */
-#notch.timer    { width: 460px; height: 200px; --r: 36px; } /* timer left, to-do list right */
-#notch.clip     { width: 530px; height: 244px; --r: 36px; }
-#notch.phone    { width: 460px; height: 196px; --r: 36px; }
-#notch.usage    { width: 460px; height: var(--us-h, 200px); --r: 36px; } /* set by main.js */
-#notch.quick    { width: 460px; height: var(--quick-h); --r: 36px; }
-#notch.capture  { width: 460px; height: 164px; --r: 36px; }
-#notch.counting { width: 170px; }
-#notch.approval { width: 480px; height: 124px; --r: 36px; }
 
-/* Each "view" is stacked on top of the others; only the active one shows. */
-.view {
+/* The shell clips centered, full-size content. The header stays at the regular
+   tab width even when Clip needs a wider shelf. */
+.view, .header {
   position: absolute;
-  inset: 0;
+  top: 0;
+  /* Anchor from the right to cancel rounding of the shell’s auto left margin. */
+  right: 50%;
+  contain: layout style;
+  will-change: opacity;
+  --view-width: 460px;
+  width: var(--view-width);
+  margin-right: calc(var(--view-width) / -2);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.18s ease;
+  transition: opacity 110ms ease-out;
 }
 #notch.home .home,
 #notch.home .header,
-#notch.line .compact,
-#notch.idle .compact,
-#notch.playing .compact,
-#notch.alert .compact,
-#notch.charge .compact,
+#notch:is(.line,.idle,.playing,.alert,.charge,.counting) .view.compact,
 #notch.expanded .big,
-#notch.counting .compact,
 #notch.tools .tools,
 #notch.timer .timer,
 #notch.quick .quick, #notch.quick .header,
@@ -102,11 +86,11 @@ html, body {
 #notch.approval .ask {
   opacity: 1;
   pointer-events: auto;
-  transition-delay: 0.08s;
+  transition: opacity 150ms ease-out 60ms;
 }
 
 /* ---------- Compact ---------- */
-.compact {
+.view.compact {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -123,13 +107,12 @@ html, body {
 /* Companion (companions.js, motion in companion-motion.css): only in the resting pill, in a
    34 × 24 slot. "#notch" in front beats companion-motion.css's display:inline-block. */
 #notch .companion-wrap, .phrase { display: none; }
-#notch:is(.idle,.line) .compact { padding: 0 7px; gap: 6px; }
-#notch:is(.idle,.line) .companion-wrap { display: grid; place-items: center; flex: none;
+.compact:is([data-mode="idle"],[data-mode="line"]) { padding: 0 7px; gap: 6px; }
+#notch .compact:is([data-mode="idle"],[data-mode="line"]) .companion-wrap { display: grid; place-items: center; flex: none;
   width: 34px; height: 24px; --companion-size: 22px; }
 .compact-time { font-size: 11.5px; letter-spacing: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
-#notch:is(.playing, .alert, .charge, .counting) .compact-time { display: none; } /* clock only at rest */
-/* Pause the companion whenever it isn't on screen (open notch, music, hidden window):
-   display:none already stops it; this also covers the moments in between. */
+.compact:not([data-mode="idle"],[data-mode="line"]) .compact-time { display: none; } /* clock only at rest */
+/* Freeze the companion during fade-out and while hidden. */
 #notch:not(.idle):not(.line) .companion-wrap *,
 html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 /* Extra small moves at rest (no rotation): slow side drift (wander), a tiny hop every
@@ -168,7 +151,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   70%, 78% { translate: 0 -0.9px; }
   84% { translate: 0 0; }
 }
-#notch.playing .phrase {
+.compact[data-mode="playing"] .phrase {
   display: grid; flex: 1; min-width: 0; overflow: hidden; height: 22px; align-items: center;
   font-size: 11.5px; font-weight: 600; letter-spacing: 0; text-align: center;
 }
@@ -206,41 +189,32 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 }
 .alert-text { display: none; font-weight: 500; }
 
-#notch.playing .compact { justify-content: space-between; padding: 0 9px 0 5px; }
-#notch.playing .mini-art,
-#notch.playing .bars { display: flex; }
+.compact[data-mode="playing"] { justify-content: space-between; padding: 0 9px 0 5px; }
+.compact[data-mode="playing"] .mini-art,
+.compact[data-mode="playing"] .bars { display: flex; }
 /* Fallback when no sound level arrives (preview): one shared beat that travels left → right
    across the bars (each bar 0.09 s later), like the live meter in main.js drawLevel. */
-#notch.playing.is-playing .bars i { animation: wave1 0.95s ease-in-out -0.45s infinite; }
-#notch.playing.is-playing .bars i:nth-child(2) { animation-delay: -0.36s; }
-#notch.playing.is-playing .bars i:nth-child(3) { animation-delay: -0.27s; }
-#notch.playing.is-playing .bars i:nth-child(4) { animation-delay: -0.18s; }
-#notch.playing.is-playing .bars i:nth-child(5) { animation-delay: -0.09s; }
-#notch.playing.is-playing .bars i:nth-child(6) { animation-delay: 0.00s; }
+#notch.is-playing .compact[data-mode="playing"] .bars i { animation: wave1 0.95s ease-in-out -0.45s infinite; }
+#notch.is-playing .compact[data-mode="playing"] .bars i:nth-child(2) { animation-delay: -0.36s; }
+#notch.is-playing .compact[data-mode="playing"] .bars i:nth-child(3) { animation-delay: -0.27s; }
+#notch.is-playing .compact[data-mode="playing"] .bars i:nth-child(4) { animation-delay: -0.18s; }
+#notch.is-playing .compact[data-mode="playing"] .bars i:nth-child(5) { animation-delay: -0.09s; }
+#notch.is-playing .compact[data-mode="playing"] .bars i:nth-child(6) { animation-delay: 0.00s; }
 @keyframes wave1 { 0%, 100% { transform: scaleY(0.25); } 30% { transform: scaleY(0.9); } 60% { transform: scaleY(0.45); } 80% { transform: scaleY(1); } }
 /* Paused: bars settle into small dots. */
-#notch.playing:not(.is-playing) .bars i { transform: scaleY(0.2); opacity: 0.6; }
+#notch:not(.is-playing) .compact[data-mode="playing"] .bars i { transform: scaleY(0.2); opacity: 0.6; }
 /* Album art: a tiny "beat" while the song plays. */
-#notch.playing.is-playing .mini-art { animation: beat 1.8s ease-in-out infinite; }
+#notch.is-playing .compact[data-mode="playing"] .mini-art { animation: beat 1.8s ease-in-out infinite; }
 @keyframes beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
-/* New song: the island gives a small happy bounce (uses `scale`, so the
-   translateX(-50%) centring is not touched). */
-#notch.bump { animation: island-bump 0.55s var(--ease); }
-@keyframes island-bump { 0% { scale: 1; } 35% { scale: 1.07 1.12; } 70% { scale: 0.98; } 100% { scale: 1; } }
-
-#notch.alert .alert-text { display: block; }
+.compact[data-mode="alert"] .alert-text { display: block; }
 .alert-text b { color: var(--a1); margin-right: 6px; }
 
 /* ---------- Expanded: header with tabs ---------- */
-/* Shared by all big tabs; the views leave room for it at the top. It follows the pill's
-   width (so its ends glide with the pill edges) but never gets narrower than 460 px, and is
-   centred with translate so the tab icons never move while the pill resizes. */
 .header {
-  position: absolute; top: 0; left: 50%; z-index: 1; width: 100%; min-width: 460px; transform: translateX(-50%);
+  z-index: 1;
   height: 34px; padding: 10px 18px 0;
   display: flex; justify-content: space-between; align-items: center;
   font-size: 12px; color: var(--text-dim); font-weight: 600;
-  opacity: 0; pointer-events: none; transition: opacity 0.18s ease;
 }
 .header .date { width: 98px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .big-time { white-space: nowrap; color: var(--t1); text-align: right; font-variant-numeric: tabular-nums; }
@@ -269,7 +243,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   position: relative; display: grid; place-items: center;
   border: 0; background: transparent; color: var(--text-dim); cursor: pointer;
   width: 28px; height: 22px; padding: 0; border-radius: 999px;
-  transition: color 0.15s, background 0.15s;
+  transition: color 0.15s, background-color 0.15s, box-shadow 0.15s;
 }
 .tabs svg { width: 14px; height: 14px; }
 /* Hover tip with the tab's name, drawn just under the icon (inside the notch). */
@@ -387,7 +361,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .ask-buttons .always.hidden { display: none; }
 
 /* ---------- Expanded: Convert tab ---------- */
-.tools { padding: 40px 14px 12px; }
+.view.tools { padding: 40px 14px 12px; }
 .tool-grid { display: flex; gap: 6px; }
 .tool-grid button {
   flex: 1 1 0; /* min-width stays "auto": labels never squash */
@@ -454,13 +428,13 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 /* ---------- Collapsed: timer/stopwatch running ---------- */
 .count-chip { display: none; align-items: center; gap: 7px; color: var(--a1); font-variant-numeric: tabular-nums; }
 .count-chip svg { width: 15px; height: 15px; fill: currentColor; }
-#notch.counting .count-chip { display: flex; }
+.compact[data-mode="counting"] .count-chip { display: flex; }
 
 /* ---------- Expanded: Timer tab ---------- */
 /* Timer on the left (fixed 214px), to-do list on the right. The left side is a small grid:
    Timer/Stopwatch on top, big time + buttons in the middle, presets at the bottom
    (tm-left/tm-right just pass their children through to that grid). */
-.timer { padding: 44px 14px 14px 22px; display: flex; gap: 14px; }
+.view.timer { padding: 44px 14px 14px 22px; display: flex; gap: 14px; }
 .tm-top { width: 214px; flex: none; display: grid; align-content: space-between;
   grid-template-columns: 1fr auto; grid-template-areas: "kinds kinds" "time ctl" "pre pre"; }
 .tm-left, .tm-right { display: contents; }
@@ -521,7 +495,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .shot-status.can-show .ss-show { display: block; }
 
 /* ---------- Expanded: Phone tab (QR card + tray of received things) ---------- */
-.phone { padding: 42px 14px 14px; display: flex; gap: 10px; }
+.view.phone { padding: 42px 14px 14px; display: flex; gap: 10px; }
 .ph-card {
   background: var(--card); border: 1px solid var(--hair); border-radius: 18px; min-width: 0;
 }
@@ -578,7 +552,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 /* One card per tool: name on the left, one or two thin bars on the right.
    Subtle motion only: bars grow in when the tab opens, a soft light sweeps
    across them, and the dot breathes while that tool is working right now. */
-.usage { padding: 42px 14px 10px; display: flex; flex-direction: column; gap: 6px; }
+.view.usage { padding: 42px 14px 10px; display: flex; flex-direction: column; gap: 6px; }
 .us-list { display: flex; flex-direction: column; gap: 6px; }
 .us-row {
   --tool: var(--a1);
@@ -587,7 +561,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   background: var(--card); border: 1px solid var(--hair);
 }
 /* rows slide in one after another, only when the tab opens */
-.us-list.anim .us-row { animation: us-in 0.35s var(--ease) both; }
+.us-list.anim .us-row { animation: us-in 0.25s var(--soft) both; }
 .us-row:nth-child(2) { animation-delay: 0.05s; }
 .us-row:nth-child(3) { animation-delay: 0.1s; }
 @keyframes us-in { from { opacity: 0; transform: translateY(-5px); } }
@@ -633,7 +607,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .us-bar { height: 5px; border-radius: 3px; background: var(--s3); overflow: hidden; position: relative; }
 .us-bar i {
   display: block; height: 100%; width: 0; border-radius: 3px; background: var(--tool);
-  transition: width 0.9s var(--ease), background 0.3s; position: relative; overflow: hidden;
+  transition: width 0.9s var(--soft), background 0.3s; position: relative; overflow: hidden;
 }
 /* soft light sweeping across the filled part */
 .us-bar i::after {
@@ -683,8 +657,8 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 /* Hidden views are only see-through (opacity 0), so their endless animations would keep
    the window redrawing. Pause them unless that view is the one showing. */
 .view * { animation-play-state: paused !important; }
-#notch.line .compact *, #notch.idle .compact *, #notch.playing .compact *, #notch.alert .compact *, #notch.charge .compact *,
-#notch.expanded .big *, #notch.counting .compact *, #notch.tools .tools *,
+#notch:is(.line,.idle,.playing,.alert,.charge,.counting) .view.compact *,
+#notch.expanded .big *, #notch.tools .tools *,
 #notch.home .home *, #notch.timer .timer *, #notch.clip .clip *, #notch.phone .phone *, #notch.usage .usage *,
 #notch.approval .ask *, #notch.quick .quick *, #notch.capture .capture *, .header * { animation-play-state: running !important; }
 
@@ -1113,12 +1087,12 @@ img[src="record.svg"].art, .wm-art[src="record.svg"] { background: var(--a-soft)
    - .charge-chip plug-in pop-up: battery fills up, bolt pops in, light drifts across
    - header battery + Home battery widget: gradient fill + the same drifting light */
 .idle-bolt, .charge-chip { display: none; }
-#notch:is(.idle,.line).is-charging .idle-bolt {
+#notch.is-charging .compact:is([data-mode="idle"],[data-mode="line"]) .idle-bolt {
   display: block; flex: none; width: 10px; height: 12px; margin: 0 -3px 0 -2px;
   fill: var(--a1); animation: charge-glow 2.8s ease-in-out infinite;
 }
-#notch.charge .compact { padding: 0 12px 0 10px; gap: 0; }
-#notch.charge .charge-chip { display: flex; align-items: center; gap: 8px; width: 100%; }
+.compact[data-mode="charge"] { padding: 0 12px 0 10px; gap: 0; }
+.compact[data-mode="charge"] .charge-chip { display: flex; align-items: center; gap: 8px; width: 100%; }
 .cb { display: block; position: relative; flex: none; width: 25px; height: 13px; padding: 1.6px; border-radius: 4.5px;
   border: 1.4px solid color-mix(in srgb, var(--fg) 55%, transparent); }
 .cb::after { content: ""; position: absolute; right: -3.6px; top: 3.4px; width: 2px; height: 4px;
@@ -1139,29 +1113,6 @@ img[src="record.svg"].art, .wm-art[src="record.svg"] { background: var(--a-soft)
 @keyframes charge-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @keyframes charge-glow { 0%, 100% { opacity: 0.72; scale: 1; } 50% { opacity: 1; scale: 1.1; } }
 
-/* ---------- Smooth open/close ----------
-   Every big view has its FINAL size from the first frame and stays centred, so the growing
-   pill (overflow: hidden) just uncovers it instead of re-laying-out its content on every
-   frame. will-change gives each panel its own GPU layer: drawn once, then only clipped and
-   cross-faded. Sizes = SIZES in main.js (same numbers as #notch.X). */
-.view:not(.compact) {
-  inset: 0 auto auto 50%;
-  width: var(--vw); height: var(--vh); margin-left: calc(var(--vw) / -2);
-  contain: layout style;
-  will-change: opacity;
-}
-.view.home    { --vw: 460px; --vh: var(--home-height, 244px); }
-.view.big     { --vw: 460px; --vh: var(--ex-h, 140px); }
-.view.tools   { --vw: 460px; --vh: var(--tl-h, 164px); }
-.view.timer   { --vw: 460px; --vh: 200px; }
-.view.clip    { --vw: 530px; --vh: 244px; }
-.view.quick   { --vw: 460px; --vh: var(--quick-h, 232px); }
-.view.capture { --vw: 460px; --vh: 164px; }
-.view.phone   { --vw: 460px; --vh: 196px; }
-.view.usage   { --vw: 460px; --vh: var(--us-h, 200px); }
-.view.ask     { --vw: 480px; --vh: 124px; }
-
-/* App start: the pill eases in from a smaller, see-through capsule (main.js removes
-   html.intro afterwards). `scale`/`translate` leave #notch's centring transform alone. */
-html.intro #notch { animation: notch-in 0.6s var(--ease) 0.12s both; }
-@keyframes notch-in { from { opacity: 0; scale: 0.7; translate: 0 -6px; } }
+/* A startup fade can overlap an immediate hover without scaling the icons. */
+html.intro #notch { animation: notch-in 320ms var(--soft) both; }
+@keyframes notch-in { from { opacity: 0; } }

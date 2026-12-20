@@ -14,8 +14,7 @@
 
 const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
 
-// [width, height] per state. Same sizes as styles.css, so we can tell Rust where the
-// notch is without waiting for the animation to finish. Some are adjusted in render().
+// Target sizes for the shell, its content and the native hover rectangle.
 const SIZES = {
   // Resting pill: Little Companion (companion.js) + local time. "line" (auto-hide) looks
   // the same as idle.
@@ -143,8 +142,20 @@ function mode() {
 }
 
 // ---------- Notch size ----------
-// CSS animates #notch width/height/radius (0.42 s springy, styles.css) and the content
-// cross-fades. (A GPU "scale" version was tried and looked worse on the real PC.)
+// Only the shell resizes. Each view keeps its last layout through its fade-out,
+// even when the next tab has a different size or the pointer reverses course.
+const VIEW_NAMES = { expanded: "big", approval: "ask" };
+function sizeNotch(mode, width, height, small) {
+  const name = small ? "compact" : VIEW_NAMES[mode] || mode;
+  const view = $(".view." + name);
+  if (small) view.dataset.mode = mode;
+  view.style.setProperty("--view-width", width + "px");
+  view.style.height = height + "px";
+  notch.style.width = width + "px";
+  notch.style.height = height + "px";
+  notch.style.borderRadius = small ? "12px" : "36px";
+}
+
 let lastMode = null;
 let lastRect = "";
 let lastPinned = null;
@@ -152,7 +163,8 @@ let lastWantLevel = null;
 let progressLoop = false, stillFrames = 0; // see startProgressLoop()
 function render() {
   const m = mode();
-  notch.className = m;
+  // Preserve the live level and paused lyric flags between renders.
+  if (m !== lastMode) notch.classList.replace(lastMode || "idle", m);
   notch.classList.toggle("is-playing", !!music()?.playing);
   notch.classList.toggle("no-media", !music());
   notch.classList.toggle("dragging", state.dragging);
@@ -160,7 +172,6 @@ function render() {
   const charging = !!state.battery?.charging;
   notch.classList.toggle("is-charging", charging);
   SIZES.idle[0] = SIZES.line[0] = charging ? 122 : 110;
-  notch.style.setProperty("--idle-w", SIZES.idle[0] + "px");
   if (m === "charge" && state.battery) {
     $(".cb-pct").textContent = state.battery.percent + "%";
     $(".cb-fill").style.width = state.battery.percent + "%";
@@ -185,10 +196,8 @@ function render() {
   // Home is shorter without the shortcuts row (Wi-Fi, Bluetooth, recent apps).
   const hasShortcuts = ["show_wifi", "show_bluetooth", "show_recent"].some(key => state.settings[key] !== false);
   SIZES.home[1] = hasShortcuts ? 244 : 200;
-  notch.style.setProperty("--home-height", SIZES.home[1] + "px");
   // Convert tab height: one row of big buttons, or a taller grid of all tools.
   SIZES.tools[1] = toolLayout().height;
-  notch.style.setProperty("--tl-h", SIZES.tools[1] + "px");
   // AI usage tab: height fits the tools actually found (1 tool = short notch,
   // no big empty gap). Each row is 40px + 6px gap; 64px = top tabs + footer.
   // No tools found -> the tall "nothing found" card, so keep 200.
@@ -196,14 +205,11 @@ function render() {
   const setup = usageSetup();
   SIZES.usage[1] = setup ? (setup.length > 1 ? 200 : 158)
     : found ? Math.min(200, 64 + 46 * found) : 200;
-  notch.style.setProperty("--us-h", SIZES.usage[1] + "px");
   // Media tab grows a little when the song has lyrics (two lines under the player).
   const hasLyrics = !!(lyr.lines?.length && state.settings.lyrics !== false && music()?.duration_ms > 0);
   SIZES.playing[0] = hasLyrics ? LYRIC_WIDTH : 200;
-  notch.style.setProperty("--playing-width", SIZES.playing[0] + "px");
   notch.classList.toggle("has-lyrics", hasLyrics);
   SIZES.expanded[1] = hasLyrics ? 176 : 140;
-  notch.style.setProperty("--ex-h", SIZES.expanded[1] + "px");
   // Real sound level for the waveform: only while music plays and bars are on screen.
   const wantLevel = !document.hidden && !!music()?.playing && (m === "playing" || m === "expanded" ||
     (m === "home" && (state.settings.home_widgets || DEFAULT_HOME_WIDGETS).includes("music")));
@@ -216,12 +222,11 @@ function render() {
     lastMode = m;
     lastRect = SIZES[m].join();
     const [w, h] = SIZES[m];
-    // Tell Rust which rectangle is "the notch" (hover + the window's clickable/drawn
-    // area). Height/width themselves come from the CSS class (animated there).
     // An open notch's hover zone also covers the TOP px gap above it, so a flick to the
     // very top edge keeps it open. Small pills get NO top gap, so the notch doesn't pop
     // open just from the mouse passing near the top of the screen.
     const small = h < 60;
+    sizeNotch(m, w, h, small);
     invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: small ? TOP : 0, w, h: small ? h : h + TOP } });
   }
   // Only tell Rust when it actually changes (not on every tab switch).
@@ -232,7 +237,7 @@ function render() {
 
   renderMedia();
   renderApproval();
-  renderTools();
+  if (m === "tools") renderTools(); // keep the outgoing grid intact through its fade
   renderClocks();
   renderShelf(m);
   renderCapture();
@@ -395,22 +400,11 @@ function pickAccent(src) {
   };
   img.src = src;
 }
-// A new song: the island gives a small happy bounce.
-let lastTrack = null;
-function bumpIsland() {
-  notch.classList.remove("bump");
-  void notch.offsetWidth; // restart the animation
-  notch.classList.add("bump");
-}
-notch.addEventListener("animationend", (e) => { if (e.animationName === "island-bump") notch.classList.remove("bump"); });
-
 function renderMedia() {
   const m = music();
   if (!m) return;
   const art = artFor(m); // artwork.js: own art, else the previous one for ≤2 s, else vinyl
   pickAccent(art);
-  if (lastTrack !== null && m.track_id !== lastTrack) bumpIsland();
-  lastTrack = m.track_id;
   loadLyrics(m);
   for (const img of [$(".art"), $(".mini-art")]) {
     if (img.getAttribute("src") !== art) img.src = art;

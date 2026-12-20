@@ -1,6 +1,15 @@
 # Handoff
 
-_Last updated: 2026-12-20 (v0.16 merged; cloud-session pop-up postponed to official launch; no open task)_
+_Last updated 2026-12-20 (notch motion after v0.16, Windows verification pending)_
+
+## Notch motion
+- The shell resizes over 320 ms without overshoot. The shared header stays centered at 460 px
+  even on the wider Clip tab. Startup fades in and track changes no longer scale the whole pill.
+- `SIZES` in main.js drives panel size, shell size and the native hover rectangle. Outgoing views
+  keep their geometry during the fade, including the clock, charging chip and compact music.
+- `python tests/motion.py` samples Chromium frames at 125% scaling during tab switches, rapid
+  reversals and hover changes. Playwright also passed clip, home, playing and themes.
+- Still to check on Windows with WebView2 and real pointer input, especially at fractional DPI.
 
 ## Done
 ### v0.1

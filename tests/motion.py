@@ -1,0 +1,128 @@
+"""Run with python tests/motion.py. Sample real Chromium frames at fractional DPI."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from shutil import which
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+root = Path(__file__).resolve().parents[1] / "src"
+server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=root))
+Thread(target=server.serve_forever, daemon=True).start()
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(executable_path=which("chromium"))
+    page = browser.new_page(viewport={"width": 560, "height": 260}, device_scale_factor=1.25)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.add_init_script("""
+      window.events = {};
+      window.__TAURI__ = {
+        event: {listen(name, fn) { events[name] = payload => fn({payload}); }},
+        core: {async invoke(cmd, args) {
+          if (cmd === 'set_hit_rect') window.hit = args.rect;
+          return null;
+        }}
+      };
+    """)
+    page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
+    page.evaluate("""
+      events.settings({...state.settings, theme: 'sorbet', hover_delay_ms: 0,
+                       hidden_tabs: ['capture', 'phone', 'tools']});
+      events.media({track_id: 'a', title: 'Test', artist: 'Artist', playing: false});
+    """)
+    page.evaluate("document.fonts.ready")
+    anchors = page.evaluate("""() => {
+      const anchors = document.querySelectorAll(
+        '.tabs button:not([hidden]) svg, .hd-gear, .view.compact, .compact-time, ' +
+        '.companion-wrap, .charge-chip, .bars, .player');
+      function frame() {
+        const box = notch.getBoundingClientRect();
+        const positions = [...anchors].map(el => {
+          const {x, y, width, height} = el.getBoundingClientRect();
+          return [x, y, width, height];
+        });
+        return {width: box.width, height: box.height, positions};
+      }
+      window.sample = async (action, duration) => {
+        // Dispatch on a frame boundary so the old animation cannot advance between
+        // our starting measurement and an interrupted transition.
+        await new Promise(requestAnimationFrame);
+        const frames = [frame()];
+        if (typeof action === 'boolean') events.hover(action);
+        else document.querySelector('[data-tab="' + action + '"]').click();
+        const start = performance.now();
+        do {
+          await new Promise(requestAnimationFrame);
+          frames.push(frame());
+        } while (performance.now() - start < duration);
+        return frames;
+      };
+      window.positions = () => frame().positions;
+      return positions();
+    }""")
+
+    def sample(action, duration=450):
+        frames = page.evaluate("args => sample(...args)", [action, duration])
+        for frame in frames:
+            assert frame["positions"] == anchors, (action, frame, anchors)
+        return frames
+
+    def transition(action, width, height):
+        frames = sample(action, 750 if action is False else 550)
+        for axis, target in [("width", width), ("height", height)]:
+            values = [frame[axis] for frame in frames]
+            assert values[-1] == target, (action, axis, values)
+            assert values == sorted(values, reverse=values[0] > target), (action, axis, values)
+            if values[0] != target:
+                assert len(set(values)) > 2, (action, axis, "instant jump")
+        assert page.evaluate("hit") == dict(x=(560-width)/2, y=8 if height == 24 else 0,
+                                            w=width, h=height if height == 24 else height+8)
+
+    transition(True, 460, 244)
+    transition("media", 460, 140)
+    transition("clip", 530, 244)
+    transition("timer", 460, 200)
+    transition("quick", 460, 208)
+    # The optional tabs use the same click handler when launched from Shortcuts.
+    transition("tools", 460, 164)
+    transition("phone", 460, 196)
+    transition("capture", 460, 164)
+    transition("usage", 460, 200)
+    sample("clip", 75)
+    sample("media", 65)
+    sample("clip", 80)
+    transition("media", 460, 140)
+    transition(False, 110, 24)
+    transition(True, 460, 140)
+    transition(False, 110, 24)
+    # Re-enter while closing. The native hover debounce still applies.
+    transition(True, 460, 140)
+    sample(False, 310)
+    frames = sample(True, 600)
+    assert all(110 <= f["width"] <= 460 and 24 <= f["height"] <= 140 for f in frames)
+    assert frames[-1]["width"] == 460
+    transition(False, 110, 24)
+
+    # Each compact variant must keep its own contents while fading.
+    for setup, width in [
+        ("events.power({charging:true, plugged:true, percent:55})", 122),
+        ("events.power(null); events.power({charging:true, plugged:true, percent:55})", 178),
+        ("events.power(null); events.media({...state.media, playing:true})", 200),
+    ]:
+        page.evaluate(setup)
+        page.wait_for_function("w => notch.getBoundingClientRect().width === w", arg=width)
+        anchors = page.evaluate("positions()")
+        transition(True, 460, 140)
+        transition(False, width, 24)
+    assert not errors, errors
+    browser.close()
+server.shutdown()
+print("Stable icons, clock, player, shell motion and hit rectangles passed")

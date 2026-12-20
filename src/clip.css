@@ -1,7 +1,7 @@
 /* Quick (launchers), Capture (screenshots) and Clip (clipboard shelf) tabs. */
-.quick,.capture,.clip { padding:44px 15px 14px; font-size:12px }
-.quick button,.clip button { border:none; color:inherit; font:inherit; background:var(--s2); cursor:pointer; transition:background .15s }
-.quick button:hover,.clip button:hover { background:var(--s3) }
+.view.quick,.view.capture,.view.clip { padding:44px 15px 14px; font-size:12px }
+.view:where(.quick,.clip) button { border:none; color:inherit; font:inherit; background:var(--s2); cursor:pointer; transition:background .15s }
+.view:where(.quick,.clip) button:hover { background:var(--s3) }
 .launchers,.more-tabs { display:flex; gap:7px }
 .launchers button { flex:1; height:102px; border-radius:19px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px; background:var(--card); box-shadow:var(--edge) }
 .launchers svg { width:27px; height:27px; margin-bottom:7px; stroke:var(--a1); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; fill:none }

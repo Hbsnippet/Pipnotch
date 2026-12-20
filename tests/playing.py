@@ -56,7 +56,7 @@ with sync_playwright() as playwright:
       .filter((r) => r.type === CSSRule.KEYFRAMES_RULE && r.name.startsWith('c-'))
       .every((r) => !/rotate/.test(r.cssText))""")
     assert no_turn
-    # The app-start ease-in (html.intro) scales the pill for 0.7 s; measure after it.
+    # Measure the resting clock once the startup fade has finished.
     page.wait_for_function("!document.documentElement.classList.contains('intro')")
     clock_x = js("document.querySelector('.compact-time').getBoundingClientRect().x")
     page.wait_for_timeout(600)

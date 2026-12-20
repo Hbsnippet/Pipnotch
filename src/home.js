@@ -384,7 +384,7 @@ function renderHome(m) {
   if (home.editing) renderPicker();
   fillHome();
   if (!home.ticker) {
-    // Smooth open: wait until the 0.42 s grow animation is done before asking Rust for
+    // Smooth open: wait until the grow animation is done before asking Rust for
     // stats / Wi-Fi / Bluetooth / recent apps. Their answers redraw parts of Home, and
     // doing that mid-animation could make the opening stutter. Last values show meanwhile.
     home.kick = setTimeout(() => {
@@ -392,7 +392,7 @@ function renderHome(m) {
       home.statsAt = Date.now();
       pollStats();
       refreshShortcuts();
-    }, 450);
+    }, 350);
     home.ticker = setInterval(() => {
       fillHome();
       if (Date.now() - shortcutsAt >= 5000 && !home.editing) refreshShortcuts();
@@ -532,8 +532,8 @@ document.addEventListener("pointerdown", (e) => {
 // Gear in the header: same menu, right under the gear.
 $(".hd-gear").addEventListener("click", () => {
   if (ctx.classList.contains("show")) { closeMenu(); return; }
-  const r = notch.getBoundingClientRect();
-  ctx.style.left = `${r.width - 168 - 14}px`;
+  // Follow the fixed header even when the Clip shelf is wider or still opening.
+  ctx.style.left = `calc(50% + ${$(".header").offsetWidth / 2 - 168 - 14}px)`;
   ctx.style.top = "36px";
   ctx.classList.add("show");
 });
