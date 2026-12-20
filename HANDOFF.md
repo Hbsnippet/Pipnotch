@@ -10,9 +10,10 @@ _Last updated 2026-12-21 (branch `claude/claude-browser-login`: "Sign in with br
   `claude auth login` (opens the normal default browser; Google works). Notchy never runs an
   OAuth flow itself. A thread checks `~/.claude/.credentials.json` (or CLAUDE_CONFIG_DIR) date
   every 2 s for max 5 min, then `force_soon` + refresh + `claude-limits` / `claude-connected`.
-- Not installed → button says "Claude Code not installed", "Other way" turns into
-  "Other way (use email)". "Other way" = the old `claude_connect` window (setup screen: next to
-  the button; normal rows: in the footer, "Other way to sign in to Claude").
+- Owner's wish: "Sign in with browser" is the ONLY Claude sign-in in the UI. The "Other way"
+  link (old in-app window) was removed. Not installed → button says "Install Claude Code first".
+  The Rust `claude_connect` window command is still in the code but nothing calls it now
+  (could be deleted later).
 - `claude_login::refresh` now also notices a NEW credentials file date (login done in any
   terminal) and skips the 2/10 min wait; its own token renewal doesn't count (`seen` updated).
 - Note: Claude Code waits for Enter after "Login successful"; the % shows as soon as the file
@@ -21,6 +22,7 @@ _Last updated 2026-12-21 (branch `claude/claude-browser-login`: "Sign in with br
   client id (terms concern from v0.11.5). Left as is; could be removed now that sign-in is easy.
 - Verified here: Windows `cargo check`, `cargo test --release` (incl. `browser_login_sees_new_file`),
   Chromium `?demo=usage-setup` / `usage-setup1` / `usage-connect`, no JS errors.
+  (UI-only change after that, JS re-checked + screenshots.)
 - NOT verified (owner's PC): the real console + browser + Google sign-in, % appearing without restart.
 
 ## Agents tab (2026-12-21, prompt 05 steps 1–3)

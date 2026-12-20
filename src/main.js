@@ -1360,11 +1360,10 @@ function connText(t, st, d) {
 }
 function connButton(t, st, d) {
   if (st !== "connect") return "";
-  // Claude: main way = Claude Code's own login in your normal browser (Google works
-  // there); "Other way" = the old sign-in window inside Notchy (use email there).
+  // Claude: the ONLY way = Claude Code's own login in your normal browser (Google works
+  // there). Owner's wish: no in-app sign-in window any more.
   if (t.id === "claude")
-    return `<button class="us-link" data-connect="claude" title="Opens your normal browser (Google works) via Claude Code's own login">Sign in with browser</button>` +
-      `<button class="us-other" data-connect="claude-window" title="Sign in inside a Notchy window. Use email: Google refuses app windows">Other way</button>`;
+    return `<button class="us-link" data-connect="claude" title="Opens your normal browser (Google works) via Claude Code's own login">Sign in with browser</button>`;
   const again = d.codex_login === "expired";
   return `<button class="us-link" data-connect="codex" title="Opens your browser to sign in to Codex">${again ? "Reconnect" : "Connect"}</button>`;
 }
@@ -1380,8 +1379,8 @@ $(".view.usage").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-connect]");
   if (!b) return;
   const who = b.dataset.connect;
-  const cmd = { claude: "claude_browser_login", "claude-window": "claude_connect", codex: "codex_connect" }[who];
-  const after = { claude: "Finish in browser…", "claude-window": "Sign in there (use email)…", codex: "Sign in in browser…" }[who];
+  const cmd = { claude: "claude_browser_login", codex: "codex_connect" }[who];
+  const after = { claude: "Finish in browser…", codex: "Sign in in browser…" }[who];
   b.disabled = true;
   b.textContent = "Opening…";
   try {
@@ -1389,13 +1388,8 @@ $(".view.usage").addEventListener("click", async (e) => {
     b.textContent = after;
   } catch (err) {
     // Claude Code / Codex command-line tool not installed: say so right there.
-    b.textContent = who === "claude" ? "Claude Code not installed" : "Not installed";
+    b.textContent = who === "claude" ? "Install Claude Code first" : "Not installed";
     b.title = String(err);
-    // Claude: point at the fallback (sign-in window; Google is refused there, email works).
-    $(".view.usage").querySelectorAll(".us-other").forEach((o) => {
-      o.textContent = "Other way (use email)";
-      o.classList.add("hint");
-    });
   }
 });
 
@@ -1459,10 +1453,6 @@ function renderUsage(m) {
   $(".us-foot").textContent = accs.some((a) => a.st === "live")
     ? "Live % from your accounts · updates every 2 min"
     : accs.some((a) => a.st === "checking") ? "Checking your logins…" : "Estimates from logs on this PC";
-  // The Claude row is too narrow for both buttons: its "Other way" sits in the footer.
-  if (accs.some((a) => a.t.id === "claude" && a.st === "connect"))
-    $(".us-foot").insertAdjacentHTML("beforeend", ` · <button class="us-other" data-connect="claude-window"
-      title="Sign in inside a Notchy window. Use email: Google refuses app windows">Other way to sign in to Claude</button>`);
   const passed = (Date.now() - usage.at) / 1000; // time since Rust measured
   const nowSec = d.now + passed;
   // Only tools that are actually installed get a row. If none are, show
