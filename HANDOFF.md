@@ -2,6 +2,18 @@
 
 _Last updated 2026-12-21 (anti-shake: pill width is now a clip mask, Windows check pending)_
 
+## Sorbet default + default tabs (2026-12-21, branch `claude/sorbet-default-tabs`)
+- Branches now: one per feature off main, each approved/merged on its own:
+  `claude/battery-bolt`, `claude/agents-tab` (+ competitor notes, prompt 05), this one.
+- Graphite removed as a choice; Sorbet is the default (Rust default, JS fallback `themeId`,
+  first paint `<html data-theme="sorbet">`). Saved "graphite"/"ember" → Sorbet on load.
+  Graphite's values live on as `src/themes/base.css` (`:root` base every theme builds on;
+  frost/champagne rely on it for tokens like `--bg`). Don't delete it.
+- New installs show tabs Home, Music, Timer, Clip, AI usage (+ Agents once that branch merges);
+  Phone, Capture, Convert are hidden (behind the grid button). Existing users keep their choice.
+- Checked: `python tests/themes.py`, Windows `cargo check`, Chromium screenshot.
+- NEXT: design samples (pictures only) for Agents + AI usage tabs, rival-inspired; owner picks.
+
 ## Side bubble (2026-12-21)
 - When the timer AND stopwatch both run, the small "counting" pill shows the timer and a
   separate little pill (`.side-pill`, outside #notch, index.html) slides out on the right

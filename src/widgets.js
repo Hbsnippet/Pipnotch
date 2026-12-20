@@ -53,10 +53,10 @@ const OPTIONAL_TABS = [
 const DEFAULT_SETTINGS = {
   launch_at_startup: true, hide_in_fullscreen: true, auto_hide: true, hover_delay_ms: 150,
   show_music: true, claude_alerts: true, clipboard_history: true,
-  notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: ["phone", "usage", "tools", "capture"],
+  notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: ["phone", "tools", "capture"],
   live_activities: true, lyrics: true, cover_search: false,
   show_wifi: true, show_bluetooth: true, show_recent: true, radio_controls: true,
-  theme: "graphite", snow: true, companion: "pip", tabs_configured: true,
+  theme: "sorbet", snow: true, companion: "pip", tabs_configured: true,
   shortcuts: { home: "Ctrl+Alt+N", clip: "Ctrl+Alt+V", usage: "Ctrl+Alt+L", timer: "Ctrl+Alt+T",
     media: "Ctrl+Alt+M", tools: "Ctrl+Alt+C", playpause: "Ctrl+Alt+P", snip: "Ctrl+Alt+S" },
 };

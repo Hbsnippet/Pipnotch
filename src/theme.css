@@ -1,6 +1,6 @@
 /* ======================================================================
    Themes: shared part. Loaded FIRST by index.html and settings.html, then one
-   file per theme from src/themes/ (graphite, frost, champagne, sorbet).
+   file per theme from src/themes/ (frost, champagne, sorbet; graphite was removed).
    Every colour in the app comes from variables, so a theme is just a set of values.
    The list of themes (names, "premium") is src/themes/index.js; the list of
    variables every theme must set is src/themes/tokens.js.
