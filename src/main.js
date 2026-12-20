@@ -1364,8 +1364,8 @@ function connButton(t, st, d) {
   // there). Owner's wish: no in-app sign-in window any more.
   if (t.id === "claude")
     return `<button class="us-link" data-connect="claude" title="Opens your normal browser (Google works) via Claude Code's own login">Connect</button>`;
-  const again = d.codex_login === "expired";
-  return `<button class="us-link" data-connect="codex" title="Opens your browser to sign in to Codex">${again ? "Reconnect" : "Connect"}</button>`;
+  // Codex: same idea, its own `codex login` opens the normal browser. Always just "Connect".
+  return `<button class="us-link" data-connect="codex" title="Opens your normal browser via Codex's own login">Connect</button>`;
 }
 
 // One click handler for every Connect button (setup screen, rows) + "Use estimates".
@@ -1388,7 +1388,7 @@ $(".view.usage").addEventListener("click", async (e) => {
     b.textContent = after;
   } catch (err) {
     // Claude Code / Codex command-line tool not installed: say so right there.
-    b.textContent = who === "claude" ? "Install Claude Code first" : "Not installed";
+    b.textContent = who === "claude" ? "Install Claude Code first" : "Install Codex first";
     b.title = String(err);
   }
 });

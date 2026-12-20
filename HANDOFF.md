@@ -11,7 +11,9 @@ _Last updated 2026-12-21 (branch `claude/claude-browser-login`: "Sign in with br
   OAuth flow itself. A thread checks `~/.claude/.credentials.json` (or CLAUDE_CONFIG_DIR) date
   every 2 s for max 5 min, then `force_soon` + refresh + `claude-limits` / `claude-connected`.
 - Owner's wish: the browser login is the ONLY Claude sign-in in the UI, and the button just says
-  "Connect" (no "browser" in the label). The "Other way"
+  "Connect" (no "browser" in the label).
+- Codex button the same: always just "Connect" (no more "Reconnect"); it already runs Codex's own
+  `codex login` in the normal browser. Not installed → "Install Codex first". The "Other way"
   link (old in-app window) was removed. Not installed → button says "Install Claude Code first".
   The Rust `claude_connect` window command is still in the code but nothing calls it now
   (could be deleted later).
