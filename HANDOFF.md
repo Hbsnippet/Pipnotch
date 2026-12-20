@@ -1,8 +1,15 @@
 # Handoff
 
-_Last updated 2026-12-20 (notch motion after v0.16, Windows verification pending)_
+_Last updated 2026-12-21 (anti-shake: pill width is now a clip mask, Windows check pending)_
 
 ## Notch motion
+- **Anti-shake fix (2026-12-21).** Owner's video showed the whole notch content flipping ~1 px
+  left/right every frame while the pill resized between tabs (WebView2 pixel snapping: the box's
+  own width animated, so its left edge sat on half pixels). Now `#notch` is always window-wide and
+  never moves; only `clip-path: inset(... round --r)` animates (`--w`/`--r` via `@property`,
+  set in `sizeNotch`). Shadow + drag ring moved to a `drop-shadow` on `body` (a box-shadow would be
+  clipped). Right-click menu clamps to the visible pill (`home.js`). Headless Chromium never showed
+  the flicker even before, so **the owner must confirm on Windows** that tab switches are steady.
 - The shell resizes over 320 ms without overshoot. The shared header stays centered at 460 px
   even on the wider Clip tab. Startup fades in and track changes no longer scale the whole pill.
 - `SIZES` in main.js drives panel size, shell size and the native hover rectangle. Outgoing views

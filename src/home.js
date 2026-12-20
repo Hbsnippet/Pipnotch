@@ -522,7 +522,9 @@ document.addEventListener("contextmenu", (e) => {
   if (!SIZES[m] || SIZES[m][1] < 100 || m === "approval") return;
   const r = notch.getBoundingClientRect();
   const w = 168, h = 112;
-  ctx.style.left = `${Math.min(Math.max(e.clientX - r.left, 8), r.width - w - 8)}px`;
+  // The box is window-wide; only the middle SIZES[m][0] px (the pill) is visible.
+  const pill = SIZES[m][0], left = (r.width - pill) / 2;
+  ctx.style.left = `${Math.min(Math.max(e.clientX - r.left, left + 8), left + pill - w - 8)}px`;
   ctx.style.top = `${Math.min(Math.max(e.clientY - r.top, 8), r.height - h - 6)}px`;
   ctx.classList.add("show");
 });

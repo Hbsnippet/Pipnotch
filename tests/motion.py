@@ -18,7 +18,7 @@ server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=r
 Thread(target=server.serve_forever, daemon=True).start()
 
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path=which("chromium"))
+    browser = playwright.chromium.launch(executable_path=which("chromium") or "/opt/pw-browsers/chromium")
     page = browser.new_page(viewport={"width": 560, "height": 260}, device_scale_factor=1.25)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -49,7 +49,8 @@ with sync_playwright() as playwright:
           const {x, y, width, height} = el.getBoundingClientRect();
           return [x, y, width, height];
         });
-        return {width: box.width, height: box.height, positions};
+        // The pill's width is the clip mask's --w (the box itself is window-wide).
+        return {width: parseFloat(getComputedStyle(notch).getPropertyValue('--w')), height: box.height, positions};
       }
       window.sample = async (action, duration) => {
         // Dispatch on a frame boundary so the old animation cannot advance between
@@ -118,7 +119,7 @@ with sync_playwright() as playwright:
         ("events.power(null); events.media({...state.media, playing:true})", 200),
     ]:
         page.evaluate(setup)
-        page.wait_for_function("w => notch.getBoundingClientRect().width === w", arg=width)
+        page.wait_for_function("w => parseFloat(getComputedStyle(notch).getPropertyValue('--w')) === w", arg=width)
         anchors = page.evaluate("positions()")
         transition(True, 460, 140)
         transition(False, width, 24)

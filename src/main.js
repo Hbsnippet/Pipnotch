@@ -151,9 +151,10 @@ function sizeNotch(mode, width, height, small) {
   if (small) view.dataset.mode = mode;
   view.style.setProperty("--view-width", width + "px");
   view.style.height = height + "px";
-  notch.style.width = width + "px";
+  // Width and corners animate the clip mask (styles.css #notch), not the box itself.
+  notch.style.setProperty("--w", width + "px");
   notch.style.height = height + "px";
-  notch.style.borderRadius = small ? "12px" : "36px";
+  notch.style.setProperty("--r", small ? "12px" : "36px");
 }
 
 let lastMode = null;

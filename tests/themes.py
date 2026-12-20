@@ -24,7 +24,7 @@ Thread(target=server.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{server.server_port}"
 
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path=which("chromium"))
+    browser = playwright.chromium.launch(executable_path=which("chromium") or "/opt/pw-browsers/chromium")
     page = browser.new_page(viewport={"width": 900, "height": 420})
     errors, outside = [], []
     page.on("pageerror", lambda e: errors.append(str(e)))

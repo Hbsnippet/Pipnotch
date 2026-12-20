@@ -26,29 +26,39 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Animated pill width and corner radius (main.js sizeNotch sets them). Registered so the
+   browser can animate them smoothly. */
+@property --w { syntax: "<length>"; inherits: false; initial-value: 110px; }
+@property --r { syntax: "<length>"; inherits: false; initial-value: 12px; }
+
 #notch {
   position: absolute;
   /* A floating pill a little below the screen edge. main.js TOP/TOP_LINE use the same numbers. */
   top: var(--top);
+  /* Anti-shake: the box itself is always the full window width and never moves sideways.
+     Only a clip mask (clip-path) shrinks it to the pill. Before, the box's own width
+     animated, so its left edge landed on half pixels and WebView2 snapped all the content
+     back and forth by 1 px every frame. Now the content has nothing to snap. */
   inset-inline: 0;
-  margin-inline: auto;
-  border-radius: 12px;
+  clip-path: inset(0 calc((100% - var(--w)) / 2) round var(--r));
   background: var(--bg);
   overflow: clip;
   /* Music colour: the album art's colour (--accent, main.js) pulled toward the theme
      accent, so a blue cover can't paint a blue stripe into a theme. */
   --tone: color-mix(in srgb, var(--accent, var(--a1)) 35%, var(--a1));
-  /* Small blur on purpose: the shadow is redrawn on every frame of the open/close animation. */
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.26);
   contain: layout style; /* the pill's size changes never re-lay-out anything outside it */
-  /* Center in layout so fractional widths never translate the entire icon layer.
-     A bounded curve also keeps the pill inside its target on a quick reversal. */
+  /* A bounded curve keeps the pill inside its target on a quick reversal. */
   --resize: 320ms cubic-bezier(.25, .8, .25, 1);
-  transition: width var(--resize), height var(--resize), border-radius var(--resize);
+  transition: --w var(--resize), --r var(--resize), height var(--resize);
   --top: 8px;
-  width: 110px;
+  --w: 110px;
+  --r: 12px;
   height: 24px;
 }
+/* The clip mask would cut off a box-shadow, so the soft shadow (and the drag ring below)
+   is drawn around the clipped pill by a drop-shadow on the page. Small blur on purpose:
+   it is redrawn on every frame of the open/close animation. */
+body { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.26)); }
 
 /* The shell clips centered, full-size content. The header stays at the regular
    tab width even when Clip needs a wider shelf. */
@@ -423,7 +433,8 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 @keyframes slide { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 
 /* Dragging files over the notch */
-#notch.dragging { box-shadow: 0 0 0 2px var(--a1), 0 8px 24px rgba(0, 0, 0, 0.35); }
+/* Glow ring outside the clipped pill (a box-shadow would be clipped away). */
+body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0 0 1px var(--a1)) drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35)); }
 
 /* ---------- Collapsed: timer/stopwatch running ---------- */
 .count-chip { display: none; align-items: center; gap: 7px; color: var(--a1); font-variant-numeric: tabular-nums; }
