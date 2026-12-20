@@ -2,6 +2,13 @@
 
 _Last updated 2026-12-21 (anti-shake: pill width is now a clip mask, Windows check pending)_
 
+## Competitor research (2026-12-20)
+- Owner sent recordings of two rival notch sites. Notes: `design/research/competitors-2026-12.md`.
+- Biggest gap: a LIVE agents view (each step, lines changed, tokens, reply from notch). Both
+  rivals sell it as their headline. Proposed as the next feature; waiting for owner's OK.
+- Phone task sync like the Mac rival (Apple Reminders) is not doable on Windows; our LAN
+  phone upload already covers "drop from phone".
+
 ## Side bubble (2026-12-21)
 - When the timer AND stopwatch both run, the small "counting" pill shows the timer and a
   separate little pill (`.side-pill`, outside #notch, index.html) slides out on the right
