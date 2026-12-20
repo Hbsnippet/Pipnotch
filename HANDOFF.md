@@ -2,6 +2,13 @@
 
 _Last updated 2026-12-21 (anti-shake: pill width is now a clip mask, Windows check pending)_
 
+## Side bubble (2026-12-21)
+- When the timer AND stopwatch both run, the small "counting" pill shows the timer and a
+  separate little pill (`.side-pill`, outside #notch, index.html) slides out on the right
+  with the stopwatch (own icon). Hidden while the notch is open. Display only (not
+  clickable: the native hit rect is just the main pill). Demo `?demo=counting-both`,
+  preview `design/side-bubble-preview.png`. Owner must check it on Windows.
+
 ## Logo (2026-12-21)
 - FINAL: owner picked **v3 A · Sunset waves** (layered purple/pink/peach hills, Pip looking
   up at a top-edge notch showing music bars + mini Pip). Master file `design/logo/logo.svg`

@@ -714,6 +714,15 @@ function renderClocks() {
   );
   const a = activeClock();
   if (a) $(".count-time").textContent = clockOf(a);
+  // Both running: the pill shows the timer, the side bubble shows the stopwatch. Only next
+  // to the small "counting" pill; it hides while the notch is open.
+  const both = clocks.timer.running && clocks.stopwatch.running && lastMode === "counting";
+  const side = $(".side-pill");
+  side.classList.toggle("show", both);
+  if (both) {
+    side.style.setProperty("--x", SIZES.counting[0] / 2 + 6 + "px");
+    $(".side-time").textContent = clockOf("stopwatch");
+  }
 }
 
 function startPause() {
@@ -1688,9 +1697,10 @@ if (!tauri && demo) {
         meters: [{ label: "5h", kind: "time", tokens: 0 }, { label: "week", pct: 40, real: false, tokens: 6.5e5 }] },
     ] };
   }
-  if (demo === "counting") {
+  if (demo === "counting" || demo === "counting-both") {
     clocks.timer = { running: true, setMs: 1500000, leftMs: 0, endAt: Date.now() + 754000 };
   }
+  if (demo === "counting-both") clocks.stopwatch = { running: true, elapsedMs: 0, startAt: Date.now() - 83000 };
   if (demo === "tools-staged") state.staged = ["C:\\Users\\me\\Downloads\\invoice.pdf"];
   if (demo === "tools-staged-images") state.staged = ["C:\\Users\\me\\a.jpg", "C:\\Users\\me\\b.png"];
   if (demo === "tools-more") state.toolsMore = true;

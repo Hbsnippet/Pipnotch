@@ -90,7 +90,7 @@ black pill is drawn and clickable.
 - Linux run (headless): needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`,
   then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
   `curl http://127.0.0.1:47821/health`.
-- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|approval-agy`
+- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|counting-both|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|approval-agy`
   in Playwright/Chromium and screenshot it. Add `&theme=graphite|frost|champagne|sorbet` for a theme.
 - Colours: only from variables. `src/theme.css` = shared defaults/helpers + bundled fonts; one file
   per theme in `src/themes/` (graphite, frost, champagne, sorbet), list in `src/themes/index.js`,
