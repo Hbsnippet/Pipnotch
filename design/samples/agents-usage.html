@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<!-- Design samples (pictures only, not wired to the app): 3 Agents tab ideas + 3 AI usage tab
+     ideas, inspired by the two rival notch apps (design/research/competitors-2026-12.md).
+     Uses the real theme files, so colours come only from tokens. Screenshot it with Playwright;
+     add ?theme=frost|champagne to see another theme. The owner picks one of each to build. -->
+<html lang="en" data-theme="sorbet">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../../src/theme.css" />
+<link rel="stylesheet" href="../../src/companion-motion.css" />
+<!-- Base tokens: base.css on newer branches, graphite.css on older ones (one of them 404s, fine). -->
+<link rel="stylesheet" href="../../src/themes/graphite.css" />
+<link rel="stylesheet" href="../../src/themes/base.css" />
+<link rel="stylesheet" href="../../src/themes/frost.css" />
+<link rel="stylesheet" href="../../src/themes/champagne.css" />
+<link rel="stylesheet" href="../../src/themes/sorbet.css" />
+<style>
+  body { margin: 0; padding: 28px; background: linear-gradient(160deg, var(--a3), var(--a1)); font-family: var(--font-ui, "Inter", sans-serif); }
+  h1 { font-size: 15px; color: var(--ink); margin: 26px 0 10px 4px; font-weight: 650; letter-spacing: .2px; }
+  h1 small { font-weight: 450; color: var(--ink-2); margin-left: 8px; }
+  .row { display: flex; gap: 26px; flex-wrap: wrap; align-items: flex-start; }
+  /* The notch shell: black, flat top, round bottom corners (like the real pill opened). */
+  .shell { width: 560px; background: var(--bg); color: var(--t1); border-radius: 0 0 30px 30px; padding: 12px 16px 16px; box-sizing: border-box; box-shadow: 0 18px 40px rgba(0,0,0,.25); }
+  .hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .hd .date { font-size: 12px; color: var(--t2); font-weight: 600; }
+  .tabs { display: flex; gap: 4px; background: var(--s2); padding: 3px; border-radius: 999px; }
+  .tabs i { width: 26px; height: 20px; border-radius: 999px; display: grid; place-items: center; }
+  .tabs i::before { content: ""; width: 9px; height: 9px; border-radius: 3px; border: 1.6px solid var(--t2); }
+  .tabs i.on { background: var(--s4); }
+  .tabs i.on::before { border-color: var(--t1); }
+  .hd .batt { font-size: 11px; color: var(--t2); }
+  .label { font-size: 11px; color: var(--t2); margin: 8px 2px 0; }
+
+  /* Shared bits */
+  .card { border-radius: 16px; padding: 12px; color: var(--ink); position: relative; overflow: hidden; }
+  .card::after { content: ""; position: absolute; inset: 0; background: var(--grain); mix-blend-mode: var(--grain-blend); opacity: .5; pointer-events: none; }
+  .sage { background: var(--card-tasks); } .lav { background: var(--card-focus); }
+  .taupe { background: var(--card-media); } .blue { background: var(--card-calendar); }
+  .olive { background: var(--card-notes); }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .pill { font-size: 10px; font-weight: 650; padding: 3px 8px; border-radius: 999px; background: var(--row-bg); color: var(--ink); }
+  .pill.dark { background: var(--btn-dark-bg); color: var(--btn-dark-fg); }
+  .agent { font-size: 10px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--ink-2); }
+  .folder { font-size: 14px; font-weight: 700; margin-top: 2px; }
+  .step { font-size: 11.5px; margin-top: 8px; display: flex; gap: 6px; align-items: center; }
+  .meta { display: flex; gap: 10px; font-size: 10.5px; color: var(--ink-2); margin-top: 8px; }
+  .plus { color: var(--ink); font-weight: 700; }
+  .btn { font-size: 11px; font-weight: 650; border: 0; border-radius: 999px; padding: 6px 12px; background: var(--btn-dark-bg); color: var(--btn-dark-fg); }
+  .btn.light { background: var(--row-selected); color: var(--ink); }
+  .pip { width: 34px; height: 34px; }
+  .pip svg { width: 100%; height: 100%; }
+  .spin { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--bar-track); border-top-color: var(--ink); }
+
+  /* Agents A: pastel cards side by side */
+  .a-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .a-grid .card { min-height: 128px; }
+  .ticks { display: flex; gap: 3px; margin-top: 10px; }
+  .ticks b { flex: 1; height: 4px; border-radius: 2px; background: var(--bar-fill); }
+  .ticks b.off { background: var(--bar-track); }
+
+  /* Agents B: list + live step timeline */
+  .b-wrap { display: grid; grid-template-columns: 150px 1fr; gap: 8px; }
+  .b-list { display: flex; flex-direction: column; gap: 6px; }
+  .b-item { background: var(--s1); border-radius: 12px; padding: 8px 10px; font-size: 11px; color: var(--t2); border: 1px solid var(--hair); }
+  .b-item b { display: block; color: var(--t1); font-size: 12px; margin-bottom: 2px; }
+  .b-item.on { background: var(--s3); }
+  .tl { list-style: none; margin: 8px 0 0; padding: 0; font-size: 11.5px; }
+  .tl li { display: flex; gap: 8px; align-items: center; padding: 3px 0; color: var(--ink-2); }
+  .tl li.now { color: var(--ink); font-weight: 650; }
+  .tl .ok::before { content: "✓"; font-weight: 800; color: var(--ink); }
+  .reply { display: flex; gap: 6px; margin-top: 10px; }
+  .reply span { flex: 1; background: var(--row-bg); border-radius: 999px; font-size: 11px; padding: 6px 10px; color: var(--ink-2); }
+
+  /* Agents C: compact rows + summary strip */
+  .c-sum { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .c-sum .pip { width: 40px; height: 40px; }
+  .c-sum .big { font-size: 15px; font-weight: 700; }
+  .c-sum .sub { font-size: 11px; color: var(--t2); }
+  .c-row { display: grid; grid-template-columns: 10px 1.1fr 1.6fr auto auto; gap: 10px; align-items: center; background: var(--s1); border: 1px solid var(--hair); border-radius: 12px; padding: 9px 12px; margin-top: 6px; font-size: 11.5px; color: var(--t2); }
+  .c-row b { color: var(--t1); }
+  .c-row .need { color: var(--warn); font-weight: 650; }
+  .c-row .dot.work { background: var(--a1); box-shadow: 0 0 0 3px var(--s3); }
+  .c-row .dot.wait { background: var(--warn); }
+  .c-row .dot.done { background: var(--t3); }
+
+  /* Usage A: rings */
+  .u-rings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ring { width: 76px; height: 76px; border-radius: 50%; margin: 2px auto 8px; display: grid; place-items: center;
+    background: radial-gradient(closest-side, var(--rc) 74%, transparent 75% 100%), conic-gradient(var(--bar-fill) calc(var(--p) * 1%), var(--bar-track) 0); }
+  .ring span { font-size: 18px; font-weight: 750; }
+  .u-rings .card { text-align: center; }
+  .u-rings .t { font-size: 12px; font-weight: 700; }
+  .u-rings .s { font-size: 10.5px; color: var(--ink-2); margin-top: 2px; }
+
+  /* Usage B: meters + look back chart */
+  .u-b { display: grid; grid-template-columns: 1fr 190px; gap: 8px; }
+  .meter { margin-top: 9px; }
+  .meter .top { display: flex; justify-content: space-between; font-size: 11.5px; }
+  .meter .top b { font-weight: 700; }
+  .bar { height: 7px; border-radius: 4px; background: var(--bar-track); margin-top: 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--bar-fill); border-radius: 4px; }
+  .meter .rs { font-size: 10px; color: var(--ink-2); margin-top: 3px; }
+  .chart { display: flex; align-items: flex-end; gap: 6px; height: 86px; margin-top: 10px; }
+  .chart div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 9.5px; color: var(--ink-2); height: 100%; justify-content: flex-end; }
+  .chart div i { width: 100%; border-radius: 5px 5px 2px 2px; background: var(--bar-fill); }
+  .chart div.today i { background: var(--ink); }
+
+  /* Usage C: dot-matrix tiles */
+  .u-c { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
+  .dig { font-family: var(--font-dot); font-size: 46px; font-weight: 800; line-height: 1; margin-top: 6px; letter-spacing: 1px; }
+  .dig small { font-size: 20px; }
+  .u-c .s { font-size: 10.5px; color: var(--ink-2); margin-top: 4px; }
+  .u-c .card.small .dig { font-size: 34px; }
+</style>
+</head>
+<body>
+
+<h1>Agents · A <small>Pastel cards: one card per running agent, colour = state</small></h1>
+<div class="shell" id="agents-a">
+  <div class="hd"><span class="date">Mon, 21 Dec</span><div class="tabs"><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i></div><span class="batt">100%</span></div>
+  <div class="a-grid">
+    <div class="card sage"><div class="agent">Claude Code</div><div class="folder">notchy</div>
+      <div class="step"><span class="spin"></span><span class="mono">Edit hover.rs</span></div>
+      <div class="ticks"><b></b><b></b><b></b><b></b><b class="off"></b><b class="off"></b></div>
+      <div class="meta"><span>4m 12s</span><span class="plus">+48 −12</span></div></div>
+    <div class="card lav"><div class="agent">Codex</div><div class="folder">website</div>
+      <div class="step">⚑ <span>Wants to run <span class="mono">npm i</span></span></div>
+      <div class="meta" style="margin-top:12px"><button class="btn">Allow</button><button class="btn light">Deny</button></div></div>
+    <div class="card taupe"><div class="agent">Antigravity</div><div class="folder">api-server</div>
+      <div class="step">✓ <span>Done · 3 files changed</span></div>
+      <div class="ticks"><b></b><b></b><b></b><b></b><b></b><b></b></div>
+      <div class="meta"><span>12m</span><span class="plus">+210 −34</span></div></div>
+  </div>
+  <div class="label">Working = sage, needs you = lavender, done = taupe. Click a card for its steps.</div>
+</div>
+
+<h1>Agents · B <small>Live feed: pick a session, watch each step, reply from the notch</small></h1>
+<div class="shell" id="agents-b">
+  <div class="hd"><span class="date">Mon, 21 Dec</span><div class="tabs"><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i></div><span class="batt">100%</span></div>
+  <div class="b-wrap">
+    <div class="b-list">
+      <div class="b-item on"><b>notchy</b>Claude · working</div>
+      <div class="b-item"><b>website</b>Codex · needs you</div>
+      <div class="b-item"><b>api-server</b>Antigravity · done</div>
+    </div>
+    <div class="card blue">
+      <div style="display:flex;justify-content:space-between;align-items:center"><div><div class="agent">Claude Code · 4m 12s</div><div class="folder">"Show minutes left on the battery widget"</div></div><span class="pill">+48 −12</span></div>
+      <ul class="tl">
+        <li><span class="ok"></span><span class="mono">Read main.js</span></li>
+        <li><span class="ok"></span><span class="mono">Read system.rs</span></li>
+        <li class="now"><span class="spin"></span><span class="mono">Edit hover.rs</span></li>
+      </ul>
+      <div class="reply"><span>Reply to Claude…</span><button class="btn">Send</button></div>
+    </div>
+  </div>
+  <div class="label">Closest to the Mac app's "Live in the notch" card. Reply needs testing (Stop hook trick).</div>
+</div>
+
+<h1>Agents · C <small>Compact rows: Pip sums it up, one line per agent (fits more sessions)</small></h1>
+<div class="shell" id="agents-c">
+  <div class="hd"><span class="date">Mon, 21 Dec</span><div class="tabs"><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i></div><span class="batt">100%</span></div>
+  <div class="c-sum"><div class="pip is-working" id="pip-c"></div><div><div class="big">2 working · 1 needs you</div><div class="sub">Today: 6 sessions · +612 −140 lines</div></div></div>
+  <div class="c-row"><span class="dot work"></span><b>notchy</b><span class="mono">Edit hover.rs</span><span>4m</span><span>+48 −12</span></div>
+  <div class="c-row"><span class="dot wait"></span><b>website</b><span class="need">Codex wants to run npm i</span><span>1m</span><button class="btn light" style="padding:3px 9px">Open</button></div>
+  <div class="c-row"><span class="dot work"></span><b>docs</b><span class="mono">Write README.md</span><span>40s</span><span>+90 −0</span></div>
+  <div class="c-row"><span class="dot done"></span><b>api-server</b><span>Done · 3 files</span><span>12m</span><span>+210 −34</span></div>
+</div>
+
+<h1>AI usage · A <small>Rings: how much of each limit is used, and when it resets</small></h1>
+<div class="shell" id="usage-a">
+  <div class="hd"><span class="date">Mon, 21 Dec</span><div class="tabs"><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i></div><span class="batt">100%</span></div>
+  <div class="u-rings">
+    <div class="card lav" style="--rc: var(--card-focus)"><div class="t">Claude · 5 h</div><div class="ring" style="--p:62"><span>62%</span></div><div class="s">Resets in 1h 48m</div></div>
+    <div class="card sage" style="--rc: var(--card-tasks)"><div class="t">Claude · week</div><div class="ring" style="--p:34"><span>34%</span></div><div class="s">Resets Thu 09:00</div></div>
+    <div class="card blue" style="--rc: var(--card-calendar)"><div class="t">Codex · 5 h</div><div class="ring" style="--p:18"><span>18%</span></div><div class="s">Resets in 3h 10m</div></div>
+  </div>
+</div>
+
+<h1>AI usage · B <small>Meters + "look back": limits on the left, this week's use on the right</small></h1>
+<div class="shell" id="usage-b">
+  <div class="hd"><span class="date">Mon, 21 Dec</span><div class="tabs"><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i></div><span class="batt">100%</span></div>
+  <div class="u-b">
+    <div class="card taupe">
+      <div class="agent">Limits</div>
+      <div class="meter"><div class="top"><b>Claude · 5 h</b><span>62%</span></div><div class="bar"><i style="width:62%"></i></div><div class="rs">Resets in 1h 48m</div></div>
+      <div class="meter"><div class="top"><b>Claude · week</b><span>34%</span></div><div class="bar"><i style="width:34%"></i></div><div class="rs">Resets Thu 09:00</div></div>
+      <div class="meter"><div class="top"><b>Codex · 5 h</b><span>18%</span></div><div class="bar"><i style="width:18%"></i></div><div class="rs">Resets in 3h 10m</div></div>
+    </div>
+    <div class="card lav">
+      <div class="agent">Look back · tokens</div>
+      <div class="chart">
+        <div><i style="height:40%"></i>T</div><div><i style="height:65%"></i>W</div><div><i style="height:30%"></i>T</div>
+        <div><i style="height:80%"></i>F</div><div><i style="height:20%"></i>S</div><div><i style="height:45%"></i>S</div>
+        <div class="today"><i style="height:70%"></i>M</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h1>AI usage · C <small>Big dot-matrix numbers (same font as the timer): % left at a glance</small></h1>
+<div class="shell" id="usage-c">
+  <div class="hd"><span class="date">Mon, 21 Dec</span><div class="tabs"><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i></div><span class="batt">100%</span></div>
+  <div class="u-c">
+    <div class="card lav"><div class="agent">Claude left · 5 h</div><div class="dig">38<small>%</small></div><div class="bar"><i style="width:38%"></i></div><div class="s">Resets in 1h 48m</div></div>
+    <div class="card small sage"><div class="agent">Claude · week</div><div class="dig">66<small>%</small></div><div class="s">Resets Thu</div></div>
+    <div class="card small olive"><div class="agent">Codex · 5 h</div><div class="dig">82<small>%</small></div><div class="s">Resets 3h 10m</div></div>
+  </div>
+</div>
+
+<script src="../../src/companions.js"></script>
+<script>
+  // Theme preview: ?theme=frost|champagne. Pip for sample C (real companion art).
+  const t = new URLSearchParams(location.search).get("theme");
+  if (t) document.documentElement.dataset.theme = t;
+  try { document.getElementById("pip-c").innerHTML = companionSvg("pip"); } catch (e) {}
+</script>
+</body>
+</html>
