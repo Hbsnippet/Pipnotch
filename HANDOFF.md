@@ -1083,7 +1083,7 @@ I click Settings", "all motion even if Windows animations are off", "waves synce
   icons never move. `--hw` removed. Measured per frame in Chromium: date/gear move smoothly,
   icons fixed. NOT verified on the owner's PC.
 
-## v0.16 cleanup + bug fixes (2026-12-21), branch only, NOT merged (wait for "approve")
+## v0.16 cleanup + bug fixes (2026-12-21), MERGED to main on owner's "final merge"
 - Owner asked to "delete half the code, keep everything working". Honest result: 12,521 → 12,282
   lines (832 removed, 594 added incl. fixes). Almost all code is real features; what was cut is
   duplicates (shared DEFAULT_SETTINGS in widgets.js, startTyping/stopTyping, clockOf, meterHtml,
@@ -1101,11 +1101,13 @@ I click Settings", "all motion even if Windows animations are off", "waves synce
   home-menu is random), open animation still springs.
 - NOT verified (owner's PC): approvals still arrive (Origin check), full screen stops the meter,
   phone QR after Wi-Fi change, real lyrics retry.
-- Left for the owner to decide:
-  - Default Ctrl+Alt shortcuts swallow AltGr letters (Polish/German keyboards).
-  - Approval card can stay ~10 min if Claude Code is interrupted (no resync/cancel).
-  - Some buttons (timer, Capture, tasks, menu) use an invalid `font:` line, so they show the
-    browser's default 13.3px text; fixing = visible change.
+- Then fixed (owner: "fix that too"): (1) hotkeys.rs `types_letter`: a Ctrl+Alt+key combo that
+  types a letter with AltGr on the current layout is skipped (status "letter"), shortcuts of
+  hidden tabs aren't registered, `hotkey_status` = map action→reason. (2) approvals.rs: cards
+  remember "Agent:session_id"; a new request or /stop from the same session closes older cards
+  (`drop_session`, test `approvals_drop_stale_session`). Antigravity has no session id. Codex
+  stop's session_id assumed. (3) styles.css: 12 buttons got their intended font weight/size back.
+  Owner to test: AltGr letters on a PL/DE layout; Esc in Claude Code closes the card.
 - NEXT FEATURE (owner asked): notch pop-up for CLOUD Claude sessions. Cloud sessions run no local
   hooks; the Claude desktop app only shows a Windows toast. Idea: read Windows notifications
   (WinRT UserNotificationListener, user grants access once) and pop "Claude · Finished · <text>"

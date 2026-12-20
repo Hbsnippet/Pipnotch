@@ -55,10 +55,17 @@ pub struct ApprovalCard {
     pub can_always: bool,
 }
 
+/// One card waiting for a click: its agent session ("Claude:abc123", None if the agent
+/// sends no session id) and the channel that wakes the waiting HTTP request.
+struct Waiting {
+    session: Option<String>,
+    tx: Sender<Decision>,
+}
+
 #[derive(Default)]
 pub struct Approvals {
     next_id: AtomicU64,
-    waiting: Mutex<HashMap<u64, Sender<Decision>>>,
+    waiting: Mutex<HashMap<u64, Waiting>>,
 }
 
 impl Approvals {
@@ -66,14 +73,34 @@ impl Approvals {
     pub fn pending(&self) -> usize {
         self.waiting.lock().unwrap().len()
     }
+
+    /// The agent moved on (new question or finished turn), so its older cards are stale:
+    /// e.g. you pressed Esc in the terminal. Answer them "no decision" (as the timeout
+    /// would); each waiting `ask` then removes its card and emits "approval-closed".
+    fn drop_session(&self, session: &str) {
+        self.waiting.lock().unwrap().retain(|_, w| {
+            if w.session.as_deref() == Some(session) {
+                let _ = w.tx.send(Decision::Terminal);
+                false
+            } else {
+                true
+            }
+        });
+    }
+}
+
+/// "Claude:abc123": agent + the hook JSON's `session_id` (Claude Code and Codex send it).
+/// The agent is part of it so two different agents can never clash.
+fn session_key(agent: &str, input: &Value) -> Option<String> {
+    input["session_id"].as_str().filter(|s| !s.is_empty()).map(|s| format!("{agent}:{s}"))
 }
 
 #[tauri::command]
 pub fn resolve_approval(id: u64, decision: Decision, app: AppHandle) {
     let approvals = app.state::<Approvals>();
-    let tx = approvals.waiting.lock().unwrap().remove(&id);
-    if let Some(tx) = tx {
-        let _ = tx.send(decision);
+    let w = approvals.waiting.lock().unwrap().remove(&id);
+    if let Some(w) = w {
+        let _ = w.tx.send(decision);
     }
 }
 
@@ -136,6 +163,10 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
         }
         (true, "/stop") | (true, "/codex/stop") => {
             let agent = if path.starts_with("/codex") { "Codex" } else { "Claude" };
+            // The turn is over: any card still open for it was abandoned.
+            if let Some(key) = session_key(agent, &input) {
+                app.state::<Approvals>().drop_session(&key);
+            }
             let _ = app.emit("claude-alert", json!({
                 "kind": "done",
                 "project": project_name(&input, agent),
@@ -222,7 +253,8 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     // Codex sends no suggestions (and treats "updatedPermissions" as a deny), so no Always.
     let suggestions = input["permission_suggestions"].as_array().cloned().unwrap_or_default();
     let decision = ask(app, agent, project_name(input, agent),
-        input["tool_name"].as_str().unwrap_or("Tool"), summarize(input), !suggestions.is_empty());
+        input["tool_name"].as_str().unwrap_or("Tool"), summarize(input), !suggestions.is_empty(),
+        session_key(agent, input));
 
     let decision_json = match decision {
         Decision::Allow => json!({ "behavior": "allow" }),
@@ -241,8 +273,9 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
 }
 
 /// Show a card in the notch and wait for a click (or WAIT_LIMIT → Terminal).
+/// `session`: see `session_key`; a newer card from the same session replaces older ones.
 fn ask(app: &AppHandle, agent: &str, project: String, tool: &str, summary: String,
-       can_always: bool) -> Decision {
+       can_always: bool, session: Option<String>) -> Decision {
     let approvals = app.state::<Approvals>();
     let id = approvals.next_id.fetch_add(1, Ordering::Relaxed);
     // The card already shows the agent's name: "Codex · api" -> "api", "Codex" -> "".
@@ -258,7 +291,11 @@ fn ask(app: &AppHandle, agent: &str, project: String, tool: &str, summary: Strin
     };
 
     let (tx, rx) = channel();
-    approvals.waiting.lock().unwrap().insert(id, tx);
+    // An agent asks one thing at a time: a new question means it gave up on the old one.
+    if let Some(key) = &session {
+        approvals.drop_session(key);
+    }
+    approvals.waiting.lock().unwrap().insert(id, Waiting { session, tx });
     let _ = app.emit("approval", &card);
 
     let decision = rx.recv_timeout(WAIT_LIMIT).unwrap_or(Decision::Terminal);
@@ -283,7 +320,8 @@ fn agy_pretool(app: &AppHandle, input: &Value) -> Value {
     // Reuse the Claude summary code ("Run: npm test", one line, max 120 chars).
     let summary = summarize(&json!({ "tool_name": "Bash", "tool_input": { "command": cmd } }));
     let project = project_name(&agy_cwd(input), "Antigravity");
-    match ask(app, "Antigravity", project, "run_command", summary, false) {
+    // No session id from Antigravity, so its cards only close by click or timeout.
+    match ask(app, "Antigravity", project, "run_command", summary, false, None) {
         Decision::Allow | Decision::Always => json!({ "decision": "auto_approve" }),
         Decision::Deny => json!({ "decision": "deny", "reason": "The user denied this command." }),
         Decision::Terminal => json!({ "decision": "allow" }),
@@ -391,5 +429,24 @@ mod tests {
         assert_eq!(own_dialog_message(&input, "Claude"), "Wants File Explorer, Cap · answer in Claude");
         let none = json!({ "tool_name": "mcp__computer-use__request_access" });
         assert_eq!(own_dialog_message(&none, "Claude"), "Wants your computer · answer in Claude");
+    }
+
+    #[test]
+    fn approvals_drop_stale_session() {
+        let a = Approvals::default();
+        let card = |session: Option<&str>| {
+            let (tx, rx) = channel();
+            (Waiting { session: session.map(String::from), tx }, rx)
+        };
+        let (w1, rx1) = card(Some("Claude:s1"));
+        let (w2, rx2) = card(Some("Codex:s1")); // same id, other agent: kept
+        let (w3, rx3) = card(None);
+        a.waiting.lock().unwrap().extend([(1, w1), (2, w2), (3, w3)]);
+        a.drop_session("Claude:s1");
+        assert_eq!(rx1.try_recv(), Ok(Decision::Terminal));
+        assert!(rx2.try_recv().is_err() && rx3.try_recv().is_err());
+        assert_eq!(a.pending(), 2);
+        assert_eq!(session_key("Claude", &json!({ "session_id": "s1" })).as_deref(), Some("Claude:s1"));
+        assert_eq!(session_key("Claude", &json!({})), None);
     }
 }

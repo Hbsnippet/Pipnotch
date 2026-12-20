@@ -112,7 +112,7 @@ pub fn load(app: &AppHandle) {
         settings.tabs_configured = true;
     }
     apply_autostart(app, settings.launch_at_startup);
-    crate::hotkeys::apply(app, &settings.shortcuts);
+    crate::hotkeys::apply(app, &settings.shortcuts, &settings.hidden_tabs);
     *app.state::<SettingsState>().0.lock().unwrap() = settings;
 }
 
@@ -137,7 +137,7 @@ pub fn get_settings(app: AppHandle) -> Settings {
 #[tauri::command]
 pub fn set_settings(settings: Settings, app: AppHandle) -> Result<(), String> {
     apply_autostart(&app, settings.launch_at_startup);
-    crate::hotkeys::apply(&app, &settings.shortcuts);
+    crate::hotkeys::apply(&app, &settings.shortcuts, &settings.hidden_tabs);
     if let Some(path) = file(&app) {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;

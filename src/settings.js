@@ -221,22 +221,26 @@ const HOTKEYS = [
 ];
 const hkBox = document.getElementById("hotkeys");
 let recording = null; // action id while waiting for keys
-let failed = [];
+let failed = {}; // action → why it wasn't registered: "busy" or "letter" (hotkeys.rs)
+const HK_WHY = {
+  busy: "In use by another app: pick other keys",
+  letter: "Types a letter on your keyboard (AltGr): pick other keys",
+};
 function showHotkeys() {
   const map = settings.shortcuts || {};
   hkBox.innerHTML = HOTKEYS.map((h) => {
     const keys = map[h.id] || "";
     const box = recording === h.id ? '<span class="off">Press keys…</span>'
       : keys ? keys.split("+").map((k) => `<kbd>${k}</kbd>`).join("") : '<span class="off">Off</span>';
-    const bad = keys && failed.includes(h.id);
-    return `<div class="row static"><span><b>${h.label}</b><small class="${bad ? "bad" : ""}">${bad ? "In use by another app: pick other keys" : h.hint}</small></span>` +
+    const bad = keys && failed[h.id];
+    return `<div class="row static"><span><b>${h.label}</b><small class="${bad ? "bad" : ""}">${bad ? HK_WHY[bad] || HK_WHY.busy : h.hint}</small></span>` +
       `<button class="keys${recording === h.id ? " rec" : ""}" data-hk="${h.id}">${box}</button></div>`;
   }).join("");
   if (searchBox.value) runSearch();
 }
-// Ask Rust which shortcuts could not be registered (another app owns them).
+// Ask Rust which shortcuts could not be registered (another app owns them, or AltGr types with them).
 function refreshFailed() {
-  invoke("hotkey_status").then((f) => { failed = f || []; showHotkeys(); });
+  invoke("hotkey_status").then((f) => { failed = f || {}; showHotkeys(); });
 }
 hkBox.addEventListener("click", (e) => {
   const id = e.target.closest("[data-hk]")?.dataset.hk;

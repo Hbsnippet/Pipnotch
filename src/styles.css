@@ -394,7 +394,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   height: 72px; border: 0; border-radius: 14px; cursor: pointer;
   background: var(--card); color: var(--t1);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
-  font-family: inherit; padding: 0 2px; white-space: nowrap; letter-spacing: -0.1px;
+  font-weight: 600; font-size: 11.5px; font-family: inherit; padding: 0 2px; white-space: nowrap; letter-spacing: -0.1px;
 }
 .tool-grid button:hover { background: var(--s3); }
 .tool-grid svg { width: 24px; height: 24px; fill: var(--a1); overflow: visible; transition: transform 0.2s var(--soft); }
@@ -425,7 +425,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .tool-status.ok .ts-icon { color: var(--green); }
 .tool-status.err .ts-icon { color: var(--danger); }
 .tool-status button {
-  display: none; border: 0; cursor: pointer; font-family: inherit;
+  display: none; border: 0; cursor: pointer; font-weight: 600; font-size: 11.5px; font-family: inherit;
   color: var(--t1); background: var(--s3); border-radius: 999px; padding: 2px 9px;
 }
 .tool-status button:hover { background: var(--s4); }
@@ -466,7 +466,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .tm-left, .tm-right { display: contents; }
 .tm-kinds { grid-area: kinds; display: flex; gap: 4px; }
 .tm-kinds button, .tm-presets button {
-  border: 0; cursor: pointer; font-family: inherit;
+  border: 0; cursor: pointer; font-weight: 600; font-size: 11.5px; font-family: inherit;
   color: var(--text-dim); background: transparent; border-radius: 999px; padding: 3px 10px;
 }
 .tm-kinds button:hover, .tm-presets button:hover { color: var(--t1); }
@@ -501,7 +501,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .shots button {
   flex: 1; height: 75px; border: 0; border-radius: 19px; cursor: pointer; background: var(--s2); color: var(--t1);
   display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 9px; padding: 0 12px;
-  font-family: inherit; white-space: nowrap;
+  font-weight: 600; font-size: 12px; font-family: inherit; white-space: nowrap;
 }
 .shots button:hover { background: var(--s3); }
 .shots svg { width: 20px; height: 20px; fill: var(--a1); flex: none; }
@@ -514,7 +514,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .ss-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ss-text b { color: var(--t1); }
 .ss-show {
-  display: none; border: 0; cursor: pointer; font-family: inherit;
+  display: none; border: 0; cursor: pointer; font-weight: 600; font-size: 11.5px; font-family: inherit;
   color: var(--t1); background: var(--s3); border-radius: 999px; padding: 3px 11px; flex: none;
 }
 .ss-show:hover { background: var(--s4); }
@@ -763,7 +763,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .tasks { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px;
   background: var(--s1); border-radius: 14px; padding: 6px; min-width: 0; }
 .task-input { width: 100%; border: 0; outline: 0; border-radius: 9px; background: var(--s2);
-  color: var(--t1); font-family: inherit; padding: 6px 10px; }
+  color: var(--t1); font-weight: 500; font-size: 12px; font-family: inherit; padding: 6px 10px; }
 .task-input::placeholder { color: var(--t3); }
 .task-input:focus { background: var(--s3); }
 .task-list { flex: 1; min-height: 0; overflow-y: auto; }
@@ -874,7 +874,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 
 /* Notepad */
 .wn-text { flex: 1; min-height: 0; margin-top: 4px; resize: none; border: 0; outline: 0;
-  background: transparent; color: var(--t1); font-family: inherit; padding: 0; }
+  background: transparent; color: var(--t1); font-weight: 500; font-size: 11.5px; line-height: 1.4; font-family: inherit; padding: 0; }
 .wn-text::placeholder { color: var(--t3); }
 .wn-text::-webkit-scrollbar { width: 4px; }
 .wn-text::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg) 35%, transparent); border-radius: 2px; }
@@ -903,7 +903,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .wf-btns button { border: 0; cursor: pointer; border-radius: 999px; height: 26px;
   transition: transform 0.15s var(--soft), background 0.15s; }
 .wf-btns button:active { transform: scale(0.93); }
-.wf-go { flex: 1; background: var(--w); color: var(--a-ink); font-family: inherit; }
+.wf-go { flex: 1; background: var(--w); color: var(--a-ink); font-weight: 600; font-size: 11.5px; font-family: inherit; }
 .wf-reset { width: 26px; background: color-mix(in srgb, var(--fg) 20%, transparent); display: grid; place-items: center; color: var(--t1); }
 .wf-reset svg { width: 13px; height: 13px; fill: currentColor; }
 
@@ -923,7 +923,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .hm-empty { flex: 1; display: grid; place-content: center; text-align: center; gap: 8px;
   color: var(--text-dim); font-size: 12.5px; background: var(--s1); border-radius: 18px; }
 .hm-custom { border: 0; border-radius: 999px; padding: 6px 14px; margin-top: 8px; cursor: pointer;
-  background: var(--a1); color: var(--a-ink); font-family: inherit; }
+  background: var(--a1); color: var(--a-ink); font-weight: 600; font-size: 12px; font-family: inherit; }
 
 /* ---------- "Customise Home" picker (covers the row) ---------- */
 .hm-edit {
@@ -936,14 +936,14 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 #notch.hm-editing .hm-row { opacity: 0.15; }
 .he-head { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
 .he-count { color: var(--text-dim); font-size: 11px; margin-right: auto; }
-.he-head button { border: 0; border-radius: 999px; padding: 4px 11px; cursor: pointer; font-family: inherit; }
+.he-head button { border: 0; border-radius: 999px; padding: 4px 11px; cursor: pointer; font-weight: 600; font-size: 11px; font-family: inherit; }
 .he-reset { background: var(--s3); color: var(--t15); }
 .he-done { background: var(--a1); color: var(--a-ink); }
 .he-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; flex: 1; }
 .he-grid button {
   position: relative; border: 0; border-radius: 12px; background: var(--s2); color: var(--t15); cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  font-family: inherit; box-shadow: inset 0 0 0 1.5px transparent;
+  font-weight: 500; font-size: 10.5px; font-family: inherit; box-shadow: inset 0 0 0 1.5px transparent;
   transition: background 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s var(--soft);
 }
 .he-grid button:hover { background: var(--s3); }
@@ -968,7 +968,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 }
 .ctx.show { opacity: 1; transform: none; pointer-events: auto; }
 .ctx button { display: flex; align-items: center; gap: 9px; border: 0; background: transparent; color: var(--t1);
-  font-family: inherit; padding: 7px 9px; border-radius: 10px; cursor: pointer; text-align: left; }
+  font-weight: 500; font-size: 12.5px; font-family: inherit; padding: 7px 9px; border-radius: 10px; cursor: pointer; text-align: left; }
 .ctx button:hover { background: var(--s4); }
 .ctx svg { width: 15px; height: 15px; flex: none; }
 .ctx .ctx-quit { color: var(--danger); border-top: 1px solid color-mix(in srgb, var(--fg) 6%, transparent); border-radius: 0 0 10px 10px; }
