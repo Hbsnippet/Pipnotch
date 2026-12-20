@@ -97,6 +97,15 @@ with sync_playwright() as playwright:
     transition("phone", 460, 196)
     transition("capture", 460, 164)
     transition("usage", 460, 200)
+    # Agents tab: 158 tall with no sessions, 206 with sessions (renderAgents).
+    transition("agents", 460, 158)
+    page.evaluate("""() => { const t = Date.now(); agents.list = [{ key: "Claude:1", agent: "Claude",
+      folder: "notchy", prompt: "x", step: "Edit a.rs", steps: ["Read b.rs"], state: "working",
+      since: t, until: 0, updated: t, added: 1, removed: 0 }]; render(); }""")
+    page.wait_for_timeout(600)
+    assert page.evaluate("hit").get("h") == 206 + 8, page.evaluate("hit")
+    page.evaluate("agents.list = []; render()")
+    page.wait_for_timeout(600)
     sample("clip", 75)
     sample("media", 65)
     sample("clip", 80)

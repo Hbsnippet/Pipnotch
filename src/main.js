@@ -1649,10 +1649,16 @@ function renderAgents(m) {
   // else the first working one, else the newest.
   const sel = rows.find((a) => a.key === agents.sel)
     || rows.find((a) => a.state === "waiting") || rows.find((a) => a.state === "working") || rows[0];
-  // Rebuild only when something visible changed (render() runs on every hover/tick).
+  // Rebuild only when something visible changed (render() runs on every hover/tick). The
+  // running time is NOT in the key: rebuilding every second restarted the spinner and the
+  // pulsing dots (a visible hitch), so the 1 s tick only rewrites the time text below.
   const key = JSON.stringify([sel?.key, rows.map((a) => [a.key, a.state, a.step, a.steps, a.prompt, a.folder,
-    a.added, a.removed, a.state === "working" || a.state === "waiting" ? agentElapsed(a) : a.until])]);
-  if (key === agents.key) return;
+    a.added, a.removed, a.until])]);
+  if (key === agents.key) {
+    const el = $(".ag-elapsed");
+    if (el && sel && sel.state !== "idle") el.textContent = agentElapsed(sel);
+    return;
+  }
   agents.key = key;
   const view = $(".view.agents");
   view.classList.toggle("empty", !rows.length);
@@ -1672,7 +1678,7 @@ function renderAgents(m) {
   // Right: the live card. Earlier steps are ticked off, the current one spins (or asks).
   const a = sel;
   const lines = a.added || a.removed ? `<span class="ag-lines">+${a.added} −${a.removed}</span>` : "";
-  const time = a.state === "idle" ? "" : ` · ${agentElapsed(a)}`;
+  const time = a.state === "idle" ? "" : ` · <span class="ag-elapsed">${agentElapsed(a)}</span>`;
   const nowIcon = { working: `<span class="ag-spin"></span>`, waiting: `<span class="ag-ask">!</span>`,
     done: `<span class="ag-ok"></span>`, idle: `<span class="ag-dot"></span>` }[a.state] || "";
   const nowText = a.state === "waiting" ? `Needs you: ${a.step}` : a.step;
