@@ -54,6 +54,11 @@ _Last updated 2026-12-21 (owner approved: battery-bolt, sorbet-default-tabs, log
 - Phone task sync like the Mac rival (Apple Reminders) is not doable on Windows; our LAN
   phone upload already covers "drop from phone".
 
+## No bolt in the resting pill (2026-12-21, branch `claude/pill-no-bolt`)
+- Owner found the always-on bolt in the closed pill annoying: removed (`.idle-bolt` svg, CSS,
+  `is-charging` class; pill stays 110 px). Kept: plug-in "Charging 64%" pop-up, header battery
+  bolt and Home widget bolt while plugged in. Checked in Chromium.
+
 ## Plugged-in bolt (2026-12-20)
 - Owner: at 100% with the charger in, the bolt vanished (Windows stops "charging" when full).
   Now the bolt (pill, header, Home battery widget) follows `plugged`; the charging colours and
