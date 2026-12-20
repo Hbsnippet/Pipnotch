@@ -1233,7 +1233,6 @@ img[src="record.svg"].art, .wm-art[src="record.svg"] { background: var(--a-soft)
      aren't drawn, so this costs no extra memory while closed. */
   will-change: opacity;
 }
-.header { will-change: opacity; }
 .view.home    { --vw: 460px; --vh: var(--home-height, 244px); }
 .view.big     { --vw: 460px; --vh: var(--ex-h, 140px); }
 .view.tools   { --vw: 460px; --vh: var(--tl-h, 164px); }
@@ -1244,9 +1243,15 @@ img[src="record.svg"].art, .wm-art[src="record.svg"] { background: var(--a-soft)
 .view.phone   { --vw: 460px; --vh: 196px; }
 .view.usage   { --vw: 460px; --vh: var(--us-h, 200px); }
 .view.ask     { --vw: 480px; --vh: 124px; }
-/* The tab header is shared (460 px, 530 on Clip): main.js sets --hw when a big tab opens,
-   and leaves it alone while closing, so it doesn't jump while it fades out. */
-.header { left: 50%; right: auto; width: var(--hw, 460px); margin-left: calc(var(--hw, 460px) / -2); }
+/* The tab header is shared by all big tabs (460 px wide, 530 on Clip).
+   v0.15.1 (owner: "the navbar jitters when I switch Clip ↔ AI usage"): it used to jump to
+   the new tab's width at once, so the date and the battery/gear leapt 35 px while the pill
+   slid. Now it follows the pill's real width (100%), so its two ends glide WITH the pill
+   edges, but never gets narrower than 460 px: while opening from / closing to the small
+   pill it stays full-size and is just uncovered/covered (no squashed layout). Centred with
+   translate so the tab icons in the middle never move. No GPU layer of its own (its size
+   changes during the animation, a layer would be re-made every frame). */
+.header { left: 50%; right: auto; width: 100%; min-width: 460px; transform: translateX(-50%); }
 
 /* App start: the pill eases in from a smaller, see-through capsule instead of just
    appearing (html.intro is removed by main.js after it played). Uses the separate

@@ -1077,3 +1077,8 @@ I click Settings", "all motion even if Windows animations are off", "waves synce
 - NOT verified (owner's PC, needed!): smoothness; that clicks still pass through the empty area
   next to the notch and work on it (new click-through code); Settings comes to the front.
   If clicks break: revert `guard::set_clickable` to `window.set_ignore_cursor_events(!on)`.
+- v0.15.1 (owner: "navbar jitters when switching Clip ↔ AI usage"): the header jumped to the new
+  tab's width at once (date + battery/gear leapt 35 px while the pill slid). Now `.header` is
+  `width: 100%; min-width: 460px`, centred with translate: its ends glide with the pill, the tab
+  icons never move. `--hw` removed. Measured per frame in Chromium: date/gear move smoothly,
+  icons fixed. NOT verified on the owner's PC.

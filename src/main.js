@@ -214,9 +214,6 @@ function render() {
     lastMode = m;
     lastRect = SIZES[m].join();
     const [w, h] = SIZES[m];
-    // Smooth open (styles.css "Smooth open/close"): the shared tab header gets the width
-    // of the big tab now opening; while closing it keeps its old width.
-    if (h >= 100 && m !== "approval") notch.style.setProperty("--hw", w + "px");
     // Tell Rust which rectangle is "the notch" (hover + the window's clickable/drawn
     // area). Height/width themselves come from the CSS class (animated there).
     // Island look: the pill floats TOP px below the screen edge, but the hover area
