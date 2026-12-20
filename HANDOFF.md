@@ -1,6 +1,14 @@
 # Handoff
 
-_Last updated 2026-12-20: browser sign-in on branch claude/browser-login (not merged). Before that, 2026-12-21: battery-bolt, sorbet-default-tabs, logo-cleanup and agents-tab merged to main._
+_Last updated 2026-12-21 (owner approved: browser-login, pill-no-bolt, smoothness merged to main)_
+
+## Merged to main (2026-12-21, second batch, owner said "approve all three")
+- browser-login (Claude/Codex Connect via `claude auth login` / `codex login` in the normal
+  browser), pill-no-bolt, smoothness. Checked on merged main: 41 Rust tests, themes + motion
+  tests, 25 demos × 3 themes no errors, Windows cargo check.
+- Owner to test on Windows: Reconnect → browser → Google → LIVE (Claude and Codex); no bolt in
+  the small pill; Agents spinner smooth.
+- NEXT idea: reply from the notch in the Agents card (see earlier notes). Fresh session.
 
 ## Browser sign-in for Claude + Codex (2026-12-20, branch `claude/browser-login`, NOT merged)
 - Owner's problem: Claude "Reconnect" opened Notchy's own window (typing email + code; Google
