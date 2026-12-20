@@ -45,6 +45,7 @@ const OPTIONAL_TABS = [
   { id: "capture", label: "Capture · screenshot, snip and record" },
   { id: "phone", label: "Phone" },
   { id: "usage", label: "AI usage" },
+  { id: "agents", label: "Agents · live coding agents" },
   { id: "tools", label: "Convert" },
 ];
 

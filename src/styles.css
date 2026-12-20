@@ -88,6 +88,8 @@ body { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.26)); }
 #notch.phone .phone,
 #notch.usage .usage,
 #notch.usage .header,
+#notch.agents .agents,
+#notch.agents .header,
 #notch.expanded .header,
 #notch.clip .header,
 #notch.phone .header,
@@ -256,6 +258,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   transition: color 0.15s, background-color 0.15s, box-shadow 0.15s;
 }
 .tabs svg { width: 14px; height: 14px; }
+.tabs.many button { width: 23px; } /* all 10 tabs on (buildShortcuts in clip.js) */
 /* Hover tip with the tab's name, drawn just under the icon (inside the notch). */
 .tabs button::after {
   content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%;
@@ -274,6 +277,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 #notch.capture .tabs [data-tab="capture"],
 #notch.clip .tabs [data-tab="clip"],
 #notch.phone .tabs [data-tab="phone"],
+#notch.agents .tabs [data-tab="agents"],
 #notch.usage .tabs [data-tab="usage"] { background: var(--s4); color: var(--t1); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent); }
 
 /* ---------- Expanded: Media tab ---------- */
@@ -652,6 +656,37 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .us-val b { color: var(--t1); font-weight: 700; }
 .us-none { font-size: 10.5px; color: var(--text-dim); }
 .us-hint { font-size: 9.5px; color: var(--t3); margin-top: 1px; }
+/* ---------- Agents tab (renderAgents in main.js) ---------- */
+.view.agents { padding: 42px 14px 10px; }
+.ag-list { display: flex; flex-direction: column; gap: 6px; max-height: 144px; overflow-y: auto; scrollbar-width: none; }
+.ag-row {
+  --st: var(--t3);
+  display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 10px;
+  flex: none; height: 40px; padding: 0 12px; border-radius: 13px;
+  background: var(--card); border: 1px solid var(--hair);
+}
+.ag-row[data-state="working"] { --st: var(--a1); }
+.ag-row[data-state="waiting"] { --st: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.ag-row .us-buddy { animation: none; }
+.ag-row[data-state="working"] .us-buddy { animation: us-bob 0.7s ease-in-out infinite; }
+.ag-text { min-width: 0; }
+.ag-text .us-name { min-width: 0; }
+.ag-title { overflow: hidden; text-overflow: ellipsis; }
+.ag-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--st); flex: none; }
+.ag-row[data-state="working"] .ag-dot, .ag-row[data-state="waiting"] .ag-dot { animation: ph-pulse 1.6s ease-in-out infinite; }
+.ag-state { color: var(--st); font-weight: 600; }
+.ag-row[data-state="done"] .ag-state, .ag-row[data-state="idle"] .ag-state { color: var(--text-dim); }
+.ag-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.ag-time { color: var(--t1); font-weight: 600; }
+.ag-lines { display: flex; gap: 5px; font-size: 10px; font-weight: 600; }
+.ag-lines b { color: var(--a2); font-weight: 600; }
+.ag-lines i { color: var(--danger); font-style: normal; }
+.ag-empty { height: 104px; }
+/* small dot on the tab icon while an agent works (like .needs on AI usage) */
+.tabs [data-tab="agents"].live::before {
+  content: ""; position: absolute; top: 2px; right: 5px; width: 5px; height: 5px;
+  border-radius: 50%; background: var(--a1); animation: ph-pulse 1.6s ease-in-out infinite;
+}
 .us-foot { font-size: 9.5px; color: var(--t3); text-align: center; margin-top: auto;
   display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 18px; }
 /* Setup screen ("See your real limits"): one row per account + Connect button. */
@@ -683,7 +718,7 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .view * { animation-play-state: paused !important; }
 #notch:is(.line,.idle,.playing,.alert,.charge,.counting) .view.compact *,
 #notch.expanded .big *, #notch.tools .tools *,
-#notch.home .home *, #notch.timer .timer *, #notch.clip .clip *, #notch.phone .phone *, #notch.usage .usage *,
+#notch.home .home *, #notch.timer .timer *, #notch.clip .clip *, #notch.phone .phone *, #notch.usage .usage *, #notch.agents .agents *,
 #notch.approval .ask *, #notch.quick .quick *, #notch.capture .capture *, .header * { animation-play-state: running !important; }
 
 /* Buttons: a soft press, a gentle hover. */
@@ -1081,7 +1116,7 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
    Two layers of tiny dots that slide down with `transform` only (cheap). Each layer moves
    exactly a few tiles, so the loop is seamless. */
 .snow { display: none; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-[data-theme="frost"].snow-on #notch:is(.home, .expanded, .timer, .clip, .phone, .usage, .tools) .snow { display: block; }
+[data-theme="frost"].snow-on #notch:is(.home, .expanded, .timer, .clip, .phone, .usage, .agents, .tools) .snow { display: block; }
 .snow::before, .snow::after {
   content: ""; position: absolute; left: 0; right: 0; top: -240px; bottom: 0;
   background-image:

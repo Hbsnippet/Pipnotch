@@ -6,6 +6,8 @@
 //!   Notification      -> POST /notify      (Claude is waiting for you)
 //!   Stop              -> POST /stop        (Claude finished its turn)
 //!   status line       -> POST /statusline  (plan limits for the AI usage tab)
+//!   SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, SessionEnd
+//!                     -> POST /event       (live Agents tab, agents.rs; never blocks)
 //! Codex CLI (codex_hooks.rs, curl): /codex/permission, /codex/stop. Same reply format,
 //! but no "Always" (Codex rejects it).
 //! Antigravity (antigravity_hooks.rs, runs `notchy.exe --agy-hook`): /agy/pretool, /agy/stop.
@@ -139,11 +141,23 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
     let reply: Option<Value> = match (is_post, path.as_str()) {
         (true, "/permission") => permission(&app, &input, "Claude"),
         (true, "/codex/permission") => permission(&app, &input, "Codex"),
+        // Live Agents tab. Answer at once with an empty body = "no opinion": this hook must
+        // never block Claude or decide a permission (PreToolUse comes through here too).
+        (true, "/event") => {
+            if let Some(key) = session_key("Claude", &input) {
+                let event = input["hook_event_name"].as_str().unwrap_or("");
+                crate::agents::update(&app, &key, "Claude", event, &input);
+            }
+            None
+        }
         (true, "/agy/pretool") => Some(agy_pretool(&app, &input)),
         (true, "/agy/stop") => {
             // Stop also fires while background commands still run (fullyIdle false):
             // only a fully idle agent is really "finished".
             if input["fullyIdle"].as_bool() != Some(false) {
+                let cwd = agy_cwd(&input);
+                let key = crate::agents::folder_key("Antigravity", &cwd);
+                crate::agents::update(&app, &key, "Antigravity", "Stop", &cwd);
                 let _ = app.emit("claude-alert", json!({
                     "kind": "done",
                     "project": project_name(&agy_cwd(&input), "Antigravity"),
@@ -154,6 +168,9 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
         }
         (true, "/notify") => {
             let msg = input["message"].as_str().unwrap_or("Claude needs you").to_string();
+            if let Some(key) = session_key("Claude", &input) {
+                crate::agents::update(&app, &key, "Claude", "Notification", &input);
+            }
             let _ = app.emit("claude-alert", json!({
                 "kind": "waiting",
                 "project": project_name(&input, "Claude"),
@@ -166,6 +183,7 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
             // The turn is over: any card still open for it was abandoned.
             if let Some(key) = session_key(agent, &input) {
                 app.state::<Approvals>().drop_session(&key);
+                crate::agents::update(&app, &key, agent, "Stop", &input);
             }
             let _ = app.emit("claude-alert", json!({
                 "kind": "done",
@@ -240,6 +258,11 @@ fn own_dialog_message(input: &Value, agent: &str) -> String {
 
 fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     let tool = input["tool_name"].as_str().unwrap_or("");
+    // Agents tab: this session now waits for you (Codex only tells us this much).
+    let key = session_key(agent, input);
+    if let Some(k) = &key {
+        crate::agents::update(app, k, agent, "PermissionRequest", input);
+    }
     if needs_own_dialog(tool) {
         // Empty reply = "no decision": the Claude app shows its own dialog as usual.
         let _ = app.emit("claude-alert", json!({
@@ -254,7 +277,11 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     let suggestions = input["permission_suggestions"].as_array().cloned().unwrap_or_default();
     let decision = ask(app, agent, project_name(input, agent),
         input["tool_name"].as_str().unwrap_or("Tool"), summarize(input), !suggestions.is_empty(),
-        session_key(agent, input));
+        key.clone());
+    // Answered in the notch: the agent carries on (Terminal = still waiting there).
+    if let (Some(k), true) = (&key, decision != Decision::Terminal) {
+        crate::agents::update(app, k, agent, "PermissionDone", input);
+    }
 
     let decision_json = match decision {
         Decision::Allow => json!({ "behavior": "allow" }),
@@ -319,9 +346,19 @@ fn agy_pretool(app: &AppHandle, input: &Value) -> Value {
     let cmd = args["CommandLine"].as_str().or_else(|| args["command"].as_str()).unwrap_or("");
     // Reuse the Claude summary code ("Run: npm test", one line, max 120 chars).
     let summary = summarize(&json!({ "tool_name": "Bash", "tool_input": { "command": cmd } }));
-    let project = project_name(&agy_cwd(input), "Antigravity");
+    let cwd = agy_cwd(input);
+    let project = project_name(&cwd, "Antigravity");
+    // Agents tab: no session id from Antigravity, so one row per folder.
+    let key = crate::agents::folder_key("Antigravity", &cwd);
+    let mut step = json!({ "tool_name": "Bash", "tool_input": { "command": cmd } });
+    step["cwd"] = cwd["cwd"].clone();
+    crate::agents::update(app, &key, "Antigravity", "PermissionRequest", &step);
     // No session id from Antigravity, so its cards only close by click or timeout.
-    match ask(app, "Antigravity", project, "run_command", summary, false, None) {
+    let decision = ask(app, "Antigravity", project, "run_command", summary, false, None);
+    if decision != Decision::Terminal {
+        crate::agents::update(app, &key, "Antigravity", "PermissionDone", &cwd);
+    }
+    match decision {
         Decision::Allow | Decision::Always => json!({ "decision": "auto_approve" }),
         Decision::Deny => json!({ "decision": "deny", "reason": "The user denied this command." }),
         Decision::Terminal => json!({ "decision": "allow" }),
@@ -370,8 +407,8 @@ fn project_name(input: &Value, agent: &str) -> String {
     }
 }
 
-/// Turn the tool call into one readable line.
-fn summarize(input: &Value) -> String {
+/// Turn the tool call into one readable line (approval cards + Agents tab steps).
+pub(crate) fn summarize(input: &Value) -> String {
     let tool = input["tool_name"].as_str().unwrap_or("");
     let ti = &input["tool_input"];
     let s = |k: &str| ti[k].as_str().unwrap_or("").to_string();
@@ -388,6 +425,12 @@ fn summarize(input: &Value) -> String {
         "Read" => format!("Read {}", file("file_path")),
         "WebFetch" => format!("Open {}", s("url")),
         "WebSearch" => format!("Search: {}", s("query")),
+        "Grep" => format!("Search: {}", s("pattern")),
+        "Glob" => format!("Find files: {}", s("pattern")),
+        "Task" | "Agent" => format!("Subagent: {}", s("description")),
+        "TodoWrite" => "Update to-do list".into(),
+        // "mcp__github__create_issue" -> "create_issue"
+        _ if tool.starts_with("mcp__") => tool.rsplit("__").next().unwrap_or(tool).to_string(),
         _ => tool.to_string(),
     };
     // Keep it to one line in the notch.

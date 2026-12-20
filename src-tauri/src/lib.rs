@@ -1,6 +1,7 @@
 mod antigravity_hooks;
 mod audio_level;
 mod hotkeys;
+mod agents;
 mod approvals;
 mod claude_hooks;
 mod codex_hooks;
@@ -70,6 +71,7 @@ pub fn run() {
             artwork::cover_search,
             media::media_control,
             approvals::resolve_approval,
+            agents::agents_list,
             guard::ready,
             guard::set_typing,
             settings::get_settings,
