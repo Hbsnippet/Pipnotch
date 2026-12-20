@@ -114,7 +114,7 @@ with sync_playwright() as playwright:
 
     # Each compact variant must keep its own contents while fading.
     for setup, width in [
-        ("events.power({charging:true, plugged:true, percent:55})", 122),
+        ("events.power({charging:true, plugged:true, percent:55})", 110),  # no bolt in the resting pill any more
         ("events.power(null); events.power({charging:true, plugged:true, percent:55})", 178),
         ("events.power(null); events.media({...state.media, playing:true})", 200),
     ]:
