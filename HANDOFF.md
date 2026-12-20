@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-20 (v0.16 merged; cloud-session pop-up researched, waiting for owner's pick A/B/C)_
+_Last updated: 2026-12-20 (v0.16 merged; cloud-session pop-up postponed to official launch; no open task)_
 
 ## Done
 ### v0.1
@@ -1121,3 +1121,5 @@ I click Settings", "all motion even if Windows animations are off", "waves synce
      wpndatabase.db, SQLite) every ~2 s, pick rows from the Claude app, pop the text. Works with
      no identity, but the format is undocumented (could change in a Windows update) + adds SQLite.
   C) Skip it. Nothing coded yet.
+  DECIDED (owner, 2026-12-20): SKIP for now; revisit at the official launch (signed release →
+  option A becomes easy). Nothing coded.
