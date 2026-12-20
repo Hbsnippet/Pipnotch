@@ -18,6 +18,10 @@ _Last updated 2026-12-21 (anti-shake: pill width is now a clip mask, Windows che
   Phone, Capture, Convert are hidden (behind the grid button). Existing users keep their choice.
 - Checked: `python tests/themes.py`, Windows `cargo check`, Chromium screenshot.
 - NEXT: design samples (pictures only) for Agents + AI usage tabs, rival-inspired; owner picks.
+## Old "N" logo removed (2026-12-21, branch `claude/logo-cleanup`)
+- `src/notchy.svg` (Settings page, bottom-left brand mark) was the old teal "N"; now a copy of
+  `design/logo/logo.svg` (sunset waves + Pip). Tray/app/installer icons already used the new one.
+  If the logo changes again: copy logo.svg over src/notchy.svg and re-render src-tauri/icons.
 
 ## Side bubble (2026-12-21)
 - When the timer AND stopwatch both run, the small "counting" pill shows the timer and a
