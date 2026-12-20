@@ -4,6 +4,7 @@ _Last updated 2026-12-21 (anti-shake: pill width is now a clip mask, Windows che
 
 ## Competitor research (2026-12-20)
 - Owner sent recordings of two rival notch sites. Notes: `design/research/competitors-2026-12.md`.
+- NEXT SESSION prompt: `design/prompts/05-agents-live.md` (live Agents view).
 - Biggest gap: a LIVE agents view (each step, lines changed, tokens, reply from notch). Both
   rivals sell it as their headline. Proposed as the next feature; waiting for owner's OK.
 - Phone task sync like the Mac rival (Apple Reminders) is not doable on Windows; our LAN
