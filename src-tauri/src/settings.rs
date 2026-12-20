@@ -43,7 +43,7 @@ pub struct Settings {
     pub live_activities: bool,
     /// Show synced lyrics (asks lrclib.net with the song title + artist).
     pub lyrics: bool,
-    /// Colour theme (src/themes/): graphite, frost, champagne or sorbet.
+    /// Colour theme (src/themes/): sorbet (default), frost or champagne.
     pub theme: String,
     /// Soft snowfall in the open notch (only with the Frost theme).
     pub snow: bool,
@@ -74,10 +74,12 @@ impl Default for Settings {
             notch_tools: ["images", "merge", "compress", "rotate"].map(String::from).to_vec(),
             home_widgets: ["music", "stats"].map(String::from).to_vec(),
             tabs_configured: false,
-            hidden_tabs: ["phone", "usage", "tools", "capture"].map(String::from).to_vec(),
+            // New installs show Home, Music, Timer, Clip, AI usage (+ Agents on that branch);
+            // the rest sit behind the grid button until the user turns them on (owner, 2026-12-21).
+            hidden_tabs: ["phone", "tools", "capture"].map(String::from).to_vec(),
             live_activities: true,
             lyrics: true,
-            theme: "graphite".into(),
+            theme: "sorbet".into(),
             snow: true,
             companion: "pip".into(),
             shortcuts: crate::hotkeys::defaults(),
@@ -98,13 +100,14 @@ pub fn load(app: &AppHandle) {
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
-    // The Ember theme was removed (design pack 02): people who had it get Graphite.
-    if settings.theme == "ember" {
-        settings.theme = "graphite".into();
+    // Removed themes: Ember (design pack 02) and Graphite (owner, 2026-12-21). People who had
+    // either one get Sorbet, the default.
+    if settings.theme == "ember" || settings.theme == "graphite" {
+        settings.theme = "sorbet".into();
     }
     // Older settings had every tab visible by default. Keep explicit opt-outs.
     if !settings.tabs_configured {
-        for id in ["phone", "usage", "tools", "capture"] {
+        for id in ["phone", "tools", "capture"] {
             if !settings.hidden_tabs.iter().any(|tab| tab == id) {
                 settings.hidden_tabs.push(id.into());
             }

@@ -98,7 +98,7 @@ function applySettings(s) {
   render();
 }
 // Theme (theme.css): one attribute on <html> swaps every colour. Unknown names fall back
-// to Graphite so an old or hand-edited settings file can't leave the notch unstyled.
+// to Sorbet (the default) so an old or hand-edited settings file can't leave the notch unstyled.
 function applyTheme(s) {
   const root = document.documentElement;
   root.dataset.theme = themeId(s.theme); // src/themes/index.js
@@ -1609,7 +1609,7 @@ function escapeHtml(s) {
 // in home.js) to see each state without running the app.
 const params = new URLSearchParams(location.search);
 const demo = params.get("demo");
-// ?theme=graphite|frost|champagne|sorbet (+ &snow=0, &companion=octo) previews a theme without Rust.
+// ?theme=frost|champagne|sorbet (+ &snow=0, &companion=octo) previews a theme without Rust.
 if (!tauri && params.get("theme")) {
   applyTheme({ theme: params.get("theme"), snow: params.get("snow") !== "0", companion: params.get("companion") });
 }

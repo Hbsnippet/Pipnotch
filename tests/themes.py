@@ -2,7 +2,7 @@
 
 - every theme in src/themes/index.js sets every token in src/themes/tokens.js
 - Sorbet also sets its card tokens, its fonts load from the app (no CDN), cards use dark ink
-- a saved theme that no longer exists (e.g. the removed "ember") falls back to graphite
+- a saved theme that no longer exists (e.g. the removed "ember") falls back to sorbet (the default)
 """
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -33,7 +33,7 @@ with sync_playwright() as playwright:
     page.goto(f"{base}/index.html?demo=home")
     page.add_script_tag(url=f"{base}/themes/tokens.js")
     themes = page.evaluate("THEME_IDS")
-    assert themes == ["graphite", "frost", "champagne", "sorbet"], themes
+    assert themes == ["frost", "champagne", "sorbet"], themes
     for theme in themes:
         missing = page.evaluate("""(t) => {
           document.documentElement.dataset.theme = t;
@@ -43,7 +43,7 @@ with sync_playwright() as playwright:
         }""", theme)
         assert not missing, f"{theme} is missing {missing}"
 
-    assert page.evaluate('themeId("ember")') == "graphite"
+    assert page.evaluate('themeId("ember")') == "sorbet"
 
     page.goto(f"{base}/index.html?demo=home&theme=sorbet")
     page.wait_for_timeout(500)
@@ -55,7 +55,7 @@ with sync_playwright() as playwright:
     assert "Doto" in page.evaluate("getComputedStyle(document.querySelector('.tm-display')).fontFamily")
 
     # Companions: 13, unknown/old ids become Pip, the resting pill shows one, picker saves a pick.
-    page.goto(f"{base}/index.html?demo=idle&theme=graphite&companion=ghost")
+    page.goto(f"{base}/index.html?demo=idle&theme=frost&companion=ghost")
     page.wait_for_timeout(300)
     assert page.evaluate("COMPANIONS.length") == 13
     assert page.evaluate("document.querySelector('.companion-wrap').dataset.id") == "pip"

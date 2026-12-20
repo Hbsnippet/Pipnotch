@@ -160,7 +160,7 @@ invoke("get_settings").then((s) => {
 });
 // A fresh copy of the defaults (widgets.js). ?theme=... previews a theme in the browser.
 const defaults = () => structuredClone({ ...DEFAULT_SETTINGS,
-  theme: new URLSearchParams(location.search).get("theme") || "graphite" });
+  theme: new URLSearchParams(location.search).get("theme") || "sorbet" });
 function showAll() {
   show();
   showPicks();
