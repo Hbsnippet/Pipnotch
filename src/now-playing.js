@@ -79,21 +79,33 @@ function showPhrase(song, line, next, time) {
 }
 
 // Filled waves above a solid played segment, as in the supplied phone clip.
-// Each crest moves independently and tapers to zero at both ends.
-function ribbon(t, amplitude, phase) {
-  const peak = 50 + 21 * Math.sin(t * 2.8 + phase);
-  const height = 10 - amplitude * (.78 + .22 * Math.sin(t * 5 + phase));
-  const shoulder = 10 - amplitude * (.25 + .2 * Math.cos(t * 3 - phase));
-  return `M0 10 C12 10 ${peak - 22} ${shoulder} ${peak - 17} ${shoulder}
-    C${peak - 10} ${shoulder} ${peak - 9} ${height} ${peak} ${height}
-    C${peak + 12} ${height} ${peak + 18} 10 100 10 Z`;
+// Several soft crests (~26 px apart) roll toward the playhead like a ripple, each one
+// swelling and settling a little on its own. They taper to zero at both ends.
+// px = width of the played part in pixels, so the crest spacing stays the same
+// whatever the song position (the SVG itself is stretched to that width).
+function ribbon(t, amplitude, phase, px, spacing, speed) {
+  const waves = Math.max(1, px / spacing);
+  const k = (waves * 2 * Math.PI) / 100; // radians per viewBox unit
+  const edge = Math.min(40, (14 / Math.max(px, 1)) * 100); // ~14 px fade at each end
+  const step = Math.max(0.4, 100 / (waves * 16)); // ~16 points per crest
+  let d = "M0 10";
+  for (let x = 0; ; x += step) {
+    if (x > 100) x = 100;
+    const env = Math.min(1, x / edge, (100 - x) / edge);
+    const swell = 0.72 + 0.28 * Math.sin(t * 1.3 + x * 0.09 + phase);
+    const crest = 0.5 + 0.5 * Math.sin(k * x - t * speed + phase);
+    d += ` L${x.toFixed(2)} ${(10 - amplitude * env * env * swell * crest).toFixed(2)}`;
+    if (x === 100) break;
+  }
+  return d + " L100 10 Z";
 }
 
-let progressTrack = null, lastFrame = 0, lastFraction = undefined, amplitude = 0;
+let progressTrack = null, trackWidth = 0, lastFrame = 0, lastFraction = undefined, amplitude = 0;
 function selectProgress(view) {
   const track = view === "expanded" ? $(".progress") : view === "home" ? $(".wm-bar") : null;
   if (progressTrack === track) return;
   progressTrack = track;
+  trackWidth = 0;
   lastFraction = undefined;
   if (track && !track.firstChild) {
     track.innerHTML = '<div class="elapsed"><svg viewBox="0 0 100 10" preserveAspectRatio="none"><path/><path/></svg></div>';
@@ -113,11 +125,16 @@ function paintProgress(now, fraction, playing, loudness) {
   }
   // Ease the crest down to the flat line on pause. No movement for live
   // streams without a duration or when the playhead reaches the end.
+  // A little taller than before (owner: "just a lil more").
   const target = moving
-    ? (2 + 7 * loudness) * Math.min(1, fraction * 6) : 0;
+    ? Math.min(10, 2.6 + 7.4 * loudness) * Math.min(1, fraction * 6) : 0;
   amplitude += (target - amplitude) * (target > amplitude ? .48 : .3);
   if (amplitude < .08) amplitude = 0;
   const svg = progressTrack.firstElementChild.firstElementChild;
-  svg.firstChild.setAttribute("d", amplitude ? ribbon(now / 1000, amplitude, 0) : "");
-  svg.lastChild.setAttribute("d", amplitude ? ribbon(now / 1000, amplitude * .8, 2.7) : "");
+  if (!trackWidth) trackWidth = progressTrack.clientWidth; // 0 while hidden: read again
+  const px = trackWidth * (fraction || 0), t = now / 1000;
+  // Two layers with different spacing and speed: where they cross, crests grow and
+  // shrink, so the ripple never looks like a fixed pattern sliding along.
+  svg.firstChild.setAttribute("d", amplitude ? ribbon(t, amplitude, 0, px, 26, 3.2) : "");
+  svg.lastChild.setAttribute("d", amplitude ? ribbon(t, amplitude * .78, 2.7, px, 19, 4.4) : "");
 }

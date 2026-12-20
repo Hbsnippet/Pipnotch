@@ -56,6 +56,8 @@ html, body {
 }
 #notch.playing  { width: var(--playing-width); }
 #notch.alert    { width: 290px; }
+#notch:is(.idle,.line) { width: var(--idle-w, 110px); } /* 122 while charging (bolt) */
+#notch.charge   { width: 178px; }
 #notch.home     { width: 460px; height: var(--home-height, 244px); --r: 36px; } /* Home tab: widgets */
 #notch.expanded { width: 460px; height: var(--ex-h, 140px); --r: 36px; } /* 176 with lyrics */
 #notch.tools    { width: 460px; height: var(--tl-h, 164px); --r: 36px; } /* set by main.js */
@@ -81,6 +83,7 @@ html, body {
 #notch.idle .compact,
 #notch.playing .compact,
 #notch.alert .compact,
+#notch.charge .compact,
 #notch.expanded .big,
 #notch.counting .compact,
 #notch.tools .tools,
@@ -119,7 +122,9 @@ html, body {
 }
 /* Little Companion (design pack 04): one of 13 (companions.js), motion in companion-motion.css.
    The slot keeps its old 34 × 24 size so the resting pill and the clock don't move. */
-.companion-wrap, .phrase { display: none; }
+/* #notch in front: companion-motion.css (loaded later) sets display:inline-block on every
+   .companion-wrap, which made the companion show up in the music pill too. Music = cover only. */
+#notch .companion-wrap, .phrase { display: none; }
 #notch:is(.idle,.line) .compact { padding: 0 7px; gap: 6px; }
 #notch:is(.idle,.line) .companion-wrap { display: grid; place-items: center; flex: none;
   width: 34px; height: 24px; --companion-size: 22px; }
@@ -128,6 +133,49 @@ html, body {
    display:none already stops it; this also covers the moments in between. */
 #notch:not(.idle):not(.line) .companion-wrap *,
 html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
+/* A little more life at rest (owner asked: "more movement, just little ones").
+   Still no rotation (design rule): only translate/scale on top of the pack's
+   breathe/blink/glance. Separate `translate` property, so it adds to the pack's transforms.
+   - wander: drifts a pixel or two left/right and back, very slowly
+   - peek: every ~13 s a tiny happy hop with a squash on landing
+   - eyes: a double blink now and then, and a short glance up */
+#notch .companion-wrap svg.companion { animation: c-wander 17s ease-in-out infinite; }
+#notch .companion-wrap.is-idle .companion .c-body {
+  animation: c-breathe 3.4s ease-in-out infinite, c-peek 13s ease-in-out 4s infinite;
+}
+#notch .companion-wrap.is-idle .companion .c-eyes {
+  animation: c-blink2 7.4s infinite, c-look2 11s ease-in-out infinite;
+}
+@keyframes c-wander {
+  0%, 100% { translate: 0 0; }
+  22% { translate: -1.6px 0; }
+  30% { translate: -1.6px 0; }
+  58% { translate: 1.8px 0; }
+  68% { translate: 1.8px 0; }
+}
+@keyframes c-peek {
+  0%, 88%, 100% { translate: 0 0; }
+  91% { translate: 0 -2.6px; }
+  94% { translate: 0 0; }
+  96% { translate: 0 -0.8px; }
+  98% { translate: 0 0; }
+}
+@keyframes c-blink2 {
+  0%, 60%, 63.5%, 92%, 100% { transform: scaleY(1); }
+  61.5% { transform: scaleY(0.12); }
+  93.5%, 96.5% { transform: scaleY(0.12); }
+  95% { transform: scaleY(1); }
+}
+@keyframes c-look2 {
+  0%, 26%, 100% { translate: 0 0; }
+  32%, 44% { translate: -1.3px 0; }
+  52%, 62% { translate: 1.3px 0; }
+  70%, 78% { translate: 0 -0.9px; }
+  84% { translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #notch .companion-wrap svg.companion, #notch .companion-wrap .companion * { animation: none !important; }
+}
 #notch.playing .phrase {
   display: grid; flex: 1; min-width: 0; overflow: hidden; height: 22px; align-items: center;
   font-size: 11.5px; font-weight: 600; letter-spacing: 0; text-align: center;
@@ -175,7 +223,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 #notch.bump { animation: island-bump 0.55s var(--ease); }
 @keyframes island-bump { 0% { scale: 1; } 35% { scale: 1.07 1.12; } 70% { scale: 0.98; } 100% { scale: 1; } }
 
-#notch.alert .compact-time { display: none; }
+#notch.alert .compact-time, #notch.charge .compact-time { display: none; }
 #notch.alert .alert-text { display: block; }
 .alert-text b { color: var(--a1); margin-right: 6px; }
 
@@ -194,9 +242,13 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .hd-right { width: 98px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .hd-batt { display: flex; align-items: center; gap: 3px; font-size: 10px; color: var(--t15); }
 .hd-batt[hidden] { display: none; }
-.hd-batt b { width: 16px; height: 8px; border: 1.2px solid var(--t15); border-radius: 2.5px; padding: 1px; display: block; }
+.hd-batt b { position: relative; width: 16px; height: 8px; border: 1.2px solid var(--t15); border-radius: 2.5px; padding: 1px; display: block; }
 .hd-batt i { display: block; height: 100%; background: var(--t15); border-radius: 1px; }
-.hd-batt.charging i { background: var(--green); }
+/* No animation here: the header stays in the page (see-through) while the notch is closed. */
+.hd-batt.charging i { background: linear-gradient(90deg, var(--a2), var(--a1)); }
+.hb-bolt { display: none; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
+  fill: var(--fg); stroke: var(--bg); stroke-width: 3; paint-order: stroke; }
+.hd-batt.charging .hb-bolt { display: block; }
 .hd-batt.low i { background: var(--danger); }
 /* With a battery there's no room for the time too: the battery wins (time is on the taskbar). */
 .hd-batt:not([hidden]) ~ .big-time { display: none; }
@@ -650,7 +702,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
    usage buddies…) kept running and the window redrew non-stop = lag. Pause them unless
    that view is the one showing. */
 .view * { animation-play-state: paused !important; }
-#notch.line .compact *, #notch.idle .compact *, #notch.playing .compact *, #notch.alert .compact *,
+#notch.line .compact *, #notch.idle .compact *, #notch.playing .compact *, #notch.alert .compact *, #notch.charge .compact *,
 #notch.expanded .big *, #notch.counting .compact *, #notch.tools .tools *,
 #notch.home .home *, #notch.timer .timer *, #notch.clip .clip *, #notch.phone .phone *, #notch.usage .usage *,
 #notch.approval .ask *, .header * { animation-play-state: running !important; }
@@ -840,8 +892,15 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .wb-level { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--w); transition: width 0.8s var(--soft); }
 .wb-bolt { position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; fill: var(--a-ink);
   stroke: var(--t1); stroke-width: 1.5; display: none; }
-.w-battery.charging .wb-bolt { display: block; animation: zap 1.6s ease-in-out infinite; }
-@keyframes zap { 50% { transform: scale(1.15); } }
+.w-battery.charging .wb-bolt { display: block; animation: charge-glow 2.8s ease-in-out infinite; }
+/* Charging fill: the theme's accent family + a soft light that drifts across it. */
+.w-battery.charging .wb-level { position: relative; overflow: hidden;
+  background: linear-gradient(90deg, var(--a2), var(--a1)); }
+.w-battery.charging .wb-level::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fg) 45%, transparent), transparent);
+  transform: translateX(-100%); }
+/* Pseudo-elements aren't paused by ".view *", so run the light only while Home shows. */
+#notch.home .w-battery.charging .wb-level::after { animation: charge-sweep 2.6s ease-in-out infinite; }
 .wb-pct { font-size: 26px; font-weight: 700; margin-top: 8px; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
 .wb-state { font-size: 10.5px; color: color-mix(in srgb, var(--fg) 80%, transparent); }
 .w-battery.low { --w: var(--danger); }
@@ -1106,3 +1165,74 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
    accent, so its purple gradient doesn't fight Champagne or Sorbet. Real covers untouched. */
 img[src="record.svg"] { filter: grayscale(1) brightness(1.05) drop-shadow(0 0 0 transparent); }
 img[src="record.svg"].art, .wm-art[src="record.svg"] { background: var(--a-soft); }
+
+/* ---------- Charging (owner: "cute, soothing, follows the theme") ----------
+   Colours only from the theme accent family (--a1/--a2) + --fg/--bg, so every theme
+   gets its own tint (silver, ice blue, gold, pastel). Motion = transform/opacity only,
+   slow (2.6–2.8 s), and only while it's on screen. Pieces:
+   - .idle-bolt   tiny bolt in the resting pill while charging (pill 110 → 122 px)
+   - .charge-chip plug-in pop-up: battery fills up, bolt pops in, light drifts across
+   - header battery + Home battery widget: gradient fill + the same drifting light */
+.idle-bolt, .charge-chip { display: none; }
+#notch:is(.idle,.line).is-charging .idle-bolt {
+  display: block; flex: none; width: 10px; height: 12px; margin: 0 -3px 0 -2px;
+  fill: var(--a1); animation: charge-glow 2.8s ease-in-out infinite;
+}
+#notch.charge .compact { padding: 0 12px 0 10px; gap: 0; }
+#notch.charge .charge-chip { display: flex; align-items: center; gap: 8px; width: 100%; }
+.cb { display: block; position: relative; flex: none; width: 25px; height: 13px; padding: 1.6px; border-radius: 4.5px;
+  border: 1.4px solid color-mix(in srgb, var(--fg) 55%, transparent); }
+.cb::after { content: ""; position: absolute; right: -3.6px; top: 3.4px; width: 2px; height: 4px;
+  border-radius: 0 1.5px 1.5px 0; background: color-mix(in srgb, var(--fg) 55%, transparent); }
+.cb-fill { position: relative; display: block; height: 100%; width: 0; overflow: hidden; border-radius: 2px;
+  background: linear-gradient(90deg, var(--a2), var(--a1)); transform-origin: left center;
+  animation: cb-fill 0.9s var(--soft) 0.1s both; }
+.cb-fill::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fg) 60%, transparent), transparent);
+  animation: charge-sweep 2.6s ease-in-out 0.8s infinite; }
+.cb-bolt { position: absolute; left: 50%; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px;
+  fill: var(--fg); stroke: var(--bg); stroke-width: 3; paint-order: stroke;
+  animation: cb-pop 0.5s var(--ease) 0.35s both, charge-glow 2.8s ease-in-out 1.2s infinite; }
+.cb-label { flex: 1; min-width: 0; text-align: left; font-weight: 500; color: var(--t15); white-space: nowrap; }
+.cb-pct { color: var(--a1); font-variant-numeric: tabular-nums; font-weight: 600; }
+@keyframes cb-fill { from { transform: scaleX(0); } }
+@keyframes cb-pop { from { scale: 0.2; opacity: 0; } }
+@keyframes charge-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes charge-glow { 0%, 100% { opacity: 0.72; scale: 1; } 50% { opacity: 1; scale: 1.1; } }
+@media (prefers-reduced-motion: reduce) {
+  .idle-bolt, .cb-fill, .cb-fill::after, .cb-bolt, .wb-bolt, .w-battery .wb-level::after { animation: none !important; }
+}
+
+/* ---------- Smooth open/close (owner: "sometimes it lags when opening") ----------
+   The pill still grows/shrinks with the same springy CSS width/height animation (the v0.8
+   feel the owner liked: unchanged). What changed: every big view now has its FINAL size
+   from the first frame and stays centred, so the growing pill just uncovers it
+   (#notch has overflow: hidden). Before, each view was `inset: 0` and re-laid-out ALL of
+   its content (widgets, lists, text) on every frame of the 0.42 s animation; on a busy PC
+   that is what made some openings stutter. `contain` keeps a view's inner layout from
+   touching the rest of the page. Sizes = SIZES in main.js (same numbers as #notch.X). */
+.view:not(.compact) {
+  inset: 0 auto auto 50%;
+  width: var(--vw); height: var(--vh); margin-left: calc(var(--vw) / -2);
+  contain: layout style;
+}
+.view.home    { --vw: 460px; --vh: var(--home-height, 244px); }
+.view.big     { --vw: 460px; --vh: var(--ex-h, 140px); }
+.view.tools   { --vw: 460px; --vh: var(--tl-h, 164px); }
+.view.timer   { --vw: 460px; --vh: 200px; }
+.view.clip    { --vw: 530px; --vh: 244px; }
+.view.quick   { --vw: 460px; --vh: var(--quick-h, 232px); }
+.view.capture { --vw: 460px; --vh: 164px; }
+.view.phone   { --vw: 460px; --vh: 196px; }
+.view.usage   { --vw: 460px; --vh: var(--us-h, 200px); }
+.view.ask     { --vw: 480px; --vh: 124px; }
+/* The tab header is shared (460 px, 530 on Clip): main.js sets --hw when a big tab opens,
+   and leaves it alone while closing, so it doesn't jump while it fades out. */
+.header { left: 50%; right: auto; width: var(--hw, 460px); margin-left: calc(var(--hw, 460px) / -2); }
+
+/* App start: the pill eases in from a smaller, see-through capsule instead of just
+   appearing (html.intro is removed by main.js after it played). Uses the separate
+   `scale`/`translate` properties, so #notch's own centring transform is untouched. */
+html.intro #notch { animation: notch-in 0.6s var(--ease) 0.12s both; }
+@keyframes notch-in { from { opacity: 0; scale: 0.7; translate: 0 -6px; } }
+@media (prefers-reduced-motion: reduce) { html.intro #notch { animation: none; } }

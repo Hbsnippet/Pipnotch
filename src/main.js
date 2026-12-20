@@ -24,6 +24,7 @@ const SIZES = {
   idle: [110, 24],
   playing: [200, 24], // art left, waveform right (island "live activity")
   alert: [290, 24],
+  charge: [178, 24], // plug-in pop-up: battery + "Charging" + %
   expanded: [460, 140],
   tools: [460, 164], // grows when "More" shows all tools (see toolLayout)
   timer: [460, 200], // timer left + to-do list right
@@ -125,6 +126,7 @@ function mode() {
     return state.tab === "media" ? "expanded" : state.tab;
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
+  if (state.charge && Date.now() < state.charge.until) return "charge";
   // Auto-hide returns to the companion unless a live activity takes priority.
   // Live activities (island style, v0.10): music that is PLAYING or a running timer
   // still shows as the small pill even with auto-hide on (setting, default on).
@@ -150,6 +152,16 @@ function render() {
   notch.classList.toggle("is-playing", !!music()?.playing);
   notch.classList.toggle("no-media", !music());
   notch.classList.toggle("dragging", state.dragging);
+  // Charging: a small bolt in the resting pill (pill grows 12 px to fit it).
+  const charging = !!state.battery?.charging;
+  notch.classList.toggle("is-charging", charging);
+  SIZES.idle[0] = SIZES.line[0] = charging ? 122 : 110;
+  notch.style.setProperty("--idle-w", SIZES.idle[0] + "px");
+  if (m === "charge" && state.battery) {
+    $(".cb-pct").textContent = state.battery.percent + "%";
+    $(".cb-fill").style.width = state.battery.percent + "%";
+    $(".cb-label").textContent = state.battery.charging ? "Charging" : "Plugged in";
+  }
   notch.classList.toggle("tm-stopwatch", clocks.kind === "stopwatch");
   notch.classList.toggle("tm-running", shownClock().running);
   // Companion mood: busy while a timer/stopwatch or a conversion runs.
@@ -199,6 +211,9 @@ function render() {
     lastMode = m;
     lastRect = SIZES[m].join();
     const [w, h] = SIZES[m];
+    // Smooth open (styles.css "Smooth open/close"): the shared tab header gets the width
+    // of the big tab now opening; while closing it keeps its old width.
+    if (h >= 100 && m !== "approval") notch.style.setProperty("--hw", w + "px");
     // Tell Rust which rectangle is "the notch" (hover + the window's clickable/drawn
     // area). Height/width themselves come from the CSS class (animated there).
     // Island look: the pill floats TOP px below the screen edge, but the hover area
@@ -257,6 +272,13 @@ function tickClock() {
   $(".date").textContent = now.toLocaleDateString([], {
     weekday: "short", day: "numeric", month: "short",
   });
+  // Home's sys_stats can also learn that charging started/stopped: redraw the bolt then.
+  if (!!state.battery?.charging !== notch.classList.contains("is-charging")) render();
+  // The plug-in pop-up goes away on its own too.
+  if (state.charge && Date.now() >= state.charge.until) {
+    state.charge = null;
+    render();
+  }
   // Alerts expire on their own.
   if (state.alert && Date.now() >= state.alert.until) {
     state.alert = null;
@@ -313,6 +335,24 @@ function setMedia(m) {
   render();
 }
 listen("media", setMedia);
+
+// ---------- Charging (system.rs start_power_watch) ----------
+// Rust sends `power` only when the battery state changes (checked every 2 s).
+// Plugging the charger in shows a short "Charging 64%" pop-up (not on the very first
+// event at start-up, and not over an open notch).
+// lastPower is our own copy: Home's sys_stats also refreshes state.battery, and could
+// otherwise "see" the plug-in first and swallow the pop-up.
+let lastPower; // undefined until the first event
+listen("power", (b) => {
+  const wasPlugged = !!lastPower?.plugged;
+  if (lastPower !== undefined && b?.plugged && !wasPlugged && !state.hovering) {
+    state.charge = { until: Date.now() + 4500 };
+  }
+  if (!b?.plugged) state.charge = null;
+  lastPower = b || null;
+  state.battery = lastPower;
+  render();
+});
 invoke("get_media").then((m) => m && setMedia(m));
 
 // The waveform takes its colour from the album art (like a phone's island does).
@@ -1541,6 +1581,11 @@ if (!tauri && demo) {
     };
   }
   if (demo === "expanded" || demo === "lyrics") { state.hovering = true; state.tab = "media"; }
+  if (demo === "charge") {
+    state.media = null;
+    state.battery = { percent: 64, charging: true, plugged: true };
+    state.charge = { until: Date.now() + 9e9 };
+  }
   if (["lyrics", "pill-lyrics", "home-lyrics"].includes(demo)) {
     lyr.key = "demo";
     lyr.lines = parseLrc("[00:58.00] Streetlights painting the road in gold\n[01:03.00] Engine humming the songs we know\n[01:08.00] Midnight drive, never letting go");
@@ -1674,4 +1719,7 @@ if (!tauri && demo) {
 render();
 
 // Everything is drawn: now Rust can show the window (no white flash).
+// App start: play the soft "pill eases in" once (styles.css html.intro), then drop the class.
+document.documentElement.classList.add("intro");
+setTimeout(() => document.documentElement.classList.remove("intro"), 900);
 requestAnimationFrame(() => invoke("ready"));

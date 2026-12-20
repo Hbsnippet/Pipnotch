@@ -233,7 +233,7 @@ function pollStats(force) {
   if (!tauri) {
     // Browser preview: made-up numbers that wiggle a little.
     home.stats = { cpu: 14 + Math.random() * 10, ram_used: 14.3 * 1073741824, ram_total: 24 * 1073741824,
-      down: 3400 + Math.random() * 900, up: 2900, battery: { percent: 82, charging: true, plugged: true } };
+      down: 3400 + Math.random() * 900, up: 2900, battery: { percent: 82, charging: /charg/.test(location.search), plugged: true } };
     state.battery = home.stats.battery;
     fillHome();
     return;
@@ -367,6 +367,7 @@ function renderHome(m) {
   if (!showing) {
     home.editing = false;
     clearInterval(home.ticker);
+    clearTimeout(home.kick);
     home.ticker = null;
     return;
   }
@@ -381,8 +382,16 @@ function renderHome(m) {
   if (home.editing) renderPicker();
   fillHome();
   if (!home.ticker) {
-    pollStats();
-    refreshShortcuts();
+    // Smooth open: wait until the 0.42 s grow animation is done before asking Rust for
+    // stats / Wi-Fi / Bluetooth / recent apps. Their answers redraw parts of Home, and
+    // doing that mid-animation could make the opening stutter. Last values show meanwhile.
+    clearTimeout(home.kick);
+    home.kick = setTimeout(() => {
+      if (!home.ticker) return;
+      home.statsAt = Date.now();
+      pollStats();
+      refreshShortcuts();
+    }, 450);
     home.ticker = setInterval(() => {
       fillHome();
       if (Date.now() - shortcutsAt >= 5000 && !home.editing) refreshShortcuts();

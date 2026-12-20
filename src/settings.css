@@ -188,10 +188,6 @@ select {
     radial-gradient(1px 1px at 40px 30px, #fff8, transparent), radial-gradient(1.6px 1.6px at 70px 16px, #fff7, transparent);
 }
 body.searching nav button.on svg { color: var(--t2); }
-/* "Premium" label next to a theme name (src/themes/index.js premium: true). */
-.theme-tag { font-style: normal; font-size: 9px; font-weight: 600; letter-spacing: 0.04em;
-  text-transform: uppercase; color: var(--a1); border: 1px solid var(--a-line);
-  border-radius: 999px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; }
 
 /* Appearance → Companion picker (settings.js). One row of 13 tiles; the picked one sits on a
    dark rounded tile. Only the picked and the hovered companion move (the rest are paused),

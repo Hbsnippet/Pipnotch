@@ -59,7 +59,7 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(300)
     assert page.evaluate("COMPANIONS.length") == 13
     assert page.evaluate("document.querySelector('.companion-wrap').dataset.id") == "pip"
-    assert page.evaluate("getComputedStyle(document.querySelector('.c-body')).animationName") == "c-breathe"
+    assert page.evaluate("getComputedStyle(document.querySelector('.c-body')).animationName").startswith("c-breathe")
     page.goto(f"{base}/settings.html?theme=sorbet")
     page.get_by_text("Appearance", exact=True).first.click()
     page.click("#companions [data-id=octo]")
