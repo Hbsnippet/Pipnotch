@@ -2,6 +2,12 @@
 
 _Last updated 2026-12-21 (anti-shake: pill width is now a clip mask, Windows check pending)_
 
+## Plugged-in bolt (2026-12-20)
+- Owner: at 100% with the charger in, the bolt vanished (Windows stops "charging" when full).
+  Now the bolt (pill, header, Home battery widget) follows `plugged`; the charging colours and
+  glow animations still follow `charging`. Checked in Chromium (`?demo=home`); owner to confirm
+  on Windows at 100%.
+
 ## Competitor research (2026-12-20)
 - Owner sent recordings of two rival notch sites. Notes: `design/research/competitors-2026-12.md`.
 - NEXT SESSION prompt: `design/prompts/05-agents-live.md` (live Agents view).

@@ -160,6 +160,7 @@ function fillHome() {
     const card = q(".w-battery");
     card.classList.toggle("none", !b);
     card.classList.toggle("charging", !!b?.charging);
+    card.classList.toggle("plugged", !!b?.plugged); // bolt while plugged in, even at 100%
     card.classList.toggle("low", !!b && b.percent <= 20 && !b.plugged);
     if (b) {
       q(".wb-pct").textContent = `${b.percent}%`;
