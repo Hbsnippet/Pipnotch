@@ -185,6 +185,22 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   animation: focus-in .32s var(--soft) both;
 }
 .phrase .song-name { font-weight: 500; color: var(--t15); }
+/* Long text glides instead of "…" (now-playing.js fitMarquee). Waits 1 s, slides to the
+   end, waits, slides back. Soft fade at both edges so letters melt in/out of the pill. */
+.phrase .marquee {
+  text-overflow: clip; text-align: left;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+}
+.phrase .marquee b {
+  display: inline-block; font-weight: inherit; padding: 0 16px;
+  animation: marquee var(--dur, 4s) ease-in-out 0.4s infinite alternate;
+}
+@keyframes marquee {
+  0%, 18% { transform: translateX(0); }
+  82%, 100% { transform: translateX(var(--shift, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) { .phrase .marquee b { animation: none; } }
 .phrase .leaving { animation: focus-out .2s ease-in both; }
 @keyframes focus-in {
   0%,18% { opacity: 0; transform: translateY(4px) scale(.95); }

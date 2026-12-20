@@ -76,7 +76,39 @@ function showPhrase(song, line, next, time) {
   span.textContent = text;
   span.classList.toggle("song-name", !phrases.length);
   phraseBox.append(span);
+  fitMarquee(span);
 }
+
+// Text too long for the pill (a long song title, or a lyric phrase wider than we guessed):
+// instead of cutting it off with "…", it glides slowly to the left so you can read it to
+// the end, waits, and glides back (owner's wish). Both edges fade softly (styles.css
+// ".phrase .marquee"). Only transform moves = cheap. Re-measured when the pill's width
+// changes (it grows open, so the first measurement can be too small).
+const MARQUEE_SPEED = 28; // px per second
+function fitMarquee(span) {
+  if (!span || span.classList.contains("leaving")) return;
+  const text = span.textContent;
+  span.classList.remove("marquee");
+  span.textContent = text;
+  const room = span.clientWidth;
+  if (!room) return; // pill not showing yet: the ResizeObserver below calls again
+  const over = span.scrollWidth - room;
+  if (over <= 1) return;
+  const inner = document.createElement("b");
+  inner.textContent = text;
+  span.replaceChildren(inner);
+  span.classList.add("marquee");
+  const shift = over + 32; // past the end by the fade width (16 px padding each side)
+  span.style.setProperty("--shift", -shift + "px");
+  span.style.setProperty("--dur", Math.max(2.2, shift / MARQUEE_SPEED) + "s");
+}
+let marqueeWidth = 0;
+new ResizeObserver(() => {
+  const w = phraseBox.clientWidth;
+  if (w === marqueeWidth) return;
+  marqueeWidth = w;
+  fitMarquee(phraseBox.querySelector("span:not(.leaving)"));
+}).observe(phraseBox);
 
 // Filled waves above a solid played segment, as in the supplied phone clip.
 // Several soft crests (~26 px apart) roll toward the playhead like a ripple, each one
