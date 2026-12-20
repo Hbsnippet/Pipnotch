@@ -143,7 +143,11 @@ pub fn set_settings(settings: Settings, app: AppHandle) -> Result<(), String> {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-        std::fs::write(path, json).map_err(|e| e.to_string())?;
+        // Temp file + rename: a crash mid-write can't leave half a file (which would
+        // make the next start fall back to the defaults).
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
     }
     *app.state::<SettingsState>().0.lock().unwrap() = settings.clone();
     let _ = app.emit("settings", settings);
@@ -152,16 +156,14 @@ pub fn set_settings(settings: Settings, app: AppHandle) -> Result<(), String> {
 
 /// Open the settings window (or bring it to the front if it's already open).
 pub fn open_window(app: &AppHandle) {
-    // Owner's bug: Settings often "opened in the taskbar only" (behind other apps, because
-    // the notch never has focus and Windows blocks focus stealing). bring_to_front fixes it,
-    // for a new window and for one that's already open.
+    // bring_to_front: otherwise Windows may leave it behind other apps ("taskbar only").
     if let Some(w) = app.get_webview_window("settings") {
         crate::guard::bring_to_front(&w);
         return;
     }
     if let Ok(w) = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
         .title("Notchy Settings")
-        .inner_size(780.0, 540.0) // sidebar layout (v0.13)
+        .inner_size(780.0, 540.0)
         .resizable(false)
         .maximizable(false)
         .minimizable(false)

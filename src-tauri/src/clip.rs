@@ -200,12 +200,12 @@ pub fn clip_list(app: AppHandle) -> Vec<ClipItem> {
 
 #[tauri::command]
 pub fn clip_park(app: AppHandle, paths: Vec<PathBuf>) -> Result<(), String> {
-    let history = app.state::<ClipHistory>();
-    let mut items = history.0.lock().unwrap();
-    let mut next = items.clone();
     if paths.is_empty() || paths.len() > 40 || paths.iter().any(|p| !p.is_absolute()) {
         return Err("Drop up to 40 local files".into());
     }
+    let history = app.state::<ClipHistory>();
+    let mut items = history.0.lock().unwrap();
+    let mut next = items.clone();
     for p in paths.iter().rev() {
         insert(&mut next, ClipItem::file(p.clone(), true));
     }

@@ -9,16 +9,16 @@
 //   "tauri://drag-*"   -> files dragged onto Clip or Convert
 //   "clipboard"        -> clipboard history changed (Clip tab)
 //   "phone-received"   -> a file/text arrived from the phone (Phone tab)
-// The AI usage tab asks Rust ("usage_read") instead of listening.
+//   "settings", "power", "level", "hotkey", "claude-limits", "claude-connected"
 // and we call Rust "commands" with invoke().
 
 const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
 
-// Same sizes as styles.css, so we can tell Rust where the notch is
-// without waiting for the animation to finish.
+// [width, height] per state. Same sizes as styles.css, so we can tell Rust where the
+// notch is without waiting for the animation to finish. Some are adjusted in render().
 const SIZES = {
-  // Resting capsule: Little Companion (companion.js) and local time.
-  // "line" (auto-hide) now looks the same as idle: the resting capsule.
+  // Resting pill: Little Companion (companion.js) + local time. "line" (auto-hide) looks
+  // the same as idle.
   line: [110, 24],
   home: [460, 244], // Home tab: your widgets (home.js)
   idle: [110, 24],
@@ -36,9 +36,8 @@ const SIZES = {
 };
 
 // "Dynamic island" look: the pill floats this many px below the top of the screen
-// (same numbers as --top in styles.css).
+// (same number as --top in styles.css).
 const TOP = 8;
-const TOP_LINE = 8; // same as TOP now: the auto-hide state is the resting island
 
 const tauri = window.__TAURI__;
 const invoke = (cmd, args) => (tauri ? tauri.core.invoke(cmd, args) : Promise.resolve(null));
@@ -72,11 +71,11 @@ const state = {
   shot: null, // { ok, message, detail, output } from the last screenshot
   phone: null, // { url, qr } once the phone receiver runs, or { error }
   received: [], // things from the phone, newest first (max 20): { kind, name, detail, output }
-  // Defaults until Rust sends the saved settings.
-  settings: { auto_hide: true, hover_delay_ms: 150, show_music: true, claude_alerts: true, clipboard_history: true,
-    notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: ["phone", "usage", "tools", "capture"],
-    live_activities: true, lyrics: true, cover_search: false,
-    show_wifi: true, show_bluetooth: true, show_recent: true, radio_controls: true },
+  busyWhat: "", // file name(s) the running tool works on
+  battery: null, // { percent, charging, plugged } or null (no battery)
+  charge: null, // { until }: the "Charging 64%" pop-up after plugging in
+  hotkeyUntil: 0, // opened by a keyboard shortcut: stays open until then
+  settings: { ...DEFAULT_SETTINGS }, // widgets.js, until Rust sends the saved settings
 };
 
 // The music to show, or null if there's none or Music is turned off.
@@ -107,9 +106,12 @@ function applyTheme(s) {
   root.classList.toggle("snow-on", s.snow !== false);
   companion.show(s.companion); // Settings → Appearance → Companion (unknown id → Pip)
 }
-// Hidden window (full screen app, etc.): pause the companion's CSS animations.
-document.addEventListener("visibilitychange", () =>
-  document.documentElement.classList.toggle("page-hidden", document.hidden));
+// Hidden window (full screen app, etc.): pause the companion's CSS animations, and render()
+// stops Rust's ~30/s sound level events while hidden (wantLevel), then turns them back on.
+document.addEventListener("visibilitychange", () => {
+  document.documentElement.classList.toggle("page-hidden", document.hidden);
+  render();
+});
 listen("settings", applySettings);
 invoke("get_settings").then(applySettings);
 
@@ -130,9 +132,9 @@ function mode() {
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
   if (state.charge && Date.now() < state.charge.until) return "charge";
-  // Auto-hide returns to the companion unless a live activity takes priority.
-  // Live activities (island style, v0.10): music that is PLAYING or a running timer
-  // still shows as the small pill even with auto-hide on (setting, default on).
+  // Auto-hide returns to the companion unless a live activity takes priority:
+  // music that is PLAYING or a running timer still shows as the small pill
+  // (Settings "Live activities", default on).
   const live = state.settings.live_activities !== false && (activeClock() || music()?.playing);
   if (state.settings.auto_hide && !live) return "line";
   if (activeClock()) return "counting";
@@ -141,14 +143,13 @@ function mode() {
 }
 
 // ---------- Notch size ----------
-// v0.9.6: back to the original (pre-v0.9) way the owner called "smooth": CSS animates
-// #notch width/height/radius (0.42s springy, styles.css) and the content cross-fades.
-// The v0.9.4 "GPU scale" trick looked worse on the real PC: content blanked out on every
-// tab switch, the corners got stretched, and open/close popped instead of growing.
+// CSS animates #notch width/height/radius (0.42 s springy, styles.css) and the content
+// cross-fades. (A GPU "scale" version was tried and looked worse on the real PC.)
 let lastMode = null;
 let lastRect = "";
 let lastPinned = null;
 let lastWantLevel = null;
+let progressLoop = false, stillFrames = 0; // see startProgressLoop()
 function render() {
   const m = mode();
   notch.className = m;
@@ -181,10 +182,11 @@ function render() {
   const pinned = m === "approval" || (m === "tools" && stayOpen()) || state.typing || hotkeyOpen();
   // Convert tab: "More" closes again once the notch closes.
   if (m !== "tools") state.toolsMore = false;
-  // Convert tab height: one row of big buttons, or a taller grid of all tools.
+  // Home is shorter without the shortcuts row (Wi-Fi, Bluetooth, recent apps).
   const hasShortcuts = ["show_wifi", "show_bluetooth", "show_recent"].some(key => state.settings[key] !== false);
   SIZES.home[1] = hasShortcuts ? 244 : 200;
   notch.style.setProperty("--home-height", SIZES.home[1] + "px");
+  // Convert tab height: one row of big buttons, or a taller grid of all tools.
   SIZES.tools[1] = toolLayout().height;
   notch.style.setProperty("--tl-h", SIZES.tools[1] + "px");
   // AI usage tab: height fits the tools actually found (1 tool = short notch,
@@ -203,7 +205,7 @@ function render() {
   SIZES.expanded[1] = hasLyrics ? 176 : 140;
   notch.style.setProperty("--ex-h", SIZES.expanded[1] + "px");
   // Real sound level for the waveform: only while music plays and bars are on screen.
-  const wantLevel = !!music()?.playing && (m === "playing" || m === "expanded" ||
+  const wantLevel = !document.hidden && !!music()?.playing && (m === "playing" || m === "expanded" ||
     (m === "home" && (state.settings.home_widgets || DEFAULT_HOME_WIDGETS).includes("music")));
   if (wantLevel !== lastWantLevel) {
     lastWantLevel = wantLevel;
@@ -216,23 +218,16 @@ function render() {
     const [w, h] = SIZES[m];
     // Tell Rust which rectangle is "the notch" (hover + the window's clickable/drawn
     // area). Height/width themselves come from the CSS class (animated there).
-    // Island look: the pill floats TOP px below the screen edge, but the hover area
-    // starts at the very top, so flicking the mouse up to the edge still opens it.
-    const top = m === "line" ? TOP_LINE : TOP;
-    // Hover zone = the visible pill ONLY (plus the gap above it so a flick to the very
-    // top edge still opens it). Small pills get NO top gap, so the notch doesn't pop
-    // open just from the mouse passing near the top of the screen (owner's bug).
-    const small = SIZES[m][1] < 60;
-    const hy = small ? top : 0;
-    const hh = small ? h : h + top;
-    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: hy, w, h: hh } });
+    // An open notch's hover zone also covers the TOP px gap above it, so a flick to the
+    // very top edge keeps it open. Small pills get NO top gap, so the notch doesn't pop
+    // open just from the mouse passing near the top of the screen.
+    const small = h < 60;
+    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: small ? TOP : 0, w, h: small ? h : h + TOP } });
   }
-  {
-    // Only tell Rust when it actually changes (not on every tab switch).
-    if (pinned !== lastPinned) {
-      lastPinned = pinned;
-      invoke("set_pinned", { pinned });
-    }
+  // Only tell Rust when it actually changes (not on every tab switch).
+  if (pinned !== lastPinned) {
+    lastPinned = pinned;
+    invoke("set_pinned", { pinned });
   }
 
   renderMedia();
@@ -246,7 +241,8 @@ function render() {
   // Home tab lives in home.js (loaded after this file, so not there on the first render).
   if (typeof renderHome === "function") renderHome(m);
   selectProgress(m);
-  if (m === "line" || SIZES[m][1] < 100) document.querySelector(".ctx")?.classList.remove("show");
+  startProgressLoop();
+  if (SIZES[m][1] < 100) $(".ctx").classList.remove("show"); // no room for the menu
   if (state.alert) {
     const icon = state.alert.icon || "✳";
     $(".alert-text").innerHTML = `<b>${icon}</b>${escapeHtml(state.alert.text)}`;
@@ -313,7 +309,7 @@ listen("hover", (inside) => {
       render();
     // At least 90 ms: the moment the mouse arrives, Rust makes the window clickable
     // (a Windows style change). Starting the grow animation in that same instant could
-    // cost its first frames (v0.15: "laggy opening"), so let that settle first.
+    // cost its first frames ("laggy opening"), so let that settle first.
     }, Math.max(90, state.settings.hover_delay_ms || 0));
   } else {
     state.dismissed = false; // mouse left: next visit opens normally again
@@ -326,8 +322,7 @@ listen("hover", (inside) => {
   }
 });
 
-// Close the open notch now (owner: "when I click Settings the notch should close"),
-// even though the mouse is still on it.
+// Close the open notch now (e.g. Settings was clicked), even though the mouse is still on it.
 function dismissNotch() {
   state.dismissed = true;
   state.hotkeyUntil = 0;
@@ -424,7 +419,15 @@ function renderMedia() {
   $(".artist").textContent = m.artist || prettyApp(m.app);
 }
 
-// The progress bar moves smoothly between the once-a-second updates.
+// The progress bar, waves, sound meter and lyrics move smoothly between Rust's updates.
+// This frame loop only runs while something moves: when no music plays and the waves
+// have settled, it stops after a few frames (idle CPU ~0). render() starts it again.
+function startProgressLoop() {
+  stillFrames = 0;
+  if (progressLoop) return;
+  progressLoop = true;
+  requestAnimationFrame(tickProgress);
+}
 function tickProgress(now) {
   const m = music();
   drawLevel();
@@ -442,9 +445,11 @@ function tickProgress(now) {
   // No level events = browser preview: a made-up 128 bpm pulse so the beat ripples show.
   const fakeBeat = tauri ? .68 : .35 + .5 * Math.pow(Math.max(0, Math.sin(now / 1000 * 6.7)), 6);
   paintProgress(now, timed ? pos / m.duration_ms : null, !!m?.playing, Date.now() - levelAt < 500 ? smooth : fakeBeat);
+  // A few extra frames after the last change: paintProgress skips frames < 30 ms apart.
+  if (m?.playing || amplitude) stillFrames = 0;
+  if (++stillFrames > 10) { progressLoop = false; return; }
   requestAnimationFrame(tickProgress);
 }
-requestAnimationFrame(tickProgress);
 
 let noteTimer;
 function actionNote(message) {
@@ -491,8 +496,9 @@ document.querySelectorAll("[data-media]").forEach((btn) =>
 
 // ---------- Lyrics ----------
 // Rust (lyrics.rs) asks lrclib.net once per song. Synced lyrics look like
-// "[01:02.50] line"; we keep [{ms, text}] and show the line for the play position.
-const lyr = { key: null, lines: null, idx: -2 };
+// "[01:02.50] line"; we keep [{ms, text}] and show the line for the play position
+// (Media tab + Home's music card here, the small pill in now-playing.js).
+const lyr = { key: null, lines: null, idx: -2, tries: 0, retryAt: 0 };
 function parseLrc(text) {
   const out = [];
   for (const row of text.split(/\r?\n/)) {
@@ -502,20 +508,33 @@ function parseLrc(text) {
   }
   return out.sort((a, b) => a.ms - b.ms);
 }
+// An empty answer can mean "offline right after boot" or a timeout (Rust answers the same
+// as for "no lyrics"), so the same song is asked again later: after 30 s, then 60 s, then
+// never, so songs that really have no lyrics aren't re-asked forever. Checked on render().
+function retryLyricsLater() {
+  lyr.retryAt = lyr.tries < 2 ? Date.now() + 30000 * ++lyr.tries : 0;
+}
 function loadLyrics(m) {
   const key = `${m.title}|${m.artist}`;
-  if (key === lyr.key || state.settings.lyrics === false || !tauri) return;
-  lyr.key = key;
-  lyr.lines = null;
-  lyr.idx = -2;
+  if (state.settings.lyrics === false || !tauri) return;
+  if (key === lyr.key) {
+    if (lyr.lines || !lyr.retryAt || Date.now() < lyr.retryAt) return;
+  } else {
+    lyr.key = key;
+    lyr.tries = 0;
+    lyr.lines = null;
+    lyr.idx = -2;
+  }
+  lyr.retryAt = 0; // nothing more until this answer is in
   invoke("lyrics_get", { title: m.title || "", artist: m.artist || "", album: "", durationS: Math.round((m.duration_ms || 0) / 1000) })
     .then((l) => {
       if (lyr.key !== key) return; // song changed meanwhile
       // Only synced lyrics are shown (plain text can't follow the song).
-      lyr.lines = l && l.synced ? parseLrc(l.synced) : null;
+      lyr.lines = l?.synced ? parseLrc(l.synced) : null;
+      if (!l?.synced && !l?.plain) retryLyricsLater(); // plain only = the song has no synced lyrics
       render();
     })
-    .catch(() => {});
+    .catch(() => { if (lyr.key === key) retryLyricsLater(); });
 }
 function clearLyrics() {
   lyr.idx = -2;
@@ -555,10 +574,10 @@ function showLyric(pos, m) {
 function setWidgetLyric(text, ms = 0) {
   swapLine(document.querySelector(".wm-lyric"), text === "♪" ? "" : text, ms);
 }
-// Smooth lyric change (owner: "smooth lyrics animation"): the old line floats up and fades
-// out, the new one rises in, and a soft highlight sweeps across it while it's being sung,
-// timed to when the next line starts (karaoke). Only transform/opacity/background move,
-// which the GPU handles (no blur: that lagged in the transparent window, see v0.9.3).
+// Smooth lyric change: the old line floats up and fades out, the new one rises in, and a
+// soft highlight sweeps across it while it's being sung, timed to when the next line starts
+// (karaoke). Only transform/opacity/background move, which the GPU handles (no blur: that
+// lagged in the transparent window).
 function swapLine(el, text, ms) {
   if (!el) return;
   const old = el.querySelector(".ln:not(.out)");
@@ -588,9 +607,9 @@ listen("level", (v) => {
 });
 const barEls = document.querySelectorAll(".compact .bars i");
 const PHASE = [0, 1.7, 3.1, 0.6, 2.4, 4.2];
-// v0.15 (owner: "propagate, in sync with the music"): the sound travels across the bars.
-// The newest loudness enters the LEFT bar and moves one bar to the right every ~45 ms,
-// so each beat rolls through the meter like a wave. SHAPE keeps the middle a bit taller.
+// The sound travels across the bars: the newest loudness enters the LEFT bar and moves
+// one bar to the right every ~45 ms, so each beat rolls through the meter like a wave.
+// SHAPE keeps the middle a bit taller.
 const SHAPE = [0.62, 0.85, 1, 1, 0.85, 0.62];
 const LAG_MS = 45;
 const levelTrail = []; // [time, value], newest first, ~300 ms
@@ -691,18 +710,15 @@ function clockText(ms, roundUp) {
   const ss = String(sec).padStart(2, "0");
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
+const clockOf = (kind) => (kind === "timer" ? clockText(timerLeft(), true) : clockText(stopwatchElapsed()));
 
 function renderClocks() {
-  const showing = clocks.kind === "timer" ? clockText(timerLeft(), true) : clockText(stopwatchElapsed());
-  $(".tm-display").textContent = showing;
+  $(".tm-display").textContent = clockOf(clocks.kind);
   document.querySelectorAll("[data-kind]").forEach((b) =>
     b.classList.toggle("on", b.dataset.kind === clocks.kind)
   );
   const a = activeClock();
-  if (a) {
-    $(".count-time").textContent =
-      a === "timer" ? clockText(timerLeft(), true) : clockText(stopwatchElapsed());
-  }
+  if (a) $(".count-time").textContent = clockOf(a);
 }
 
 function startPause() {
@@ -1117,6 +1133,10 @@ async function takeShot(kind) {
 document.querySelectorAll("[data-shot]").forEach((b) =>
   b.addEventListener("click", () => takeShot(b.dataset.shot))
 );
+$(".ss-show").addEventListener("click", () => {
+  if (state.shot?.output) invoke("pdf_reveal", { path: state.shot.output });
+});
+
 // ---------- Timer tab: to-do list ----------
 // Saved in localStorage (WebView2 keeps it between restarts). Newest on top,
 // finished ones sink to the bottom. Max 50 so it never grows forever.
@@ -1137,23 +1157,25 @@ function renderTasks() {
     <button class="task-del" title="Remove">×</button></div>`).join("");
 }
 // Typing: the notch window normally can't take the keyboard (so clicks never
-// steal focus from your app). Clicking the box asks Rust to allow it
+// steal focus from your app). Clicking a text box asks Rust to allow it
 // (guard.rs set_typing); leaving the box (click elsewhere, Esc) gives it back.
-// The notch stays open while you type.
-for (const taskInput of document.querySelectorAll(".task-input, .clip-bar input")) {
-  taskInput.addEventListener("pointerdown", () => {
-    if (state.typing) return;
-    state.typing = true;
-    invoke("set_typing", { on: true }).finally(() => taskInput.focus());
-    render();
-  });
-  taskInput.addEventListener("blur", () => {
-    if (!state.typing) return;
-    state.typing = false;
-    invoke("set_typing", { on: false });
-    render();
-  });
-  taskInput.addEventListener("keydown", (e) => { if (e.key === "Escape") taskInput.blur(); });
+// The notch stays open while you type. Also used by Home's notepad (home.js).
+function startTyping(el) {
+  if (state.typing) return;
+  state.typing = true;
+  invoke("set_typing", { on: true }).finally(() => el.focus());
+  render();
+}
+function stopTyping() {
+  if (!state.typing) return;
+  state.typing = false;
+  invoke("set_typing", { on: false });
+  render();
+}
+for (const input of document.querySelectorAll(".task-input, .clip-bar input")) {
+  input.addEventListener("pointerdown", () => startTyping(input));
+  input.addEventListener("blur", stopTyping);
+  input.addEventListener("keydown", (e) => { if (e.key === "Escape") input.blur(); });
 }
 
 $(".task-add").addEventListener("submit", (e) => {
@@ -1176,12 +1198,6 @@ $(".task-list").addEventListener("click", (e) => {
 });
 renderTasks();
 
-$(".ss-show").addEventListener("click", () => {
-  if (state.shot?.output) invoke("pdf_reveal", { path: state.shot.output });
-});
-
-
-
 // ---------- AI usage tab ----------
 // Rust (src-tauri/src/usage.rs) reads the Claude Code / Codex / OpenCode log
 // files and returns { now, tools: [{ id, name, found, meters, block_tokens,
@@ -1200,9 +1216,8 @@ function loadUsage() {
     .finally(() => {
       usage.loading = false;
       usage.at = Date.now();
-      // Bug fix (owner's PC): the online Claude check often finished WHILE the logs were
-      // still being read, its "claude-limits" signal was dropped, and the tab stayed on
-      // "From logs on this PC" with guesses. Now we just read again.
+      // The online Claude check can finish WHILE the logs are still being read: read again
+      // so its fresh limits aren't lost.
       if (usage.again) { usage.at = 0; loadUsage(); }
       maybeNudgeConnect();
       render();
@@ -1273,17 +1288,18 @@ listen("claude-limits", () => {
 
 // The "Sign in to Claude" window got a working login and closed itself (claude_connect.rs):
 // say so in the notch, so you know it worked without opening the tab.
-listen("claude-connected", (e) => {
+// The payload is true when the login worked.
+listen("claude-connected", (ok) => {
   usage.at = 0;
   loadUsage();
-  if (e.payload) {
+  if (ok) {
     state.alert = { text: "Claude connected · live limits on", until: Date.now() + 4000, icon: "✓" };
     render();
   }
 });
 
 // ---------- Connecting accounts (live % for Claude + Codex) ----------
-// Order (owner's wish): 1) try the automatic way first (Claude app login on this PC,
+// Order: 1) try the automatic way first (Claude app login on this PC,
 // Codex's own auth.json); 2) only if that fails, ask the user to connect.
 // Each account tool on this PC gets one of: "live", "checking", "connect", "offline".
 function connState(t, d) {
@@ -1374,6 +1390,13 @@ function maybeNudgeConnect() {
   render();
 }
 
+// One bar row: label, bar (width set later from data-w, so it can animate), value.
+function meterHtml(cls, tip, label, pct, val) {
+  return `<div class="us-meter${cls}" title="${escapeHtml(tip)}">
+    <span class="us-lbl">${escapeHtml(label)}</span>
+    <div class="us-bar"><i data-w="${pct}"></i></div>
+    <span class="us-val">${val}</span></div>`;
+}
 let wasUsage = false;
 function renderUsage(m) {
   const showing = m === "usage";
@@ -1430,8 +1453,7 @@ function renderUsage(m) {
     .map((t) => {
       const live = t.last_active && nowSec - t.last_active < 180;
       let sub;
-      if (!t.found) sub = "Not found on this PC";
-      else if (!t.week_tokens) sub = "No use in the last 7 days";
+      if (!t.week_tokens) sub = "No use in the last 7 days";
       else {
         sub = `${shortNum(t.week_tokens)} tokens · 7d`;
         if (t.week_cost) sub += ` · $${t.week_cost.toFixed(2)}`;
@@ -1451,10 +1473,7 @@ function renderUsage(m) {
             const tip = mt.kind === "time"
               ? "How much of this 5-hour window has passed. A % estimate shows after a few sessions."
               : "This week's tokens. A % estimate shows after 2 weeks of history.";
-            return `<div class="us-meter ${mt.kind}" title="${tip}">
-              <span class="us-lbl">${escapeHtml(mt.label)}</span>
-              <div class="us-bar"><i data-w="${pct}"></i></div>
-              <span class="us-val">${val}</span></div>`;
+            return meterHtml(" " + mt.kind, tip, mt.label, pct, val);
           }
           // Our own estimate (Claude) is marked with "~" and a tip.
           const val = mt.real ? `<b>${Math.round(pct)}%</b>` : `<b>~${Math.round(pct)}%</b>`;
@@ -1463,14 +1482,10 @@ function renderUsage(m) {
           const tip = mt.real
             ? `Used ${pct.toFixed(1)}% of the ${mt.label} limit` + (when ? `, resets in ${shortTime(left)}` : "")
             : (mt.label === "week" ? "Estimate: last 7 days compared with your busiest earlier week" : "Estimate: this 5-hour block compared with your busiest earlier block");
-          return `<div class="us-meter${cls}" title="${escapeHtml(tip)}">
-            <span class="us-lbl">${escapeHtml(mt.label)}</span>
-            <div class="us-bar"><i data-w="${pct}"></i></div>
-            <span class="us-val">${val}${when}</span></div>`;
+          return meterHtml(cls, tip, mt.label, pct, val + when);
         })
         .join("");
-      if (!t.found) meters = "";
-      else if (!meters) {
+      if (!meters) {
         // No bar to show. Claude Code: too little history to guess the limit
         // yet (usage.rs MIN_PAST), so show this block's tokens + reset time.
         // OpenCode: no limits on disk, show what was used recently instead.
@@ -1492,7 +1507,7 @@ function renderUsage(m) {
       else if (st === "offline") tag = `<span class="us-tag off" title="Couldn't reach OpenAI just now, trying again soon">offline</span>`;
       // Connect button goes on the 2nd line (the name line is too narrow for it).
       const btn = st === "connect" ? connButton(t, st, d) : "";
-      return `<div class="us-row${live ? " live" : ""}${t.found ? "" : " missing"}" data-id="${escapeHtml(t.id)}">
+      return `<div class="us-row${live ? " live" : ""}" data-id="${escapeHtml(t.id)}">
         <div class="us-who">${buddySvg(t.id)}<div class="us-txt"><div class="us-name"><span class="us-dot"></span>${escapeHtml(t.name)}${tag}</div>
         <div class="us-sub">${btn}${escapeHtml(sub)}</div></div></div>
         <div class="us-meters">${meters}</div></div>`;
@@ -1509,6 +1524,7 @@ function renderUsage(m) {
 // ---------- Phone tab: send files/text from a phone ----------
 // The receiver (src-tauri/src/phone.rs) starts the first time this tab opens.
 let phoneStarting = false;
+let renderedQr = null, renderedList = null; // what renderPhone() last drew
 async function startPhone() {
   if (phoneStarting || (state.phone && !state.phone.error)) return;
   phoneStarting = true;
@@ -1529,7 +1545,6 @@ listen("phone-received", (r) => {
   render();
 });
 
-let renderedQr = null;
 function renderPhone() {
   const qr = $(".qr");
   const p = state.phone;
@@ -1560,7 +1575,6 @@ function renderPhone() {
       .join("");
   }
 }
-let renderedList = null;
 // Click a row → open Explorer with that file selected.
 $(".ph-list").addEventListener("click", (e) => {
   const r = state.received[e.target.closest(".ph-item")?.dataset.i];
@@ -1585,15 +1599,13 @@ function escapeHtml(s) {
 }
 
 // ---------- Browser preview ----------
-// Open src/index.html in a normal browser with
-// ?demo=idle|playing|expanded|approval|alert|tools|tools-more|tools-staged|
-//       tools-staged-images|tools-done|tools-working|timer|stopwatch|counting|clip|phone|usage
-// to see each state without running the app.
-const demo = new URLSearchParams(location.search).get("demo");
+// Open src/index.html in a normal browser with ?demo=<state> (list in CLAUDE.md, Home ones
+// in home.js) to see each state without running the app.
+const params = new URLSearchParams(location.search);
+const demo = params.get("demo");
 // ?theme=graphite|frost|champagne|sorbet (+ &snow=0, &companion=octo) previews a theme without Rust.
-if (!tauri && new URLSearchParams(location.search).get("theme")) {
-  const q = new URLSearchParams(location.search);
-  applyTheme({ theme: q.get("theme"), snow: q.get("snow") !== "0", companion: q.get("companion") });
+if (!tauri && params.get("theme")) {
+  applyTheme({ theme: params.get("theme"), snow: params.get("snow") !== "0", companion: params.get("companion") });
 }
 if (!tauri && demo) {
   document.body.style.background = "linear-gradient(160deg,#9ec5ff,#2f6fd6)";
@@ -1603,7 +1615,11 @@ if (!tauri && demo) {
       playing: true, position_ms: 62000, duration_ms: 214000, updated_at_ms: Date.now(),
     };
   }
-  if (demo === "expanded" || demo === "lyrics") { state.hovering = true; state.tab = "media"; }
+  // The open tab for this demo (Home demos: home.js).
+  const tab = { expanded: "media", lyrics: "media", stopwatch: "timer" }[demo]
+    || ["tools", "timer", "clip", "phone", "usage"].find((t) => demo.startsWith(t));
+  if (tab) { state.hovering = true; state.tab = tab; }
+  if (tab === "usage") usage.at = Date.now();
   if (demo === "charge") {
     state.media = null;
     state.battery = { percent: 64, charging: true, plugged: true };
@@ -1613,21 +1629,13 @@ if (!tauri && demo) {
     lyr.key = "demo";
     lyr.lines = parseLrc("[00:58.00] Streetlights painting the road in gold\n[01:03.00] Engine humming the songs we know\n[01:08.00] Midnight drive, never letting go");
   }
-  if (demo.startsWith("tools")) {
-    state.hovering = true;
-    state.tab = "tools";
-  }
   if (demo === "timer" || demo === "stopwatch") {
-    state.hovering = true;
-    state.tab = "timer";
     clocks.kind = demo;
     if (demo === "stopwatch") {
       clocks.stopwatch = { running: true, elapsedMs: 0, startAt: Date.now() - 83000 };
     }
   }
   if (demo === "clip" || demo === "clip-full") {
-    state.hovering = true;
-    state.tab = "clip";
     state.clips = [
       { id: 3, text: "https://example.com/docs/getting-started" },
       { id: 2, text: "cargo check --target x86_64-pc-windows-gnu" },
@@ -1638,8 +1646,6 @@ if (!tauri && demo) {
     state.shot = { ok: true, message: "Screenshot saved", detail: "2560×1440 · 1.8 MB · copied", output: "x" };
   }
   if (demo === "phone" || demo === "phone-empty") {
-    state.hovering = true;
-    state.tab = "phone";
     state.phone = {
       url: "http://192.168.1.23:47822/3f9a…/",
       qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M1 1h3v3H1zM6 1h3v3H6zM1 6h3v3H1zM5 5h1v1H5zM7 6h1v2H7z"/></svg>',
@@ -1652,9 +1658,6 @@ if (!tauri && demo) {
       ];
   }
   if (demo === "usage-empty") {
-    state.hovering = true;
-    state.tab = "usage";
-    usage.at = Date.now();
     usage.data = { now: Math.floor(Date.now() / 1000), tools: [
       { id: "claude", name: "Claude Code", found: false, meters: [] },
       { id: "codex", name: "Codex", found: false, meters: [] },
@@ -1662,9 +1665,6 @@ if (!tauri && demo) {
     ] };
   }
   if (demo === "usage-new") {
-    state.hovering = true;
-    state.tab = "usage";
-    usage.at = Date.now();
     usage.data = { now: Math.floor(Date.now() / 1000), tools: [
       { id: "claude", name: "Claude Code", found: true, block_tokens: 69000, block_resets_in: 15660,
         week_tokens: 69000, last_active: Math.floor(Date.now() / 1000) - 30, meters: [
@@ -1673,11 +1673,8 @@ if (!tauri && demo) {
     ] };
   }
   if (demo === "usage-setup" || demo === "usage-setup1") {
-    state.hovering = true;
-    state.tab = "usage";
     localStorage.removeItem(SETUP_SKIP);
     const now = Math.floor(Date.now() / 1000);
-    usage.at = Date.now();
     usage.data = { login: "locked", codex_login: demo === "usage-setup" ? "none" : "", now, tools: [
       { id: "claude", name: "Claude Code", found: true, meters: [] },
       { id: "codex", name: "Codex", found: demo === "usage-setup", meters: [] },
@@ -1685,10 +1682,7 @@ if (!tauri && demo) {
   }
   if (demo === "usage" || demo === "usage-connect") {
     localStorage.setItem(SETUP_SKIP, "1");
-    state.hovering = true;
-    state.tab = "usage";
     const now = Math.floor(Date.now() / 1000);
-    usage.at = Date.now();
     usage.data = { login: demo === "usage-connect" ? "none" : "desktop",
       codex_login: demo === "usage-connect" ? "expired" : "live", now, tools: [
       { id: "claude", name: "Claude Code", found: true, block_tokens: 2.1e6, week_tokens: 48.3e6, last_active: now - 20,
@@ -1709,8 +1703,6 @@ if (!tauri && demo) {
     state.media = { playing: true, title: "x", artist: "y", track_id: "t" };
   }
   if (demo === "tools-picking") {
-    state.hovering = true;
-    state.tab = "tools";
     state.busy = "compress";
     state.picking = true;
   }
@@ -1737,7 +1729,6 @@ if (!tauri && demo) {
       summary: "Run: npm run build && npm test", can_always: false,
     });
   }
-  render();
 }
 render();
 

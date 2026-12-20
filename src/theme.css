@@ -29,7 +29,6 @@
   --fg: #fff;                 /* "white" ink for overlays on dark (faded with color-mix) */
   --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --grain: none;              /* paper texture on cards (Sorbet only) */
-  --grain-opacity: 0;
   --grain-blend: normal;
 }
 

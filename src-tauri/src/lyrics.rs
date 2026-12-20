@@ -1,4 +1,4 @@
-//! Lyrics for the song that's playing (v0.12), from LRCLIB (lrclib.net): a free,
+//! Lyrics for the song that's playing, from LRCLIB (lrclib.net): a free,
 //! open lyrics database with TIME-SYNCED lyrics ("[01:02.50] line"), no account.
 //! Sends only the song title, artist, album and length (setting "Lyrics", default on).
 //! The page (main.js) caches the answer per song and picks the line for the position.
@@ -88,17 +88,9 @@ pub fn guesses(title: &str, artist: &str) -> Vec<(String, String)> {
     out
 }
 
-/// %TEMP%\notchy-lyrics-debug.txt: what was looked up and what lrclib said (no secrets),
-/// so the owner can send it when a song shows no lyrics.
+/// What was looked up and what lrclib said, in %TEMP%\notchy-lyrics-debug.txt.
 fn note(line: &str) {
-    use std::io::Write;
-    let path = std::env::temp_dir().join("notchy-lyrics-debug.txt");
-    if std::fs::metadata(&path).map(|m| m.len() > 65536).unwrap_or(false) {
-        let _ = std::fs::remove_file(&path);
-    }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(f, "{} {line}", crate::usage::now());
-    }
+    crate::system::debug_log("notchy-lyrics-debug.txt", line);
 }
 
 /// One lrclib request; logs the HTTP code. None = network/server problem or not found.

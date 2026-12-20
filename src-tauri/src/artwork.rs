@@ -84,13 +84,7 @@ fn lookup(song: &media::MediaState) -> Option<String> {
     {
         return None;
     }
-    let mut cmd = std::process::Command::new("curl.exe");
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
-    let output = cmd
+    let output = crate::system::quiet_command(crate::claude_login::CURL)
         .args([
             "-q",
             "-fsS",

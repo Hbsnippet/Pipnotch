@@ -98,6 +98,7 @@ with sync_playwright() as playwright:
     assert page.evaluate("mode() === 'clip'")
     page.goto(f"http://127.0.0.1:{server.server_port}/settings.html")
     expect(find("#tab-toggles input")).to_have_count(7)
+    find("nav [data-page=tabs]").click()
     expect(find("[data-tab=phone]")).not_to_be_checked()
     find("[data-tab=phone]").check()
     assert page.evaluate("!calls.at(-1)[1].settings.hidden_tabs.includes('phone')")

@@ -51,9 +51,8 @@ pub fn set_session(key: String) {
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(key);
 }
 
-/// The last key claude.ai turned down. The sign-in window still holds that old, dead
-/// cookie when you click "Reconnect"; without this, Notchy grabbed it in 2 s, closed the
-/// window and failed again (owner's "white window popped up again" bug).
+/// The last key claude.ai turned down. The sign-in window still holds that dead cookie
+/// when you click "Reconnect", so claude_connect.rs must wait for a fresh one.
 static REJECTED: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn was_rejected(key: &str) -> bool {
@@ -123,18 +122,9 @@ fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
     Some(data.to_vec())
 }
 
-/// Writes one line to %TEMP%\notchy-claude-debug.txt so the owner can tell us which
-/// step failed. NEVER contains a key or token: only paths, counts and status codes.
+/// One line in %TEMP%\notchy-claude-debug.txt, to see which step failed. NEVER contains a key or token: only paths, counts and status codes.
 pub fn note(line: &str) {
-    use std::io::Write;
-    let path = std::env::temp_dir().join("notchy-claude-debug.txt");
-    // Keep it small: start over once it passes 64 KB.
-    if std::fs::metadata(&path).map(|m| m.len() > 65536).unwrap_or(false) {
-        let _ = std::fs::remove_file(&path);
-    }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(f, "{} {line}", crate::usage::now());
-    }
+    crate::system::debug_log("notchy-claude-debug.txt", line);
 }
 
 /// Decrypts one Chromium cookie value with the AES key. Newer Chromium puts a
@@ -246,9 +236,9 @@ fn from_db(db: &std::path::Path, key: Option<&[u8]>) -> Result<String, Miss> {
         }
     }
     // SQLite also writes a -wal sidecar with the newest rows; copy it too if present.
-    let wal = db.with_file_name(format!("{}-wal", db.file_name().unwrap().to_string_lossy()));
+    let wal = wal_of(db);
     if wal.is_file() {
-        let _ = shared_copy(&wal, &tmp.with_file_name(format!("{}-wal", tmp.file_name().unwrap().to_string_lossy())));
+        let _ = shared_copy(&wal, &wal_of(&tmp));
     }
     let result = (|| {
         let conn = rusqlite::Connection::open_with_flags(&tmp, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -265,9 +255,8 @@ fn from_db(db: &std::path::Path, key: Option<&[u8]>) -> Result<String, Miss> {
         let mut seen = 0;
         for (plain, blob) in rows.flatten() {
             seen += 1;
-            // Electron apps often DON'T encrypt cookies (cookie encryption is an opt-in
-            // "fuse"): then the key is right there in `value`. v0.11 only read the
-            // encrypted column, so it never found the login (owner's PC: "expired").
+            // Electron apps often DON'T encrypt cookies (an opt-in "fuse"): then the key
+            // is right there in `value`.
             if plain.starts_with("sk-ant-") && crate::claude_login::safe(&plain) {
                 return Ok(plain);
             }
@@ -281,8 +270,16 @@ fn from_db(db: &std::path::Path, key: Option<&[u8]>) -> Result<String, Miss> {
         Err(Miss::NoLogin)
     })();
     let _ = std::fs::remove_file(&tmp);
-    let _ = std::fs::remove_file(tmp.with_file_name(format!("{}-wal", tmp.file_name().unwrap().to_string_lossy())));
+    let _ = std::fs::remove_file(wal_of(&tmp));
     result
+}
+
+/// "Cookies" → "Cookies-wal" (SQLite's sidecar file with the newest rows).
+#[cfg(windows)]
+fn wal_of(db: &std::path::Path) -> std::path::PathBuf {
+    let mut name = db.as_os_str().to_owned();
+    name.push("-wal");
+    name.into()
 }
 
 /// Copies a file that another program holds open, by opening it with CreateFileW in

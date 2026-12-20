@@ -6,25 +6,10 @@
    How it works: outside the cards Sorbet is a calm dark theme (Notchy's usual tokens).
    Each CARD re-defines those same tokens (text → ink, surfaces → soft white rows,
    accent → dark pill), so everything inside a card turns dark-on-pastel by itself
-   with no per-widget rules. This file loads AFTER styles.css so it wins on ties. */
+   with no per-widget rules. This file loads AFTER styles.css so it wins on ties.
+   Only the THEME_SPEC.md tokens the app actually reads are kept here. */
 [data-theme="sorbet"] {
-  /* shell */
-  --shell-bg: #050506;
-  --shell-border: rgba(255,255,255,0.06);
-  --shell-radius: 26px;
-  --shell-shadow: 0 18px 50px rgba(0,0,0,0.45);
-
-  /* toolbar pill (top icon row) and tab pill (Home / Week / Insights / Settings) */
-  --pill-bg: rgba(255,255,255,0.07);
-  --pill-border: rgba(255,255,255,0.08);
-  --pill-icon: rgba(255,255,255,0.72);
-  --pill-icon-active: #ffffff;
-  --pill-active-bg: rgba(255,255,255,0.14);
-
   /* cards: one color per card role */
-  --card-radius: 20px;
-  --card-pad: 14px;
-  --card-gap: 8px;
   --card-tasks:    #9fb79a;  /* sage */
   --card-focus:    #a99bc9;  /* lavender */
   --card-notes:    #b4ad6c;  /* olive mustard */
@@ -49,36 +34,20 @@
   /* buttons */
   --btn-dark-bg: rgba(28,28,32,0.62);
   --btn-dark-fg: #f4f2f7;
-  --btn-dark-hover: rgba(28,28,32,0.78);
-  --btn-soft-bg: rgba(255,255,255,0.22);
   --toggle-on: #1b1c1e;
-  --toggle-off: rgba(27,28,30,0.22);
-  --toggle-knob: #ffffff;
 
   /* progress bars (media, CPU, RAM) */
   --bar-track: rgba(27,28,30,0.16);
   --bar-fill: rgba(27,28,30,0.78);
 
-  /* accents */
-  --accent-high: #3a2f2a;      /* "High" flag */
-  --event-chip-bg: #141416;    /* highlighted calendar event */
-  --event-chip-fg: #ffffff;
-
   /* grain: pre-rendered PNG of the design pack's SVG noise (strength baked in), so no
      filter is computed at runtime. Static: no animation, no backdrop-filter. */
   --grain: url("grain.png");
-  --grain-opacity: 1;
   --grain-blend: overlay;
 
   /* type */
   --font-ui: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Inter Display", "Inter", "Segoe UI Variable Display", sans-serif;
   --font-dot: "Doto", "Inter", monospace;   /* dot-matrix timer digits (bundled) */
-  --fs-title: 15px; --fw-title: 650;
-  --fs-body: 13px;  --fw-body: 500;
-  --fs-meta: 11px;  --fw-meta: 500;
-  --fs-timer: 44px; --fw-timer: 700;
-
 
   /* ---- Notchy's own tokens (outside the cards: shell, tabs, header, pill) ---- */
   --bg: #050506;
@@ -93,7 +62,7 @@
 
 /* ---- The cards ---- */
 [data-theme="sorbet"] .w,
-[data-theme="sorbet"] #notch.expanded .player,
+[data-theme="sorbet"] .player,
 [data-theme="sorbet"] .tasks,
 [data-theme="sorbet"] .us-row,
 [data-theme="sorbet"] .ph-card,
@@ -125,7 +94,7 @@
 
 /* One pastel per card role (THEME_SPEC: "each card sets its role color"). */
 [data-theme="sorbet"] .w-music,
-[data-theme="sorbet"] #notch.expanded .player { --card-color: var(--card-media); }
+[data-theme="sorbet"] .player { --card-color: var(--card-media); }
 [data-theme="sorbet"] .w-stats { --card-color: var(--card-system); }
 [data-theme="sorbet"] .w-battery { --card-color: var(--card-toggles); }
 [data-theme="sorbet"] .w-notes { --card-color: var(--card-notes); }
@@ -141,8 +110,7 @@
 [data-theme="sorbet"] .launchers button { --card-color: var(--card-toggles); }
 
 /* Dot-matrix digits (Doto, --font-dot above) need a heavier weight to read well. */
-[data-theme="sorbet"] .tm-display { font-weight: 800; letter-spacing: 0; }
-[data-theme="sorbet"] .wf-time { font-weight: 800; letter-spacing: 0; }
+[data-theme="sorbet"] :is(.tm-display, .wf-time) { font-weight: 800; letter-spacing: 0; }
 
 /* Settings → Appearance: the Sorbet preview card shows pastel cards instead of the
    dark mini notch (settings.css .tp), so the picker looks like the theme. */

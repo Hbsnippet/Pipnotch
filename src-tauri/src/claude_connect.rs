@@ -1,4 +1,4 @@
-//! "Connect Claude" (v0.11.3): a one-time sign-in when the automatic ways don't work
+//! "Connect Claude": a one-time sign-in when the automatic ways don't work
 //! (the desktop app keeps its cookie file locked, or Claude Code isn't installed).
 //!
 //! Clicking "Connect Claude" in the AI usage tab opens a small window at claude.ai.
@@ -11,14 +11,12 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Open the sign-in window (or focus it if already open) and watch for the login.
 ///
-/// MUST be `async`: on Windows, making a new window inside a normal (sync) command
-/// freezes the app (Tauri/WebView2 deadlock). That was the owner's bug: the sign-in
-/// window stayed white and couldn't even be closed. Async commands run off the main
-/// thread, so the window can be built safely.
+/// MUST be `async`: on Windows, building a window inside a sync command deadlocks
+/// (Tauri/WebView2) and leaves a frozen white window.
 #[tauri::command]
 pub async fn claude_connect(app: AppHandle) {
     if let Some(w) = app.get_webview_window("claude-login") {
-        bring_to_front(&w);
+        crate::guard::bring_to_front(&w);
         return;
     }
     let win = match WebviewWindowBuilder::new(&app, "claude-login", WebviewUrl::External(
@@ -28,16 +26,13 @@ pub async fn claude_connect(app: AppHandle) {
     .inner_size(460.0, 720.0)
     .center()
     .focused(true)
-    // Start on top of everything: the notch never takes focus (WS_EX_NOACTIVATE), so
-    // Windows treated the new window as "stealing focus" and left it BEHIND other apps,
-    // only blinking on the taskbar (owner's bug). bring_to_front() drops this again.
+    // Start on top of everything (Windows would leave it behind other apps);
+    // bring_to_front drops this again.
     .always_on_top(true)
     // Small hint at the bottom of the login page (see HINT_JS).
     .initialization_script(HINT_JS)
-    // "Continue with Google/Apple" opens a small pop-up window. Tauri blocks ALL
-    // pop-ups by default, so claude.ai said "Google didn't open" (owner's bug).
-    // Allow pop-ups to the sign-in sites only; WebView2 then opens its own pop-up
-    // that stays linked to this window, so the login finishes back here.
+    // "Continue with Google/Apple" opens a pop-up, and Tauri blocks all pop-ups by
+    // default. Allow the sign-in sites only; the pop-up stays linked to this window.
     .on_new_window(|url, _features| {
         if sign_in_popup_ok(&url) {
             tauri::webview::NewWindowResponse::Allow
@@ -53,11 +48,10 @@ pub async fn claude_connect(app: AppHandle) {
             return;
         }
     };
-    bring_to_front(&win);
+    crate::guard::bring_to_front(&win);
 
-    // Watch that window's cookies for the claude.ai sessionKey, once a second, for as long
-    // as the window is open. (It used to give up after 4 minutes, which closed the window
-    // while the owner was still fetching the code from their email.)
+    // Watch that window's cookies for the claude.ai sessionKey, once a second, while the
+    // window is open (up to an hour: fetching an email code can take a while).
     let app2 = app.clone();
     std::thread::spawn(move || {
         let mut tried = String::new();
@@ -97,13 +91,6 @@ pub async fn claude_connect(app: AppHandle) {
         }
         let _ = win.close();
     });
-}
-
-/// Show the window in front of other apps and give it the keyboard, then let it be a
-/// normal window again (so the Google/Apple pop-up isn't hidden under it). Shared with
-/// Settings (guard.rs), which also borrows the foreground app's input to get focus.
-fn bring_to_front(w: &tauri::WebviewWindow) {
-    crate::guard::bring_to_front(w);
 }
 
 /// A small line at the bottom of claude.ai's login page. Email sign-in sends a link AND a

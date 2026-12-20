@@ -1,25 +1,19 @@
-//! Claude Code approvals.
+//! Approvals and "finished" pop-ups from coding agents, via a tiny web server
+//! on 127.0.0.1 (only reachable from this PC).
 //!
-//! Claude Code can call "hooks" at certain moments. We use three of them,
-//! Codex CLI does the same through curl commands (see codex_hooks.rs):
-//!   PermissionRequest -> POST /codex/permission,  Stop -> POST /codex/stop
-//! Codex uses the same reply format; only "Always" isn't offered (Codex rejects it).
-//! Google Antigravity runs `notchy.exe --agy-hook ...` (see antigravity_hooks.rs), which
-//! forwards to:  PreToolUse(run_command) -> POST /agy/pretool,  Stop -> POST /agy/stop
-//! Its input/answer shapes differ (camelCase in, {"decision": ...} out): see `agy_pretool`.
-//!
-//! Claude's hooks are `http` hooks pointing at a tiny web server inside this app
-//! (only reachable from this PC, on 127.0.0.1):
-//!
+//! Claude Code `http` hooks (claude_hooks.rs):
 //!   PermissionRequest -> POST /permission  (Claude wants to run something)
 //!   Notification      -> POST /notify      (Claude is waiting for you)
 //!   Stop              -> POST /stop        (Claude finished its turn)
+//!   status line       -> POST /statusline  (plan limits for the AI usage tab)
+//! Codex CLI (codex_hooks.rs, curl): /codex/permission, /codex/stop. Same reply format,
+//! but no "Always" (Codex rejects it).
+//! Antigravity (antigravity_hooks.rs, runs `notchy.exe --agy-hook`): /agy/pretool, /agy/stop.
+//! Its shapes differ (camelCase in, {"decision": ...} out): see `agy_pretool`.
 //!
-//! For /permission we hold the HTTP request open, show a card in the notch,
-//! and answer only when you click Allow / Always / Deny. If you ignore it,
-//! or pick "Terminal", we answer with an empty body and Claude Code shows
-//! its normal prompt in the terminal instead. If this app isn't running at
-//! all, the connection fails and Claude Code also falls back to the terminal.
+//! For a permission we hold the HTTP request open, show a card in the notch, and
+//! answer only when you click. Ignored or "Terminal" = empty reply, so the agent
+//! shows its normal prompt. If Notchy isn't running, the agent falls back too.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -101,6 +95,13 @@ pub fn start(app: AppHandle) {
 }
 
 fn handle(app: AppHandle, mut req: tiny_http::Request) {
+    // Web pages in a browser can send simple POSTs to 127.0.0.1 too (fake approval
+    // cards, fake limits). Browsers always add an `Origin` header to those; Claude
+    // Code's http hooks, curl and our --agy-hook client never do. So refuse them.
+    if req.headers().iter().any(|h| h.field.equiv("Origin")) {
+        let _ = req.respond(Response::empty(403));
+        return;
+    }
     let path = req.url().to_string();
     let is_post = *req.method() == Method::Post;
 
@@ -144,11 +145,9 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
         }
         (false, "/health") => Some(json!({ "ok": true })),
         (true, "/statusline") => {
-            // Claude Code's status line command (set up in claude_hooks.rs) sends its
-            // JSON here. We keep the real plan limits for the AI usage tab, tell the
-            // notch, and reply with the short text Claude Code shows under its prompt.
-            // For bug hunting: the last limits Claude sent (no personal data), in
-            // %TEMP%\notchy-limits.json.
+            // Claude Code's status line JSON: keep the plan limits for the usage tab and
+            // reply with the short text shown under its prompt. The last limits are also
+            // saved to %TEMP%\notchy-limits.json for checking (no personal data).
             let _ = std::fs::write(
                 std::env::temp_dir().join("notchy-limits.json"),
                 input["rate_limits"].to_string(),
@@ -173,10 +172,9 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
 }
 
 /// Tools whose real question isn't "yes or no", so a notch click can't answer it:
-/// - computer use's `request_access` ("Claude wants to use File Explorer"): the Claude app
-///   shows its own picker (which apps, which access level). Our "Allow" only let the tool
-///   *run*; the app's picker still waited, so the owner had to click there anyway.
-/// - `AskUserQuestion`: the answer is one of Claude's options, picked in the app/terminal.
+/// computer use's `request_access` (the Claude app shows its own app picker) and
+/// `AskUserQuestion` (pick one of Claude's options).
+///
 /// For these we skip the Allow/Deny card and just show a "go answer in Claude" pop-up.
 fn needs_own_dialog(tool: &str) -> bool {
     tool.ends_with("request_access") || tool == "AskUserQuestion"
@@ -300,7 +298,6 @@ fn agy_cwd(input: &Value) -> Value {
     json!({ "cwd": cwd })
 }
 
-/// "C:\\code\\api-server" -> "api-server"
 /// The line Claude Code shows under its prompt, e.g. "Opus · 5h 23% · week 41%".
 fn status_text(input: &Value) -> String {
     let mut parts = Vec::new();
@@ -315,7 +312,8 @@ fn status_text(input: &Value) -> String {
     parts.join(" · ")
 }
 
-/// `agent` ("Claude"/"Codex") is the name used when the folder name is just noise.
+/// "C:\\code\\api-server" -> "api-server". `agent` ("Claude"/"Codex") is used when the
+/// folder name is just noise.
 /// For Codex a real folder becomes "Codex · api-server" so the pop-up says who finished.
 fn project_name(input: &Value, agent: &str) -> String {
     let cwd = input["cwd"].as_str().unwrap_or("");

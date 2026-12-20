@@ -13,7 +13,9 @@ const home = {
   built: "", // widget ids the row was last built for
   stats: null, // last sys_stats() answer from Rust
   ticker: null, // 1 s refresh while the Home tab shows
+  kick: null, // first refresh, after the open animation
   statsAt: 0,
+  drawnTasks: null, // the tasks the Tasks widget last drew
 };
 
 const homeRow = $(".hm-row");
@@ -102,7 +104,7 @@ function buildHome() {
     homeRow.innerHTML = `<div class="hm-empty">Nothing here yet.<br><button class="hm-custom">Customise Home</button></div>`;
     return;
   }
-  homeRow.innerHTML = ids.map((id) => widgetHtml(id)).join("");
+  homeRow.innerHTML = ids.map(widgetHtml).join("");
   // Widgets are as wide as their slots (Music = 2 small widgets).
   homeRow.querySelectorAll(".w").forEach((el) => {
     const w = WIDGETS.find((x) => x.id === el.dataset.w);
@@ -385,7 +387,6 @@ function renderHome(m) {
     // Smooth open: wait until the 0.42 s grow animation is done before asking Rust for
     // stats / Wi-Fi / Bluetooth / recent apps. Their answers redraw parts of Home, and
     // doing that mid-animation could make the opening stutter. Last values show meanwhile.
-    clearTimeout(home.kick);
     home.kick = setTimeout(() => {
       if (!home.ticker) return;
       home.statsAt = Date.now();
@@ -438,7 +439,7 @@ homeRow.addEventListener("click", (e) => {
   }
 });
 
-// ---------- Notepad (typing works like the to-do box: see main.js "Tasks") ----------
+// ---------- Notepad (typing works like the to-do box: startTyping in main.js) ----------
 const NOTE_KEY = "notchy.note";
 function loadNote() {
   try { return localStorage.getItem(NOTE_KEY) || ""; } catch { return ""; }
@@ -449,10 +450,7 @@ function countWords(el) {
 }
 homeRow.addEventListener("pointerdown", (e) => {
   const note = e.target.closest(".wn-text");
-  if (!note || state.typing) return;
-  state.typing = true;
-  invoke("set_typing", { on: true }).finally(() => note.focus());
-  render();
+  if (note) startTyping(note);
 });
 homeRow.addEventListener("input", (e) => {
   if (!e.target.matches(".wn-text")) return;
@@ -460,10 +458,7 @@ homeRow.addEventListener("input", (e) => {
   countWords(e.target);
 });
 homeRow.addEventListener("focusout", (e) => {
-  if (!e.target.matches(".wn-text") || !state.typing) return;
-  state.typing = false;
-  invoke("set_typing", { on: false });
-  render();
+  if (e.target.matches(".wn-text")) stopTyping();
 });
 homeRow.addEventListener("keydown", (e) => {
   if (e.target.matches(".wn-text") && e.key === "Escape") e.target.blur();
@@ -520,10 +515,7 @@ homeEdit.addEventListener("click", (e) => {
 // The window's own (browser) menu is never useful here, so it's always replaced.
 // It only opens on an open notch; a 32px pill has no room for it.
 const ctx = $(".ctx");
-function closeMenu() {
-  if (!ctx.classList.contains("show")) return;
-  ctx.classList.remove("show");
-}
+const closeMenu = () => ctx.classList.remove("show");
 document.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   const m = mode();

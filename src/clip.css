@@ -1,15 +1,9 @@
-#notch.quick { width:460px; height:var(--quick-h); --r:36px }
-#notch.capture { width:460px; height:164px; --r:36px }
-.tabs { flex-shrink:0 }
-.header .date, .header .hd-right { min-width:0; flex:1; }
-.header .date { overflow:hidden; text-overflow:ellipsis }
-.tabs button { width:28px }
+/* Quick (launchers), Capture (screenshots) and Clip (clipboard shelf) tabs. */
 .quick,.capture,.clip { padding:44px 15px 14px; font-size:12px }
 .quick button,.clip button { border:none; color:inherit; font:inherit; background:var(--s2); cursor:pointer; transition:background .15s }
 .quick button:hover,.clip button:hover { background:var(--s3) }
-.launchers,.more-tabs,.shots { display:flex; gap:7px }
-.launchers button,.shots button { flex:1; height:102px; border-radius:19px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px }
-.launchers button { background:var(--card); box-shadow:var(--edge) }
+.launchers,.more-tabs { display:flex; gap:7px }
+.launchers button { flex:1; height:102px; border-radius:19px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px; background:var(--card); box-shadow:var(--edge) }
 .launchers svg { width:27px; height:27px; margin-bottom:7px; stroke:var(--a1); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; fill:none }
 /* one accent family, not four unrelated colours */
 .launchers button:nth-child(2) svg { stroke:var(--a2) }
@@ -19,8 +13,6 @@
 .more-tabs { margin-top:9px; flex-wrap:wrap }
 .more-tabs button { flex:1 0 28%; border-radius:15px; display:flex; align-items:center; gap:6px; height:31px; justify-content:center }
 .more-tabs svg { width:14px; height:14px }
-.shots button { height:75px; gap:9px }
-.capture .shot-status { margin-top:6px }
 .clip-bar,.filters,.shelf { display:flex; gap:6px }
 .clip-bar input,.clip-bar button,.filters button,.clip-menu button { border-radius:18px; padding:0 11px; font-size:11px }
 .clip-bar input { background:var(--s2); border:1px solid var(--hair); flex:1; color:var(--t1); height:28px; user-select:text; font:inherit; outline:none; color-scheme:dark }
@@ -46,11 +38,10 @@
 .dragging .shelf { outline:2px dashed var(--a1); border-radius:16px; pointer-events:none }
 .clip-menu { position:absolute; z-index:3; bottom:17px; left:50%; transform:translateX(-50%); background:var(--s2); padding:10px; width:346px; border-radius:19px; box-shadow:0 4px 24px #000b; border:1px solid var(--hair) }
 .clip-menu:not([hidden]) { display:grid; grid-template-columns:repeat(4,1fr); gap:5px }
-.clip-menu button { height:32px; background:var(--s3) }
+.clip-menu button { height:32px; background:var(--s3); padding:0 6px }
 .clip-menu button:hover,.clip-menu button.selected { background:var(--a-soft); box-shadow:inset 0 0 0 1px var(--a-line) }
 .clip-menu button:nth-child(4) { color:var(--danger) }
 .clip-menu pre { grid-column:1/-1; max-height:104px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; padding:6px }
 .filter-row { display:flex; align-items:center; gap:4px }
 .filter-row .filter-next { flex:none; width:24px; height:24px; font:18px/1 system-ui; border-radius:50%; padding:0 0 3px }
 .copy-card span[style] { padding-left:7px }
-.clip-menu button { padding:0 6px }

@@ -14,8 +14,9 @@
   <link rel="stylesheet" href="themes/sorbet.css" />
 </head>
 <body>
-  <!-- The black notch. Its class says which state it's in:
-       idle / playing / alert / counting / expanded / timer / clip / phone / tools / approval -->
+  <!-- The black notch. Its class is the state mode() picks in main.js (idle, line, playing,
+       alert, charge, counting, home, expanded, timer, clip, quick, capture, phone, usage,
+       tools, approval) -->
   <div id="notch" class="idle">
     <!-- Frost theme: a soft snowfall behind the open notch (styles.css "Snowfall") -->
     <i class="snow" aria-hidden="true"></i>
@@ -35,7 +36,7 @@
       <div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </div>
 
-    <!-- Header shared by the two expanded tabs: date, tab switch, time -->
+    <!-- Header shared by every open tab: date, tab switch, battery, time, gear menu -->
     <div class="header">
       <span class="date"></span>
       <div class="tabs">

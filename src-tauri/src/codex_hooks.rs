@@ -10,31 +10,22 @@
 // If Notchy isn't running, curl fails, and Codex treats a failed hook as "no answer":
 // it just asks in the terminal as usual. Nothing breaks.
 //
-// TRUST: Codex only runs a new/changed hook after the user approves it once. Codex shows a
-// "review hooks" screen at startup for that. We do NOT approve it for the user (that's
-// Codex's own safety check); the owner clicks it once in Codex.
+// Codex only runs a new hook after the user approves it once in its "review hooks"
+// screen. We never approve it for the user (that's Codex's own safety check).
 //
 // Same safety rules as claude_hooks.rs: only ADD our entries, skip if already there,
 // never touch a broken file, back up before the first change.
 
-use serde_json::{json, Value};
+use serde_json::json;
 use std::path::{Path, PathBuf};
 
-use crate::claude_hooks::{load_json, save_json, PORT_MARK};
+use crate::claude_hooks::{curl_command, has_our_hook, load_json, save_json};
 
 /// (event, Notchy path, timeout seconds). 600 s = how long an approval may wait.
 const HOOKS: [(&str, &str, u32); 2] = [
     ("PermissionRequest", "/codex/permission", 600),
     ("Stop", "/codex/stop", 5),
 ];
-
-/// curl.exe (not "curl") because in PowerShell "curl" is a different command.
-/// "@-" = send stdin as the body; quoted so PowerShell doesn't read "@" as splatting.
-/// -m = give up after this many seconds. No -f: an empty reply is fine ("no decision").
-fn command(path: &str, timeout: u32, windows: bool) -> String {
-    let curl = if windows { "curl.exe" } else { "curl" };
-    format!("{curl} -s -m {timeout} --data-binary \"@-\" http://{PORT_MARK}{path}")
-}
 
 /// Run at app start (on its own thread). Only if Codex is installed (its folder exists):
 /// we don't create a .codex folder on PCs without Codex.
@@ -68,14 +59,14 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
     for (event, path, timeout) in HOOKS {
         let list = hooks.entry(event).or_insert_with(|| json!([]));
         let Some(list) = list.as_array_mut() else { continue }; // odd shape: don't touch
-        if list.iter().any(has_our_hook) {
+        if list.iter().any(|e| has_our_hook(e, "command")) {
             continue;
         }
         // No "matcher" = every tool. "commandWindows" is used instead of "command" on Windows.
         list.push(json!({ "hooks": [{
             "type": "command",
-            "command": command(path, timeout, false),
-            "commandWindows": command(path, timeout, true),
+            "command": curl_command(path, timeout, false),
+            "commandWindows": curl_command(path, timeout, true),
             "timeout": timeout + 5,
         }]}));
         changed = true;
@@ -86,15 +77,10 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
     Ok(changed)
 }
 
-fn has_our_hook(entry: &Value) -> bool {
-    entry["hooks"].as_array().is_some_and(|hs| {
-        hs.iter().any(|h| h["command"].as_str().is_some_and(|c| c.contains(PORT_MARK)))
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("notchy-codex-{name}-{}", std::process::id()));

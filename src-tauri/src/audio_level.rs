@@ -1,4 +1,4 @@
-//! Music waveform in sync with the real sound (v0.12).
+//! Music waveform in sync with the real sound.
 //!
 //! Windows keeps a "peak meter" for the speakers/headphones: how loud the audio
 //! going out is right now (0.0–1.0). We read it ~30 times a second and send it to
@@ -24,7 +24,7 @@ pub fn start(_app: AppHandle) {}
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         use std::time::{Duration, Instant};
-        use tauri::Emitter;
+        use tauri::{Emitter, Manager};
         use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
         use windows::Win32::Media::Audio::{eMultimedia, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
         use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
@@ -40,10 +40,15 @@ pub fn start(app: AppHandle) {
                 dev.Activate::<IAudioMeterInformation>(CLSCTX_ALL, None).ok()
             }
         };
+        let notch = app.get_webview_window("notch");
         let mut m: Option<IAudioMeterInformation> = None;
-        let mut found_at = Instant::now() - Duration::from_secs(60);
+        // (Not `now() - 60 s`: Instant can't go below boot time, and Notchy starts right
+        // after sign-in, so that subtraction could panic and kill this thread.)
+        let mut found_at = Instant::now();
         loop {
-            if !WATCH.load(Ordering::Relaxed) {
+            // Nothing to draw while the notch is hidden (a full-screen app is in front).
+            let hidden = notch.as_ref().is_some_and(|w| !w.is_visible().unwrap_or(true));
+            if !WATCH.load(Ordering::Relaxed) || hidden {
                 m = None;
                 std::thread::sleep(Duration::from_millis(250));
                 continue;

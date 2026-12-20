@@ -48,8 +48,7 @@ pub async fn screenshot_full(stamp: String, app: AppHandle) -> Result<ShotResult
         .collect();
     let path: PathBuf = pdf::unique_path(dir, &format!("Screenshot {}", stamp.trim()), "", "png");
 
-    // No .clone(): a full-screen picture is ~33 MB at 4K. We take the bytes back
-    // with into_raw() below for the clipboard.
+    // No .clone(): a 4K picture is ~33 MB. into_raw() below hands the bytes on.
     let img = image::RgbaImage::from_raw(w, h, rgba).ok_or("bad picture size")?;
     img.save_with_format(&path, image::ImageFormat::Png)
         .map_err(|e| format!("Couldn't save: {e}"))?;
@@ -75,8 +74,7 @@ pub async fn screenshot_full(stamp: String, app: AppHandle) -> Result<ShotResult
 pub fn screenshot_snip(app: AppHandle, record: Option<bool>) -> Result<(), String> {
     let window = app.get_webview_window("notch").ok_or("no notch window")?;
     let record = record.unwrap_or(false);
-    // Recording: DON'T hide the notch (v0.9.3 hid it for 30 min, so the owner's
-    // screen recordings of the notch came out empty).
+    // Recording: don't hide the notch, so it shows up in the video.
     if record {
         return sys::open_snip(true);
     }
@@ -166,11 +164,8 @@ mod sys {
 
     pub fn open_snip(record: bool) -> Result<(), String> {
         if record {
-            // Screen recording = press Win+Shift+R for the user: that's Windows 11 Snipping
-            // Tool's own "record screen" shortcut. (v0.9.1 used the link
-            // "ms-screenclip://capture/video?...", but Microsoft's docs say that link only
-            // works for Store-packaged apps with a reply address; for Notchy, explorer
-            // didn't understand it and opened the Documents folder instead.)
+            // Press Win+Shift+R for the user: Snipping Tool's own "record screen" shortcut
+            // (the ms-screenclip video link only works for Store-packaged apps).
             return press_win_shift_r();
         }
         std::process::Command::new("explorer")

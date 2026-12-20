@@ -45,9 +45,8 @@ struct Probe {
 
 static PROBE: Mutex<Option<Probe>> = Mutex::new(None);
 
-// `async` = runs on a worker thread, not the main thread. sysinfo's CPU/network refresh
-// can take a few ms; on the main thread that landed right when the notch starts to open
-// (Home asks for stats on open) and could make the opening stutter.
+// `async` = runs on a worker thread, not the main thread, so sysinfo's refresh (a few ms)
+// can't make the notch's open animation stutter.
 #[tauri::command]
 pub async fn sys_stats() -> Result<SysStats, String> {
     let mut guard = PROBE.lock().unwrap();
@@ -81,10 +80,9 @@ pub async fn sys_stats() -> Result<SysStats, String> {
     })
 }
 
-/// Charging watcher (owner: "add the charging sign"): checks the power state every 2 s
-/// (GetSystemPowerStatus = one cheap call, no sysinfo) and emits `power` ONLY when it
-/// changes (plug in/out, charging starts/stops, percent moves). The page uses it for the
-/// small bolt on the resting pill, the "Charging" pop-up on plug-in, and the header battery.
+/// Charging watcher: checks the power state every 2 s (one cheap call) and emits `power`
+/// only when it changes (plug in/out, charging starts/stops, percent moves). The page
+/// uses it for the bolt on the pill and the "Charging" pop-up.
 /// Desktops without a battery: one `null` event at start, then nothing.
 pub fn start_power_watch(app: AppHandle) {
     use tauri::Emitter;
@@ -139,9 +137,34 @@ fn battery() -> Option<Battery> {
     None
 }
 
+/// Appends one timestamped line to %TEMP%\<file>, a small log the owner can send when
+/// something doesn't work (album art, lyrics, Claude login). Never put secrets in it.
+/// Starts over once the file passes 64 KB.
+pub fn debug_log(file: &str, line: &str) {
+    use std::io::Write;
+    let path = std::env::temp_dir().join(file);
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 65536) {
+        let _ = std::fs::remove_file(&path);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{} {line}", crate::usage::now());
+    }
+}
+
+/// A command that starts without flashing a black console window on Windows.
+pub fn quiet_command(exe: &str) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut cmd = std::process::Command::new(exe);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
+}
+
 /// Right-click menu on the notch → "Settings".
-/// `async` on purpose: building a window inside a sync command deadlocks on Windows
-/// (that's why Settings opened as a blank white window from the notch's gear).
+/// `async` on purpose: building a window inside a sync command deadlocks on Windows.
 #[tauri::command]
 pub async fn open_settings(app: AppHandle) {
     crate::settings::open_window(&app);
@@ -159,10 +182,12 @@ mod tests {
 
     #[test]
     fn system_stats_are_sane() {
-        let a = sys_stats().unwrap();
+        // sys_stats is an async command: run it to completion here.
+        let stats = || tauri::async_runtime::block_on(sys_stats()).unwrap();
+        let a = stats();
         assert!(a.ram_total > 0 && a.ram_used <= a.ram_total);
         std::thread::sleep(std::time::Duration::from_millis(300));
-        let b = sys_stats().unwrap();
+        let b = stats();
         assert!((0.0..=100.0).contains(&b.cpu));
     }
 }

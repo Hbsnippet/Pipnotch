@@ -90,15 +90,14 @@ wPicks.addEventListener("click", (e) => {
   save();
 });
 
-// Appearance → Theme: 4 cards (colours in theme.css). The page itself follows the pick.
-const THEMES = THEME_LIST; // src/themes/index.js
+// Appearance → Theme: one card per theme (src/themes/index.js). The page itself follows the pick.
 const themeBox = document.getElementById("themes");
-themeBox.innerHTML = THEMES.map((t) =>
+themeBox.innerHTML = THEME_LIST.map((t) =>
   `<button class="theme" data-theme="${t.id}" data-id="${t.id}"><span class="tp${t.snow ? " snowy" : ""}"><span><i></i><i></i></span><b></b></span>` +
   `<span class="theme-name">${t.label}</span><span class="theme-mood">${t.mood}</span></button>`
 ).join("");
 function showTheme() {
-  const id = THEMES.some((t) => t.id === settings.theme) ? settings.theme : "graphite";
+  const id = themeId(settings.theme);
   document.documentElement.dataset.theme = id;
   themeBox.querySelectorAll(".theme").forEach((b) => b.classList.toggle("on", b.dataset.id === id));
 }
@@ -147,31 +146,21 @@ tabBox.addEventListener("change", () => {
 });
 
 // The notch's "Customise Home" also saves settings: keep this page in step.
-if (tauri && tauri.event) tauri.event.listen("settings", (e) => {
+if (tauri?.event) tauri.event.listen("settings", (e) => {
   settings = e.payload;
   showAll();
 });
 
 invoke("get_settings").then((s) => {
   // Browser preview (no Tauri): show the defaults.
-  settings = s || structuredClone(DEFAULTS);
+  settings = s || defaults();
   // Keep only tools that still exist (an old settings file may name others).
   settings.notch_tools = (settings.notch_tools || []).filter((id) => TOOLS.some((t) => t.id === id));
   showAll();
 });
-// Same values as Settings::default() in settings.rs (used by the browser preview and Reset).
-const DEFAULTS = {
-    launch_at_startup: true, hide_in_fullscreen: true, auto_hide: true, hover_delay_ms: 150,
-    show_music: true, claude_alerts: true, clipboard_history: true,
-    notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: ["phone", "usage", "tools", "capture"],
-    live_activities: true, lyrics: true, cover_search: false,
-    show_wifi: true, show_bluetooth: true, show_recent: true, radio_controls: true,
-    theme: new URLSearchParams(location.search).get("theme") || "graphite", snow: true,
-    companion: "pip",
-    tabs_configured: true,
-    shortcuts: { home: "Ctrl+Alt+N", clip: "Ctrl+Alt+V", usage: "Ctrl+Alt+L", timer: "Ctrl+Alt+T",
-      media: "Ctrl+Alt+M", tools: "Ctrl+Alt+C", playpause: "Ctrl+Alt+P", snip: "Ctrl+Alt+S" },
-};
+// A fresh copy of the defaults (widgets.js). ?theme=... previews a theme in the browser.
+const defaults = () => structuredClone({ ...DEFAULT_SETTINGS,
+  theme: new URLSearchParams(location.search).get("theme") || "graphite" });
 function showAll() {
   show();
   showPicks();
@@ -289,7 +278,7 @@ if (tauri?.app?.getVersion) tauri.app.getVersion().then((v) => {
 });
 document.getElementById("reset").addEventListener("click", () => {
   if (!confirm("Reset all settings to the defaults? Your theme and companion stay.")) return;
-  settings = { ...structuredClone(DEFAULTS), theme: settings.theme, companion: settings.companion };
+  settings = { ...defaults(), theme: settings.theme, companion: settings.companion };
   showAll();
   save().then(refreshFailed);
 });

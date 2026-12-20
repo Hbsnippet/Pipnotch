@@ -1,38 +1,32 @@
-// Claude Code hook setup, done for the user.
-//
-// Approvals (Allow / Deny in the notch) and the "Claude finished" pop-ups only work if
-// Claude Code knows to send its hooks to Notchy. Nobody should have to edit JSON by hand,
-// so at every start Notchy adds its 3 hooks to Claude Code's user settings file:
+// Claude Code hook setup, done for the user: at every start Notchy adds its 3 hooks
+// (approvals, "Claude needs you", "Claude finished") to Claude Code's user settings:
 //   %USERPROFILE%\.claude\settings.json   (or $CLAUDE_CONFIG_DIR\settings.json)
 //
 // Safety rules:
-// - Only ADD our entries. Everything else in the file (other hooks, permissions, model…)
-//   stays exactly as it was.
-// - If our hook is already there (any hook whose url points at 127.0.0.1:47821), skip it.
-//   So running this every start changes nothing after the first time.
-// - If the file isn't valid JSON (user is mid-edit, or it's broken), don't touch it.
+// - Only ADD our entries; everything else in the file stays exactly as it was.
+// - Skip a hook that's already there (url points at 127.0.0.1:47821), so later starts
+//   change nothing.
+// - If the file isn't valid JSON (mid-edit or broken), don't touch it.
 // - Before the first change, copy the original to settings.json.notchy-backup.
 // - Write to a temp file then rename, so a crash can't leave half a file.
-// Claude Code reads hooks when a session starts: sessions already open need a restart.
+// Claude Code reads hooks when a session starts: open sessions need a restart.
 //
-// Also the status line: Claude Code gives its status line command the user's REAL plan
-// limits (5-hour and week %, Pro/Max only). Notchy's command just forwards that JSON to
-// 127.0.0.1:47821/statusline with curl (built into Windows 10+ and Git Bash); Notchy
-// replies with the text to show ("Opus · 5h 23% · week 41%"). If Notchy isn't running,
-// curl prints nothing and the status line is simply empty.
-// A user who already has their OWN status line keeps it: we never replace it (then the
-// usage tab keeps showing our guesses for Claude).
+// Also the status line: Claude Code gives its status line command the REAL plan limits
+// (Pro/Max). Ours forwards that JSON to 127.0.0.1:47821/statusline with curl and prints
+// Notchy's reply ("Opus · 5h 23% · week 41%"). A user's OWN status line is never replaced.
 
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
 pub(crate) const PORT_MARK: &str = "127.0.0.1:47821";
 
-/// "@-" = send stdin as the body. Quoted so PowerShell doesn't read "@" as splatting.
-/// curl.exe (not "curl") because in PowerShell "curl" is a different command.
-fn status_command() -> String {
-    let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
-    format!("{curl} -s -m 2 --data-binary \"@-\" http://{PORT_MARK}/statusline")
+/// A curl command that POSTs its stdin to Notchy and prints the reply (also used by
+/// codex_hooks.rs). curl.exe, not "curl": in PowerShell "curl" is a different command.
+/// "@-" = send stdin as the body; quoted so PowerShell doesn't read "@" as splatting.
+/// -m = give up after this many seconds. No -f: an empty reply is fine ("no decision").
+pub(crate) fn curl_command(path: &str, timeout: u32, windows: bool) -> String {
+    let curl = if windows { "curl.exe" } else { "curl" };
+    format!("{curl} -s -m {timeout} --data-binary \"@-\" http://{PORT_MARK}{path}")
 }
 
 /// Run at app start (on its own thread). Errors only go to the log.
@@ -67,7 +61,8 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
 
     let mut changed = false;
     if !obj.contains_key("statusLine") {
-        obj.insert("statusLine".into(), json!({ "type": "command", "command": status_command() }));
+        let command = curl_command("/statusline", 2, cfg!(windows));
+        obj.insert("statusLine".into(), json!({ "type": "command", "command": command }));
         changed = true;
     }
     let hooks = obj.entry("hooks").or_insert_with(|| json!({}));
@@ -75,7 +70,7 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
     for (event, matcher, path, timeout) in HOOKS {
         let list = hooks.entry(event).or_insert_with(|| json!([]));
         let Some(list) = list.as_array_mut() else { continue }; // odd shape: don't touch
-        if list.iter().any(has_our_hook) {
+        if list.iter().any(|e| has_our_hook(e, "url")) {
             continue;
         }
         let mut entry = Map::new();
@@ -129,10 +124,11 @@ pub(crate) fn save_json(file: &Path, root: &Value, existed: bool) -> Result<(), 
     Ok(())
 }
 
-/// One entry of an event's list: { matcher?, hooks: [ {type, url, …} ] }.
-fn has_our_hook(entry: &Value) -> bool {
+/// One entry of an event's list: { matcher?, hooks: [ {type, url|command, …} ] }.
+/// Ours = its `key` field ("url" for Claude, "command" for Codex) points at Notchy.
+pub(crate) fn has_our_hook(entry: &Value, key: &str) -> bool {
     entry["hooks"].as_array().is_some_and(|hs| {
-        hs.iter().any(|h| h["url"].as_str().is_some_and(|u| u.contains(PORT_MARK)))
+        hs.iter().any(|h| h[key].as_str().is_some_and(|u| u.contains(PORT_MARK)))
     })
 }
 

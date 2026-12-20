@@ -75,10 +75,9 @@ pub struct Usage {
 
 #[tauri::command]
 pub async fn usage_read(app: tauri::AppHandle) -> Usage {
-    // The online Claude % check (claude_login.rs) can take up to 10 s, so it must NOT
-    // hold up the tab (v0.9 bug: the tab sat "loading" until it finished). Show the log
-    // numbers now; when the check is done, "claude-limits" makes the tab read again.
-    // Same for Codex's real limits (codex_login.rs).
+    // The online Claude/Codex checks can take up to 10 s, so they must NOT hold up the
+    // tab. Show the log numbers now; when a check is done, "claude-limits" makes the tab
+    // read again.
     if crate::claude_login::due(now()) || crate::codex_login::due(now()) {
         std::thread::spawn(move || {
             crate::claude_login::refresh(&claude_dir(&home_dir()), now());
@@ -179,7 +178,6 @@ fn guess_meters(t: &mut Tool, mut items: Vec<(i64, u64)>, now: i64) {
     //         Before that the bar shows how much of the 5h window has passed.
     //   week: last 7 days vs your busiest earlier 7 days (needs 2 weeks of logs).
     //         Before that the bar says "learning".
-    // A first session used to show "~100%" because it was compared with itself.
     const MIN_PAST: usize = 3;
     let current = blocks.last().filter(|b| now - b.0 < BLOCK).copied();
     let past = &blocks[..blocks.len() - current.is_some() as usize];
@@ -315,7 +313,7 @@ pub struct ClaudeLive {
 }
 
 /// resets_at should be whole unix seconds, but accept a decimal number, milliseconds,
-/// or a date text too: on the owner's PC the week bar worked but the 5h one didn't.
+/// or a date text too.
 pub fn reset_time(v: &Value) -> Option<i64> {
     let n = match v {
         Value::Number(n) => n.as_f64()? as i64,

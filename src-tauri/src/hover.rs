@@ -33,19 +33,14 @@ pub struct HoverState {
     pub pinned: Mutex<bool>,
 }
 
-/// Extra pixels around the pill that still count as "on the notch", so it's
-/// easy to hit when you slam the mouse into the top edge of the screen.
-const SLOP: f64 = 2.0; // tight: open only when the mouse is really on the pill (owner: "opens when close")
+/// Extra pixels around the pill that still count as "on the notch".
+const SLOP: f64 = 2.0;
 
-/// While you drag files (mouse button held), this bigger area at the top
-/// center accepts them, even if the notch is only a thin line. Windows only
-/// asks a window "do you want this drop?" if the window takes the mouse, and
-/// we're click-through most of the time, so a drag used to get the
-/// "not allowed" cursor unless it hit the tiny pill exactly.
 /// Mouse moving more than this many logical px per 30 ms tick = just passing by.
-/// (~0.5 px/ms: a deliberate "go to the notch" stops well under this.)
 const FAST: f64 = 14.0;
 
+/// While the mouse button is held (maybe dragging files), this bigger area at the top
+/// center takes the mouse, so Windows offers the drop to us even over a thin pill.
 const DROP_ZONE_W: f64 = 460.0;
 const DROP_ZONE_H: f64 = 90.0;
 
@@ -90,12 +85,9 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
                 && ly >= r.y - SLOP
                 && ly <= r.y + r.h + SLOP;
 
-            // "Intent" check (owner: "it opens when I just go close to it"). The small
-            // resting pill sits right on top of the browser's tab strip, so the mouse
-            // often sweeps ACROSS it on the way to a tab. Only start opening when the
-            // mouse slows down on the pill (moved less than FAST px since the last
-            // 30 ms tick). Once it counts as inside, moving fast doesn't close it.
-            // Big open panels skip this check.
+            // "Intent" check: the small pill sits over the browser's tab strip, so the
+            // mouse often sweeps across it. Only open once the mouse slows down on it.
+            // Once inside, moving fast doesn't close it. Big open panels skip this.
             let speed = (lx - last.0).hypot(ly - last.1); // NaN on the first tick
             last = (lx, ly);
             let inside = counts_as_inside(on_pill, r.h < 60.0, inside_before, speed);
@@ -114,9 +106,7 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
             }
 
             // This thread is the ONLY place that switches click-through on/off,
-            // and only when the answer actually changes. (Before, other code
-            // also flipped it, e.g. clicking a tab made the window click-through
-            // while the mouse was still on it, so clicks fell to the desktop.)
+            // and only when the answer actually changes.
             let want = inside || pinned || near_for_drop;
             if want != clickable {
                 clickable = want;
@@ -135,8 +125,7 @@ fn counts_as_inside(on_pill: bool, small: bool, inside_before: bool, speed: f64)
     on_pill && !rushing
 }
 
-/// Turn mouse input on/off for the whole window: guard.rs flips just the two style bits
-/// (v0.15, no more Tauri style rewrite + frame change on every hover in/out).
+/// Turn mouse input on/off for the whole window (guard.rs flips the two style bits).
 fn set_clickable(window: &WebviewWindow, on: bool) {
     crate::guard::set_clickable(window, on);
 }

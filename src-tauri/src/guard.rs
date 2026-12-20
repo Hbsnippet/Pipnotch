@@ -39,14 +39,9 @@ static CLICKABLE: AtomicBool = AtomicBool::new(false);
 
 /// Turn mouse input on/off for the notch window (hover.rs is the only caller).
 ///
-/// v0.15, why this isn't Tauri's `set_ignore_cursor_events` any more: Tauri (tao 0.38,
-/// window_state.rs) rewrites ALL window styles AND calls SetWindowPos(SWP_FRAMECHANGED)
-/// every time. That makes Windows recalculate the window frame and tell the WebView its
-/// window "changed", right when the mouse arrives, i.e. right before the open animation:
-/// one cause of the owner's "laggy opening". Here we only flip the two extended style bits
-/// Tauri would set (WS_EX_LAYERED | WS_EX_TRANSPARENT = click-through, the exact same
-/// states as before, so it looks identical), with SetWindowLongPtr and nothing else.
-/// Hit-testing reads these bits live, so clicks switch at once.
+/// Not Tauri's `set_ignore_cursor_events`: that rewrites all window styles and forces a
+/// frame change every time, which made the open animation stutter. Here we only flip the
+/// two click-through bits (WS_EX_LAYERED | WS_EX_TRANSPARENT); hit-testing reads them live.
 pub fn set_clickable(window: &WebviewWindow, on: bool) {
     CLICKABLE.store(on, Ordering::Relaxed);
     #[cfg(windows)]
@@ -55,12 +50,10 @@ pub fn set_clickable(window: &WebviewWindow, on: bool) {
     let _ = window.set_ignore_cursor_events(!on); // Linux test builds: Tauri's way
 }
 
-/// Put a window in front of everything and give it the keyboard, even though Notchy
-/// itself is never the active app (the notch takes no focus, so Windows refuses a plain
-/// "focus this" and only blinks the taskbar button: the owner's "Settings opens in the
-/// taskbar only"). Always-on-top for 1.5 s makes it visible for sure; on Windows we also
-/// borrow the current foreground app's input queue for a moment (AttachThreadInput), which
-/// is the standard way a background app may hand focus to its own new window.
+/// Put a window in front of everything and give it the keyboard. Notchy is never the
+/// active app, so Windows would refuse a plain "focus this" and only blink the taskbar.
+/// Always-on-top for 1.5 s makes it visible for sure; on Windows we also borrow the
+/// foreground app's input queue for a moment (AttachThreadInput) to hand over focus.
 pub fn bring_to_front(w: &WebviewWindow) {
     let _ = w.unminimize();
     let _ = w.show();
@@ -265,10 +258,8 @@ mod win {
 
     /// True if the window in front covers the whole screen the notch is on,
     /// like a game, a full-screen video, or a browser in F11 mode.
-    /// Maximized windows don't count, as long as they still have a title bar.
-    /// (Chrome/Edge/Brave keep a window "maximized" when a YouTube video goes
-    /// full screen; they only remove the title bar. Before, we skipped every
-    /// maximized window, so the notch stayed on top of full-screen videos.)
+    /// Maximized windows don't count, as long as they still have a title bar
+    /// (browsers keep full-screen videos "maximized" but drop the title bar).
     pub fn fullscreen_app_in_front(ours: Raw) -> bool {
         let ours = HWND(ours);
         unsafe {

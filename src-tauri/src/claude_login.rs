@@ -1,20 +1,16 @@
-// Real Claude plan % (5h + week) straight from Anthropic. v0.11: three sources, best first:
+// Real Claude plan % (5h + week) straight from Anthropic. Sources, best first:
 //
 // 1. The Claude DESKTOP app's login (Windows, claude_desktop.rs): its claude.ai
 //    `sessionKey` → GET https://claude.ai/api/organizations (pick the chat org) →
 //    GET /api/organizations/{uuid}/usage. Same numbers as claude.ai Settings → Usage.
-//    Most users only have the desktop app, so this comes first.
 // 2. Terminal Claude Code's login, ~/.claude/.credentials.json ("claudeAiOauth"):
-//    GET https://api.anthropic.com/api/oauth/usage?cedar_ember=1
-//    (Authorization: Bearer, anthropic-beta: oauth-2025-04-20). When the access token
-//    has expired we RENEW it ourselves (POST platform.claude.com/v1/oauth/token, the
-//    same call Claude Code makes) and save the new tokens back into the same file, so
-//    Claude Code keeps working with them. Before v0.11 we only said "expired".
+//    GET https://api.anthropic.com/api/oauth/usage (Bearer token). An expired token is
+//    renewed (POST platform.claude.com/v1/oauth/token, as Claude Code does) and saved
+//    back into the same file, so Claude Code keeps working with it.
 // 3. (usage.rs) the status line, then guesses from the log files.
 //
 // Both answers look like {"five_hour":{"utilization":26.0,"resets_at":"…Z"},"seven_day":{…}}.
-// These endpoints are UNOFFICIAL (the apps' own usage screens use them; open-source
-// usage meters use them too). If they change, we fall back to the next source.
+// These endpoints are UNOFFICIAL; if they change, we fall back to the next source.
 //
 // Safety: logins are only READ from this PC and only sent to the service they belong to
 // (claude.ai / anthropic.com). Secrets go to curl through stdin (`-K -`), never on the
@@ -24,7 +20,7 @@ use crate::usage::{reset_time, set_live, ClaudeLive};
 use serde_json::Value;
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Mutex;
 
 const EVERY: i64 = 120;
@@ -77,8 +73,8 @@ pub fn due(now: i64) -> bool {
     now >= STATE.lock().unwrap_or_else(|e| e.into_inner()).next_try
 }
 
-/// Called by usage_read on a background thread (off the UI thread). Asks Anthropic if it's time to, then
-/// returns the latest status. Real numbers go through `set_live`, same as the status line.
+/// Called on a background thread. Asks Anthropic if it's time to, then returns the
+/// latest status. Real numbers go through `set_live`, same as the status line.
 pub fn refresh(claude_dir: &Path, now: i64) -> Login {
     {
         let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
@@ -313,22 +309,19 @@ pub fn parse_usage(v: &Value) -> Option<ClaudeLive> {
     (live.five.is_some() || live.week.is_some()).then_some(live)
 }
 
-/// Runs curl (built into Windows 10/11, same one the status line uses) with a config
-/// given through stdin (so secrets never show on the command line).
+/// curl ships with Windows 10/11 as curl.exe.
+pub const CURL: &str = if cfg!(windows) { "curl.exe" } else { "curl" };
+
+/// Runs curl with a config given through stdin (so secrets never show on the command line).
 /// Returns (HTTP status, body). Also used by codex_login.rs.
 pub fn curl(config: &str) -> Option<(u16, String)> {
-    let exe = if cfg!(windows) { "curl.exe" } else { "curl" };
-    let mut cmd = Command::new(exe);
-    cmd.args(["-s", "-m", "10", "-K", "-", "-w", "\n%{http_code}"])
+    let mut child = crate::system::quiet_command(CURL)
+        .args(["-s", "-m", "10", "-K", "-", "-w", "\n%{http_code}"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no black console flash
-    }
-    let mut child = cmd.spawn().ok()?;
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
     child.stdin.take()?.write_all(config.as_bytes()).ok()?; // stdin closes here
     let out = child.wait_with_output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout);

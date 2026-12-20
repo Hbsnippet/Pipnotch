@@ -1,32 +1,24 @@
 // Google Antigravity hook setup (the Antigravity twin of codex_hooks.rs).
 //
-// WHAT ANTIGRAVITY OFFERS (researched Dec 2026; docs: antigravity.google/docs/hooks)
 // - One global file for the desktop app, the IDE and the `agy` CLI:
-//   %USERPROFILE%\.gemini\config\hooks.json. Antigravity reads it at START, so after
-//   Notchy adds its hooks the user must restart Antigravity once.
+//   %USERPROFILE%\.gemini\config\hooks.json, read at Antigravity's START (restart it once).
 // - The file maps a hook NAME to its events. Ours is the "notchy" entry:
 //     { "notchy": {
 //         "PreToolUse": [{ "matcher": "run_command", "hooks": [{ "type": "command", ... }] }],
 //         "Stop":       [{ "type": "command", ... }] } }
 //   (tool events have a matcher level, lifecycle events like Stop don't).
-// - Only "command" hooks (no "send to URL" type), JSON in on stdin (camelCase), JSON out on
-//   stdout. There is NO "permission prompt" event: approvals happen in PreToolUse, which
-//   runs before EVERY tool call. We only hook `run_command` (terminal commands), the thing
-//   Antigravity asks you about.
+// - Only "command" hooks: JSON in on stdin (camelCase), JSON out on stdout. There is no
+//   permission event, so approvals happen in PreToolUse; we only hook `run_command`.
 //
-// THE TRAP: Antigravity's PreToolUse is "fail-closed" (measured on agy 1.5.18 by others):
-// if the hook exits non-zero, times out or prints nothing, the tool is BLOCKED.
-// So we can't use Codex's "curl to Notchy" trick: with Notchy closed, curl fails and every
-// terminal command would be blocked. Instead the hook runs Notchy's OWN exe in a tiny
-// "hook mode" (`notchy.exe --agy-hook pretool`, see `hook_main`): it forwards stdin to the
-// running Notchy, and if Notchy isn't running it prints the "carry on as usual" answer
-// itself and always exits 0. When Notchy is UNINSTALLED the exe is gone, so the NSIS
-// uninstaller first runs `notchy.exe --agy-unhook` (windows/hooks.nsh) to remove our entry.
+// THE TRAP: PreToolUse is "fail-closed": if the hook exits non-zero, times out or prints
+// nothing, the tool is BLOCKED. So no curl (with Notchy closed every command would be
+// blocked). Instead the hook runs Notchy's OWN exe in "hook mode" (`notchy.exe --agy-hook
+// pretool`, see `hook_main`): it forwards stdin to the running Notchy, prints the
+// "carry on as usual" answer itself if Notchy isn't running, and always exits 0.
+// The NSIS uninstaller runs `notchy.exe --agy-unhook` (windows/hooks.nsh) to remove it.
 //
-// Answers Antigravity understands for PreToolUse (field "decision"):
-//   "auto_approve" = run it now, no prompt   (notch Allow)
-//   "deny"         = block it, "reason" goes to the model (notch Deny)
-//   "allow"        = let Antigravity decide as usual (its own prompt / auto-run setting)
+// PreToolUse answers ("decision"): "auto_approve" = run now (notch Allow), "deny" = block,
+// "reason" goes to the model (notch Deny), "allow" = Antigravity decides as usual.
 // For Stop: {"decision":"stop"} = let the turn end normally.
 
 use serde_json::{json, Value};

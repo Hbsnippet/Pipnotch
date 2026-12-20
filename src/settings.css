@@ -1,4 +1,4 @@
-/* Settings window (v0.13 layout): sidebar | page, footer bar. Colours from theme.css. */
+/* Settings window: sidebar | page, footer bar. Colours from theme.css + src/themes/. */
 :root { color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
@@ -40,11 +40,8 @@ nav button:hover { background: color-mix(in srgb, var(--t1) 6%, transparent); co
 nav button.on { background: var(--t1); color: var(--bg); font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 nav button.on svg { color: var(--a-ink); }
 body.searching nav button.on { background: transparent; color: var(--t15); font-weight: 400; box-shadow: none; }
-/* soft glow in the sidebar's corner: the theme's "landscape" */
-.side-glow {
-  position: absolute; left: -40px; right: -40px; bottom: -80px; height: 200px; pointer-events: none;
-  display: none; /* the coloured glow looked loud: removed */
-}
+body.searching nav button.on svg { color: var(--t2); }
+.side-glow { display: none; } /* the old coloured corner glow looked loud */
 
 /* ---- Page ---- */
 main { overflow-y: auto; padding: 20px 22px 24px; scroll-behavior: smooth; }
@@ -133,7 +130,6 @@ select {
 }
 
 /* Convert tab tools + Home widgets: chips, picked = accent outline */
-.tools-head { cursor: default; }
 .pick-count { font-size: 12px; color: var(--t2); flex: none; }
 .pick-count.full { color: var(--a1); }
 .tool-picks {
@@ -187,7 +183,6 @@ select {
   background-image: radial-gradient(1.4px 1.4px at 12px 10px, #fff9, transparent),
     radial-gradient(1px 1px at 40px 30px, #fff8, transparent), radial-gradient(1.6px 1.6px at 70px 16px, #fff7, transparent);
 }
-body.searching nav button.on svg { color: var(--t2); }
 
 /* Appearance → Companion picker (settings.js). One row of 13 tiles; the picked one sits on a
    dark rounded tile. Only the picked and the hovered companion move (the rest are paused),

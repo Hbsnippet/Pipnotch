@@ -1,5 +1,6 @@
-// Once lyrics load, keep one width even during instrumental gaps.
-// Its cover, meter, padding and gaps use 81px. Allow a little extra for shaping.
+// The small "playing" pill with lyrics: cover + lyric phrase + sound meter.
+// Once lyrics load it keeps this width, even during instrumental gaps. Long lines are
+// split into phrases that fit (cover, meter, padding and gaps take ~85 px).
 const LYRIC_WIDTH = 252;
 const measurePhrase = document.createElement("canvas").getContext("2d");
 function splitLyric(line) {
@@ -79,11 +80,10 @@ function showPhrase(song, line, next, time) {
   fitMarquee(span);
 }
 
-// Text too long for the pill (a long song title, or a lyric phrase wider than we guessed):
-// instead of cutting it off with "…", it glides slowly to the left so you can read it to
-// the end, waits, and glides back (owner's wish). Both edges fade softly (styles.css
-// ".phrase .marquee"). Only transform moves = cheap. Re-measured when the pill's width
-// changes (it grows open, so the first measurement can be too small).
+// Text too long for the pill (a long title, or a phrase wider than we guessed) glides
+// slowly left, waits, and glides back instead of being cut off with "…". Both edges fade
+// (styles.css ".phrase .marquee"). Only transform moves, so it's cheap. Re-measured when
+// the pill's width changes (it grows open, so the first measurement can be too small).
 const MARQUEE_SPEED = 28; // px per second
 function fitMarquee(span) {
   if (!span || span.classList.contains("leaving")) return;
@@ -110,14 +110,12 @@ new ResizeObserver(() => {
   fitMarquee(phraseBox.querySelector("span:not(.leaving)"));
 }).observe(phraseBox);
 
-// Filled waves above a solid played segment, as in the supplied phone clip.
-// Several soft crests (~26 px apart) roll toward the playhead like a ripple, each one
-// swelling and settling a little on its own. They taper to zero at both ends.
-// v0.15 (owner: "sync and increase with the music"): the crests roll faster and grow
-// when it's loud, and every beat sends a bigger ripple from the playhead back along the
-// played part (`ripples`: px from the left + strength, moved in paintProgress).
-// px = width of the played part in pixels, so the crest spacing stays the same
-// whatever the song position (the SVG itself is stretched to that width).
+// Progress bar: filled waves above the played part. Soft crests (~26 px apart) roll toward
+// the playhead, each swelling a little on its own, tapering to zero at both ends. They roll
+// faster and grow when it's loud, and every beat sends a ripple from the playhead back
+// along the played part (`ripples`: px from the left + strength, moved in paintProgress).
+// px = width of the played part in pixels, so the crest spacing stays the same whatever
+// the song position (the SVG itself is stretched to that width).
 const WAVE_H = 13; // SVG height in px (= viewBox height): room for loud crests
 function ribbon(phase, amplitude, offset, px, spacing, ripples) {
   const waves = Math.max(1, px / spacing);
@@ -140,7 +138,7 @@ function ribbon(phase, amplitude, offset, px, spacing, ripples) {
   return d + ` L100 ${WAVE_H} Z`;
 }
 
-let progressTrack = null, trackWidth = 0, lastFrame = 0, lastFraction = undefined, amplitude = 0;
+let progressTrack = null, trackWidth = 0, lastFrame = 0, lastPaint = 0, lastFraction, amplitude = 0;
 // Beat tracking for the waves: wavePhase rolls the crests (faster when loud), avgLoud is
 // a slow average; a jump above it = a beat = a new ripple from the playhead.
 let wavePhase = 0, avgLoud = 0, lastBeat = 0, ripples = [];
@@ -175,8 +173,8 @@ function paintProgress(now, fraction, playing, loudness) {
   if (amplitude < .08) amplitude = 0;
   if (!trackWidth) trackWidth = progressTrack.clientWidth; // 0 while hidden: read again
   const px = trackWidth * (fraction || 0);
-  const dt = Math.min(0.1, (now - (paintProgress.at || now)) / 1000);
-  paintProgress.at = now;
+  const dt = Math.min(0.1, (now - (lastPaint || now)) / 1000);
+  lastPaint = now;
   // Rolls faster when it's loud (2.6 → 7 rad/s).
   if (moving) wavePhase += dt * (2.6 + 4.4 * loudness);
   // Beat: loudness jumps clearly above its recent average, at most ~4 per second.

@@ -32,9 +32,9 @@ const MAX_FILE: u64 = 4 * 1024 * 1024 * 1024;
 /// Biggest text message (1 MB).
 const MAX_TEXT: u64 = 1024 * 1024;
 
-/// Set once the server runs: the address the QR code points to.
+/// The secret in the address, set once the server runs.
 #[derive(Default)]
-pub struct PhoneState(OnceLock<Started>);
+pub struct PhoneState(OnceLock<String>);
 
 #[derive(Clone, Serialize)]
 pub struct Started {
@@ -53,24 +53,12 @@ pub struct Received {
     pub output: String,
 }
 
-/// Start the server (once) and give the page the QR code.
+/// Start the server (once) and give the page the QR code. The PC's network address is
+/// looked up every time, so the QR code stays right after switching Wi-Fi.
 #[tauri::command]
 pub fn phone_start(app: AppHandle) -> Result<Started, String> {
-    let state = app.state::<PhoneState>();
-    if let Some(s) = state.0.get() {
-        return Ok(s.clone());
-    }
-    // Only one start at a time (the tab can ask twice quickly).
-    static STARTING: Mutex<()> = Mutex::new(());
-    let _guard = STARTING.lock().unwrap();
-    if let Some(s) = state.0.get() {
-        return Ok(s.clone());
-    }
-
     let ip = lan_ip().ok_or("Not connected to a network (Wi-Fi or cable)")?;
-    let server = Server::http(("0.0.0.0", PORT))
-        .map_err(|e| format!("Couldn't open port {PORT}: {e}"))?;
-    let token = random_token();
+    let token = start_server(&app)?;
     let url = format!("http://{ip}:{PORT}/{token}/");
     let qr = qrcode::QrCode::new(url.as_bytes())
         .map_err(|e| e.to_string())?
@@ -79,17 +67,36 @@ pub fn phone_start(app: AppHandle) -> Result<Started, String> {
         .dark_color(qrcode::render::svg::Color("#000"))
         .light_color(qrcode::render::svg::Color("#fff"))
         .build();
+    Ok(Started { url, qr })
+}
 
+/// Start the web server the first time; returns the secret.
+fn start_server(app: &AppHandle) -> Result<String, String> {
+    let state = app.state::<PhoneState>();
+    if let Some(t) = state.0.get() {
+        return Ok(t.clone());
+    }
+    // Only one start at a time (the tab can ask twice quickly).
+    static STARTING: Mutex<()> = Mutex::new(());
+    let _guard = STARTING.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(t) = state.0.get() {
+        return Ok(t.clone());
+    }
+    let server = Server::http(("0.0.0.0", PORT))
+        .map_err(|e| format!("Couldn't open port {PORT}: {e}"))?;
+    let token = random_token();
     let handle = app.clone();
+    let secret = token.clone();
     std::thread::spawn(move || {
         for request in server.incoming_requests() {
-            handle_request(&handle, &token, request);
+            let (app, secret) = (handle.clone(), secret.clone());
+            // One thread per request: a stalled upload (phone locked, left the Wi-Fi)
+            // must not block everything else. (tiny_http has no read timeout.)
+            std::thread::spawn(move || handle_request(&app, &secret, request));
         }
     });
-
-    let started = Started { url, qr };
-    let _ = state.0.set(started.clone());
-    Ok(started)
+    let _ = state.0.set(token.clone());
+    Ok(token)
 }
 
 fn handle_request(app: &AppHandle, token: &str, mut req: tiny_http::Request) {

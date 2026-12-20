@@ -63,11 +63,11 @@ function updateArtwork(m, reset) {
       holdUntil = 0;
     }
     if (key && !state.art[key] && tauri && state.settings.cover_search && state.settings.show_music) {
+      // Still the same song, still no art, still allowed? Checked again after each await.
+      const wanted = () => music()?.track_id === key && !state.art[key] && state.settings.cover_search;
       coverTimer = setTimeout(async () => {
         const src = await invoke("cover_search", { trackId: key }).catch(() => null);
-        if (src && music()?.track_id === key && !state.art[key] && state.settings.cover_search && await validCover(src)) {
-          if (music()?.track_id === key && !state.art[key] && state.settings.cover_search) cacheCover(key, src);
-        }
+        if (src && wanted() && await validCover(src) && wanted()) cacheCover(key, src);
       }, 3500);
     }
   }

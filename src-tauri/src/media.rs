@@ -4,7 +4,8 @@
 //! the volume flyout): Spotify, browsers playing YouTube, Apple Music, etc.
 //! all report into it. The API is called GSMTC:
 //! GlobalSystemMediaTransportControlsSessionManager. We poll it once a
-//! second (faster for ~2 s after a song change, to catch the album art) and send the result to the frontend as a `media` event.
+//! second (faster for ~2 s after a song change, to catch the album art) and
+//! send the result to the frontend as a `media` event.
 //!
 //! On macOS/Linux there's no GSMTC, so those builds just report "nothing
 //! playing". That keeps the app compiling everywhere for UI work.
@@ -91,20 +92,6 @@ fn sniff_mime(b: &[u8]) -> Option<&'static str> {
     else { None }
 }
 
-/// One line in %TEMP%\notchy-media-debug.txt per art try, so the owner can see what
-/// happened on a song whose picture was missing. Only song names and sizes, nothing private.
-fn debug_note(line: &str) {
-    use std::io::Write;
-    let path = std::env::temp_dir().join("notchy-media-debug.txt");
-    // Keep it small: start over once it passes 64 KB.
-    if std::fs::metadata(&path).map(|m| m.len() > 65536).unwrap_or(false) {
-        let _ = std::fs::remove_file(&path);
-    }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(f, "{} {line}", crate::usage::now());
-    }
-}
-
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         let _ = app.state::<MediaCache>().worker.set(std::thread::current());
@@ -149,7 +136,7 @@ pub fn start(app: AppHandle) {
                     };
                     // Log the quick tries only; the slow 10 s re-checks would just repeat.
                     if tries <= 6 || art_changed {
-                        debug_note(&format!("{} | try {tries} at {elapsed} ms | {line}", state.track_id));
+                        crate::system::debug_log("notchy-media-debug.txt", &format!("{} | try {tries} at {elapsed} ms | {line}", state.track_id));
                     }
                 }
                 state.art = last_art.as_ref().and_then(|(_, a)| a.clone());
@@ -168,8 +155,8 @@ pub fn start(app: AppHandle) {
             };
 
             if changed || art_changed {
-                let track_changed = last_sent.as_ref().map(|s| s.track_id.clone())
-                    != current.as_ref().map(|s| s.track_id.clone());
+                let track_changed = last_sent.as_ref().map(|s| &s.track_id)
+                    != current.as_ref().map(|s| &s.track_id);
                 let mut payload = full.clone();
                 if !track_changed && !art_changed {
                     if let Some(p) = payload.as_mut() {
@@ -180,8 +167,7 @@ pub fn start(app: AppHandle) {
                 last_sent = current;
             }
 
-            // Move (not copy) into the cache: the art string can be hundreds of KB,
-            // and copying it every second was wasted work.
+            // Move (not copy) into the cache: the art string can be hundreds of KB.
             let playing_something = full.is_some();
             *app.state::<MediaCache>().current.lock().unwrap() = full;
 

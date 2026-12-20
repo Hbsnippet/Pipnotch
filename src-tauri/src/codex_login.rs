@@ -131,12 +131,10 @@ pub async fn codex_connect(app: tauri::AppHandle) -> Result<(), String> {
 
 #[cfg(windows)]
 fn start_login() -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
+    use crate::system::quiet_command;
     // Is the Codex command-line tool installed? (npm puts codex.cmd on PATH.)
-    let found = Command::new("where")
+    let found = quiet_command("where")
         .arg("codex")
-        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
         .output()
         .map(|o| o.status.success())
         .unwrap_or(false);
@@ -144,9 +142,8 @@ fn start_login() -> Result<(), String> {
         return Err("Codex isn't installed on this PC (npm i -g @openai/codex)".into());
     }
     // A visible console so you can see what Codex says; it closes itself after login.
-    Command::new("cmd")
+    quiet_command("cmd")
         .args(["/c", "start", "Connect Codex", "cmd", "/c", "codex login"])
-        .creation_flags(0x0800_0000)
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("Couldn't start Codex login ({e})"))

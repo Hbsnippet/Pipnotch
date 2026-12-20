@@ -20,8 +20,7 @@
 //! Why "pdf-images" doesn't draw whole pages: turning a page (text, shapes,
 //! fonts) into a picture needs a full PDF drawing engine, which is huge and
 //! not in pure Rust. Scanned PDFs are just pictures, so for those this gives
-//! you the pages. (Later idea: Windows has a built-in page renderer,
-//! Windows.Data.Pdf, that could draw real pages.)
+//! you the pages.
 //!
 //! Results are saved next to the first input file, with a suffix like
 //! "-compressed", and never overwrite an existing file.
@@ -75,8 +74,7 @@ type Res<T> = Result<T, String>;
 #[tauri::command]
 pub async fn pdf_pick(tool: String, app: AppHandle) -> Res<Vec<String>> {
     let (label, exts, many): (&str, &[&str], bool) = match tool.as_str() {
-        "images" => ("Images", IMAGE_EXTS, true),
-        t if is_image_tool(t) => ("Images", IMAGE_EXTS, true),
+        t if t == "images" || is_image_tool(t) => ("Images", IMAGE_EXTS, true),
         "merge" => ("PDF files", &["pdf"], true),
         _ => ("PDF file", &["pdf"], false),
     };
@@ -107,9 +105,7 @@ pub async fn pdf_run(tool: String, paths: Vec<String>, app: AppHandle) -> Res<Jo
         .await
         .map_err(|e| e.to_string())??;
     if !result.output.is_empty() {
-        if let Some(outputs) = app.try_state::<Outputs>() {
-            outputs.0.lock().unwrap().insert(PathBuf::from(&result.output));
-        }
+        allow_reveal(&app, Path::new(&result.output));
     }
     Ok(result)
 }
@@ -225,7 +221,7 @@ fn images_to_pdf(paths: &[PathBuf]) -> Res<JobResult> {
     }
 
     finish_page_tree(&mut doc, pages_id, kids);
-    let out = unique_path(first_dir(paths), &stem(&paths[0]), "-images", "pdf");
+    let out = unique_path(dir_of(&paths[0]), &stem(&paths[0]), "-images", "pdf");
     save(&mut doc, &out)?;
     let n = paths.len();
     Ok(done(&out, format!("{n} image{} → {} pages", plural(n), n)))
@@ -284,7 +280,7 @@ fn merge(paths: &[PathBuf]) -> Res<JobResult> {
     }
     let mut doc = assemble(parts)?;
     let pages = doc.get_pages().len();
-    let out = unique_path(first_dir(paths), &stem(&paths[0]), "-merged", "pdf");
+    let out = unique_path(dir_of(&paths[0]), &stem(&paths[0]), "-merged", "pdf");
     save(&mut doc, &out)?;
     let n = paths.len();
     Ok(done(&out, format!("{n} PDFs → {pages} pages")))
@@ -297,7 +293,7 @@ fn split(path: &Path) -> Res<JobResult> {
     if count < 2 {
         return Err("This PDF has only 1 page".into());
     }
-    let folder = unique_path(first_dir(&[path.to_path_buf()]), &stem(path), "-pages", "");
+    let folder = unique_path(dir_of(path), &stem(path), "-pages", "");
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let name = stem(path);
     let digits = count.to_string().len();
@@ -354,7 +350,7 @@ fn compress(path: &Path) -> Res<JobResult> {
             output: String::new(),
         });
     }
-    let out = unique_path(first_dir(&[path.to_path_buf()]), &stem(path), "-compressed", "pdf");
+    let out = unique_path(dir_of(path), &stem(path), "-compressed", "pdf");
     std::fs::write(&out, bytes).map_err(|e| e.to_string())?;
     let pct = 100 - after * 100 / before.max(1);
     Ok(done(&out, format!("{} → {} (−{pct}%)", human_size(before), human_size(after))))
@@ -372,7 +368,7 @@ fn rotate(path: &Path) -> Res<JobResult> {
             page.set("Rotate", (current + 90).rem_euclid(360));
         }
     }
-    let out = unique_path(first_dir(&[path.to_path_buf()]), &stem(path), "-rotated", "pdf");
+    let out = unique_path(dir_of(path), &stem(path), "-rotated", "pdf");
     save(&mut doc, &out)?;
     let n = pages.len();
     Ok(done(&out, format!("{n} page{} turned 90°", plural(n))))
@@ -417,7 +413,7 @@ fn pdf_images(path: &Path) -> Res<JobResult> {
         return Err("No pictures inside this PDF (text pages can't become pictures offline)".into());
     }
 
-    let folder = unique_path(first_dir(&[path.to_path_buf()]), &stem(path), "-images", "");
+    let folder = unique_path(dir_of(path), &stem(path), "-images", "");
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let name = stem(path);
     let digits = pictures.len().to_string().len().max(2);
@@ -450,17 +446,10 @@ fn picture_bytes(doc: &Document, s: &Stream) -> Option<(Vec<u8>, &'static str)> 
         return Some((s.content.clone(), "jpg"));
     }
     let colors = image_colors(doc, s)?;
-    let raw = if filters.is_empty() {
-        s.content.clone()
+    let img = if filters.is_empty() {
+        raw_image(&s.content, w, h, colors)?
     } else {
-        s.decompressed_content_with_limit(MAX_STREAM).ok()?
-    };
-    let need = (w as usize) * (h as usize) * colors as usize;
-    let raw = raw.get(..need)?.to_vec();
-    let img = if colors == 3 {
-        DynamicImage::ImageRgb8(image::RgbImage::from_raw(w, h, raw)?)
-    } else {
-        DynamicImage::ImageLuma8(image::GrayImage::from_raw(w, h, raw)?)
+        raw_image(&s.decompressed_content_with_limit(MAX_STREAM).ok()?, w, h, colors)?
     };
     let bytes = encode_image(&img, image::ImageFormat::Png, 0).ok()?;
     Some((bytes, "png"))
@@ -550,7 +539,7 @@ fn for_each_picture<'a>(
             continue;
         }
         let ext = to.extensions_str()[0];
-        let out = unique_path(first_dir(std::slice::from_ref(path)), &stem(path), suffix, ext);
+        let out = unique_path(dir_of(path), &stem(path), suffix, ext);
         std::fs::write(&out, &bytes).map_err(|e| format!("Couldn't save: {e}"))?;
         before += size;
         after += bytes.len() as u64;
@@ -789,17 +778,7 @@ fn recompress_image(stream: &mut Stream, colors: u8) -> Option<()> {
     let img = match filters.as_slice() {
         [f] if f == b"DCTDecode" => image::load_from_memory_with_format(&stream.content, image::ImageFormat::Jpeg).ok()?,
         [f] if f == b"FlateDecode" => {
-            let raw = stream.decompressed_content_with_limit(MAX_STREAM).ok()?;
-            let need = (w as usize) * (h as usize) * colors as usize;
-            if raw.len() < need {
-                return None;
-            }
-            let raw = raw[..need].to_vec();
-            if colors == 3 {
-                DynamicImage::ImageRgb8(image::RgbImage::from_raw(w, h, raw)?)
-            } else {
-                DynamicImage::ImageLuma8(image::GrayImage::from_raw(w, h, raw)?)
-            }
+            raw_image(&stream.decompressed_content_with_limit(MAX_STREAM).ok()?, w, h, colors)?
         }
         _ => return None,
     };
@@ -821,6 +800,17 @@ fn recompress_image(stream: &mut Stream, colors: u8) -> Option<()> {
     stream.dict.set("ColorSpace", if gray { "DeviceGray" } else { "DeviceRGB" });
     stream.set_content(jpeg);
     Some(())
+}
+
+/// Raw 8-bit pixels (1 = gray, 3 = RGB) → picture. None if there are too few bytes.
+fn raw_image(raw: &[u8], w: u32, h: u32, colors: u8) -> Option<DynamicImage> {
+    let need = (w as usize) * (h as usize) * colors as usize;
+    let raw = raw.get(..need)?.to_vec();
+    Some(if colors == 3 {
+        DynamicImage::ImageRgb8(image::RgbImage::from_raw(w, h, raw)?)
+    } else {
+        DynamicImage::ImageLuma8(image::GrayImage::from_raw(w, h, raw)?)
+    })
 }
 
 fn jpeg_stream(bytes: Vec<u8>, w: u32, h: u32, gray: bool) -> Stream {
@@ -909,12 +899,9 @@ fn stem(p: &Path) -> String {
     p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into())
 }
 
-fn first_dir(paths: &[PathBuf]) -> PathBuf {
-    paths
-        .first()
-        .and_then(|p| p.parent())
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."))
+/// The folder a file is in (results are saved next to it).
+fn dir_of(p: &Path) -> PathBuf {
+    p.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."))
 }
 
 /// "<dir>/<stem><suffix>.<ext>", or "... (2).<ext>" etc. if that exists.
@@ -981,7 +968,7 @@ mod tests {
         assert_eq!(Document::load(&made).unwrap().get_pages().len(), 2);
 
         // Compress: the PNG page is stored losslessly, so it should shrink.
-        let r = run_tool("compress", &[made.clone()]).unwrap();
+        let r = run_tool("compress", std::slice::from_ref(&made)).unwrap();
         println!("compress: {} | {}", r.message, r.detail);
         assert!(!r.output.is_empty(), "expected a smaller file");
         assert_eq!(Document::load(&r.output).unwrap().get_pages().len(), 2);
@@ -993,7 +980,7 @@ mod tests {
         assert_eq!(Document::load(&merged).unwrap().get_pages().len(), 4);
 
         // Split -> 4 files of 1 page
-        let r = run_tool("split", &[merged.clone()]).unwrap();
+        let r = run_tool("split", std::slice::from_ref(&merged)).unwrap();
         println!("split: {} | {}", r.message, r.detail);
         let files: Vec<_> = std::fs::read_dir(&r.output).unwrap().collect();
         assert_eq!(files.len(), 4);
@@ -1002,7 +989,7 @@ mod tests {
         }
 
         // Rotate
-        let r = run_tool("rotate", &[made.clone()]).unwrap();
+        let r = run_tool("rotate", std::slice::from_ref(&made)).unwrap();
         println!("rotate: {} | {}", r.message, r.detail);
         let doc = Document::load(&r.output).unwrap();
         for id in doc.get_pages().values() {
@@ -1010,15 +997,15 @@ mod tests {
         }
 
         // Never overwrites: running again makes "... (2).pdf"
-        let again = run_tool("rotate", &[made.clone()]).unwrap();
+        let again = run_tool("rotate", std::slice::from_ref(&made)).unwrap();
         assert!(again.output.ends_with("-rotated (2).pdf"));
 
         // Wrong input gives a friendly error, not a crash
-        assert!(run_tool("merge", &[made.clone()]).is_err());
-        assert!(run_tool("compress", &[png.clone()]).is_err());
+        assert!(run_tool("merge", std::slice::from_ref(&made)).is_err());
+        assert!(run_tool("compress", std::slice::from_ref(&png)).is_err());
 
         // PDF -> pictures: the two pictures come back out (the JPEG as-is).
-        let r = run_tool("pdf-images", &[made.clone()]).unwrap();
+        let r = run_tool("pdf-images", std::slice::from_ref(&made)).unwrap();
         println!("pdf-images: {} | {}", r.message, r.detail);
         let mut files: Vec<_> = std::fs::read_dir(&r.output).unwrap().map(|f| f.unwrap().path()).collect();
         files.sort();
@@ -1044,7 +1031,7 @@ mod tests {
         let fmt = |p: &str| image::ImageReader::open(p).unwrap().with_guessed_format().unwrap().format().unwrap();
 
         // Change file type
-        let r = run_tool("to-jpg", &[png.clone()]).unwrap();
+        let r = run_tool("to-jpg", std::slice::from_ref(&png)).unwrap();
         println!("to-jpg: {} | {}", r.message, r.detail);
         assert!(r.output.ends_with("logo.jpg"));
         assert_eq!(fmt(&r.output), image::ImageFormat::Jpeg);
@@ -1057,18 +1044,18 @@ mod tests {
         assert_eq!(fmt(&r.output), image::ImageFormat::WebP);
         assert_eq!(image::image_dimensions(&r.output).unwrap(), (400, 300));
 
-        let r = run_tool("to-png", &[jpg.clone()]).unwrap();
+        let r = run_tool("to-png", std::slice::from_ref(&jpg)).unwrap();
         assert!(r.output.ends_with("photo.png"));
         // Already PNG: a friendly error, nothing written.
-        let e = run_tool("to-png", &[png.clone()]).err().unwrap();
+        let e = run_tool("to-png", std::slice::from_ref(&png)).err().unwrap();
         assert_eq!(e, "logo.png is already PNG");
 
         // Resize
-        let r = run_tool("resize-50", &[jpg.clone()]).unwrap();
+        let r = run_tool("resize-50", std::slice::from_ref(&jpg)).unwrap();
         println!("resize-50: {} | {}", r.message, r.detail);
         assert!(r.output.ends_with("photo-half.jpg"));
         assert_eq!(image::image_dimensions(&r.output).unwrap(), (1200, 800));
-        let r = run_tool("resize-25", &[png.clone()]).unwrap();
+        let r = run_tool("resize-25", std::slice::from_ref(&png)).unwrap();
         assert!(r.output.ends_with("logo-quarter.png"));
         assert_eq!(image::image_dimensions(&r.output).unwrap(), (100, 75));
         let r = run_tool("resize-1280", &[jpg.clone(), png.clone()]).unwrap();
@@ -1079,19 +1066,19 @@ mod tests {
         // Shrink: a quality-70 JPEG of a big PNG is much smaller.
         let big = dir.join("big.png");
         DynamicImage::ImageRgb8(picture()).save(&big).unwrap();
-        let r = run_tool("shrink-img", &[big.clone()]).unwrap();
+        let r = run_tool("shrink-img", std::slice::from_ref(&big)).unwrap();
         println!("shrink-img: {} | {}", r.message, r.detail);
         assert!(r.output.ends_with("big-small.jpg"));
         assert!(std::fs::metadata(&r.output).unwrap().len() < std::fs::metadata(&big).unwrap().len());
 
         // Never overwrites
-        let again = run_tool("resize-50", &[jpg.clone()]).unwrap();
+        let again = run_tool("resize-50", std::slice::from_ref(&jpg)).unwrap();
         assert!(again.output.ends_with("photo-half (2).jpg"));
 
         // Not a picture: an error, not a crash
         let fake = dir.join("fake.png");
         std::fs::write(&fake, b"hello").unwrap();
         assert!(run_tool("to-jpg", &[fake]).is_err());
-        assert!(run_tool("pdf-images", &[png.clone()]).is_err());
+        assert!(run_tool("pdf-images", std::slice::from_ref(&png)).is_err());
     }
 }
