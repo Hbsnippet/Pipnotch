@@ -1,6 +1,14 @@
 # Handoff
 
-_Last updated 2026-12-21 (live Agents tab, steps 1–3 of prompt 05, Windows check pending)_
+_Last updated 2026-12-21 (owner approved: battery-bolt, sorbet-default-tabs, logo-cleanup, agents-tab merged to main)_
+
+## Merged to main (2026-12-21, owner said "merge all four")
+- battery-bolt, sorbet-default-tabs, logo-cleanup, agents-tab are on main; GitHub Actions builds
+  the installer. Owner to test on Windows: bolt at 100%, Sorbet default + 3 themes, new logo in
+  Settings, Agents tab with a NEW Claude Code session (steps appear, clicking sessions works).
+- Old mixed branch `claude/zen-darwin-slds7y`: do NOT merge (everything is on main now).
+- NEXT (fresh session): "Reply from the notch" in the Agents card (Stop hook returns
+  {"decision":"block","reason": text}; hold Stop briefly while the reply box is open). Test on Windows.
 
 ## Design samples: Agents + AI usage tabs (2026-12-21)
 - `design/samples/agents-usage.html` (+ PNGs agents-a/b/c, usage-a/b/c). Pictures only, Sorbet.
