@@ -1,7 +1,13 @@
 //! "Connect Claude": a one-time sign-in when the automatic ways don't work
-//! (the desktop app keeps its cookie file locked, or Claude Code isn't installed).
+//! (the desktop app keeps its cookie file locked, or the login expired).
 //!
-//! Clicking "Connect Claude" in the AI usage tab opens a small window at claude.ai.
+//! 1. BEST: Claude Code is installed → run its own `claude auth login` (cli_login.rs).
+//!    That opens your NORMAL browser (Google sign-in works there), Claude Code saves
+//!    `.credentials.json`, and claude_login.rs (source 2) reads it. Nothing to type.
+//! 2. FALLBACK (no Claude Code): the small in-app window below. Email + code works;
+//!    Google refuses sign-in inside app windows (Google's rule, not ours).
+//!
+//! In the fallback, clicking "Connect Claude" opens a small window at claude.ai.
 //! You sign in once; we read the `sessionKey` cookie straight from that window (Tauri's
 //! own cookie API, no file copying), save it (DPAPI-encrypted, claude_desktop.rs) so it
 //! lasts across restarts, close the window, and the real % appears. Only the session
@@ -13,18 +19,71 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 ///
 /// MUST be `async`: on Windows, building a window inside a sync command deadlocks
 /// (Tauri/WebView2) and leaves a frozen white window.
+/// Returns "browser" (Claude Code's sign-in opened in your browser) or "window" (the
+/// in-app fallback window), so the button can say where to look.
 #[tauri::command]
-pub async fn claude_connect(app: AppHandle) {
+pub async fn claude_connect(app: AppHandle) -> Result<String, String> {
+    if crate::cli_login::installed("claude") {
+        connect_with_claude_code(app)?;
+        return Ok("browser".into());
+    }
+    open_window(app);
+    Ok("window".into())
+}
+
+/// Runs `claude auth login` in a console. We watch Claude Code's login file
+/// (CLAUDE_CONFIG_DIR or ~/.claude, `.credentials.json`) and fetch the limits when it changes.
+fn connect_with_claude_code(app: AppHandle) -> Result<(), String> {
+    use crate::cli_login;
+    let dir = crate::usage::claude_dir(&crate::usage::home_dir());
+    let creds = dir.join(".credentials.json");
+    let before = cli_login::changed_at(&creds);
+    cli_login::start_in_console("Connect Claude", "claude auth login")?;
+    cli_login::watch(app, "claude", creds, before, move || {
+        // Ask right away (clear the 2/10-minute wait).
+        crate::claude_login::force_soon();
+        let got = crate::claude_login::refresh(&dir, crate::usage::now());
+        matches!(got, crate::claude_login::Login::Ok | crate::claude_login::Login::Desktop)
+    });
+    Ok(())
+}
+
+/// Where the fallback window goes: centred left-right, but BELOW the notch's area
+/// (WIN_H tall at the top of the screen), so its title bar and X are never hidden
+/// behind the open notch. Shorter than 720 on small screens. Logical pixels.
+fn window_spot(screen_w: f64, screen_h: f64) -> (f64, f64, f64, f64) {
+    let w = 460.0_f64.min(screen_w - 24.0);
+    let top = crate::WIN_H + 8.0;
+    // Leave ~56 px for the taskbar at the bottom.
+    let h = 720.0_f64.min(screen_h - top - 56.0).max(420.0);
+    let x = ((screen_w - w) / 2.0).max(0.0);
+    // Tiny screen: start higher rather than run off the bottom.
+    let y = top.min((screen_h - h - 56.0).max(0.0));
+    (x, y, w, h)
+}
+
+/// The in-app sign-in window (only when Claude Code isn't installed).
+fn open_window(app: AppHandle) {
     if let Some(w) = app.get_webview_window("claude-login") {
         crate::guard::bring_to_front(&w);
         return;
     }
+    let screen = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map(|m| {
+            let s = m.size().to_logical::<f64>(m.scale_factor());
+            (s.width, s.height)
+        })
+        .unwrap_or((1920.0, 1080.0));
+    let (x, y, w, h) = window_spot(screen.0, screen.1);
     let win = match WebviewWindowBuilder::new(&app, "claude-login", WebviewUrl::External(
         "https://claude.ai/login".parse().unwrap(),
     ))
     .title("Sign in to Claude")
-    .inner_size(460.0, 720.0)
-    .center()
+    .inner_size(w, h)
+    .position(x, y)
     .focused(true)
     // Start on top of everything (Windows would leave it behind other apps);
     // bring_to_front drops this again.
@@ -85,7 +144,7 @@ pub async fn claude_connect(app: AppHandle) {
                 continue;
             }
             // Done: close the window, and the notch says "Claude connected".
-            let _ = app2.emit("claude-connected", got == crate::claude_login::Login::Desktop);
+            crate::cli_login::emit_connected(&app2, "claude", got == crate::claude_login::Login::Desktop);
             let _ = win.close();
             return;
         }
@@ -95,7 +154,7 @@ pub async fn claude_connect(app: AppHandle) {
 
 /// A small line at the bottom of claude.ai's login page. Email sign-in sends a link AND a
 /// code: clicking the link logs in your normal browser, not this window, so say to type
-/// the code here. Only on claude.ai/login, only shown, never reads or sends anything.
+/// the code here. Also: Google refuses this window; Claude Code's browser sign-in works. Only on claude.ai/login, only shown, never reads or sends anything.
 const HINT_JS: &str = r#"
 (function () {
   if (location.hostname !== "claude.ai") return;
@@ -106,7 +165,8 @@ const HINT_JS: &str = r#"
     if (el || !document.body) return;
     el = document.createElement("div");
     el.id = "notchy-hint";
-    el.textContent = "Notchy: signing in with email? Type the code from the email here (the link opens your browser instead).";
+    el.textContent = "Notchy: use email and type the code from the email here (the link opens your browser instead). " +
+      "Google may not work in this window. Install Claude Code for one-click Google sign-in in your browser.";
     el.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483647;" +
       "padding:8px 12px;border-radius:10px;background:#111;color:#eee;font:12px/1.4 system-ui,sans-serif;" +
       "text-align:center;pointer-events:none;opacity:.92";
@@ -153,5 +213,17 @@ mod tests {
         assert!(!ok("http://accounts.google.com/"));
         assert!(!ok("https://evilgoogle.com/"));
         assert!(!ok("https://google.com.evil.io/"));
+    }
+
+    #[test]
+    fn connect_window_below_notch() {
+        // 1080p: full size, top edge below the notch area, centred.
+        let (x, y, w, h) = window_spot(1920.0, 1080.0);
+        assert!(y >= crate::WIN_H);
+        assert_eq!((w, h), (460.0, 720.0));
+        assert_eq!(x, (1920.0 - 460.0) / 2.0);
+        // Small laptop (1366x768 at 100%): shorter, still below the notch, fits on screen.
+        let (_, y, _, h) = window_spot(1366.0, 768.0);
+        assert!(y >= crate::WIN_H && y + h <= 768.0);
     }
 }
