@@ -1363,7 +1363,7 @@ function connButton(t, st, d) {
   // Claude: the ONLY way = Claude Code's own login in your normal browser (Google works
   // there). Owner's wish: no in-app sign-in window any more.
   if (t.id === "claude")
-    return `<button class="us-link" data-connect="claude" title="Opens your normal browser (Google works) via Claude Code's own login">Sign in with browser</button>`;
+    return `<button class="us-link" data-connect="claude" title="Opens your normal browser (Google works) via Claude Code's own login">Connect</button>`;
   const again = d.codex_login === "expired";
   return `<button class="us-link" data-connect="codex" title="Opens your browser to sign in to Codex">${again ? "Reconnect" : "Connect"}</button>`;
 }
