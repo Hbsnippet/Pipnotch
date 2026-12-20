@@ -2,6 +2,14 @@
 
 _Last updated 2026-12-21 (anti-shake: pill width is now a clip mask, Windows check pending)_
 
+## Logo (2026-12-21)
+- Owner picked concept **A · Peek** (Pip peeking out under a black notch, dark tile).
+  Master file `design/logo/logo.svg`; other concepts in `design/logo/concept-*.svg`
+  (B = logo + name lockup for website/X banner). App icons in `src-tauri/icons/` (32, 128,
+  256, 512 PNG + multi-size .ico 16–256) are rendered fresh at each size from logo.svg.
+- Launch plan still to do, one per session: website, launch video (owner records clips),
+  selling (free + Pro licence keys, code-signing cert), X launch thread.
+
 ## Notch motion
 - **Anti-shake fix (2026-12-21).** Owner's video showed the whole notch content flipping ~1 px
   left/right every frame while the pill resized between tabs (WebView2 pixel snapping: the box's
