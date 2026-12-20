@@ -106,56 +106,25 @@ fn ask(home: &Path) -> Result<(Vec<Window>, Option<String>), &'static str> {
 
 /// "Connect Codex" button (usage tab). Runs Codex's OWN `codex login` in a small console
 /// window: it opens your normal browser, you sign in to ChatGPT, Codex saves auth.json.
-/// We then watch auth.json and fetch the live % as soon as it changes.
+/// Same flow as Claude's button (cli_login.rs): we watch auth.json, fetch the live %,
+/// and the notch says "Codex connected · live limits on".
 /// `async` because commands that start windows/processes must not block the UI thread.
+/// Returns "browser" (sign-in opened in your browser), like `claude_connect`.
 #[tauri::command]
-pub async fn codex_connect(app: tauri::AppHandle) -> Result<(), String> {
-    let auth = codex_home(&crate::usage::home_dir()).join("auth.json");
-    let before = std::fs::metadata(&auth).and_then(|m| m.modified()).ok();
-    start_login()?;
-    std::thread::spawn(move || {
-        // Up to 5 minutes for the browser sign-in.
-        for _ in 0..150 {
-            std::thread::sleep(std::time::Duration::from_secs(2));
-            let now_m = std::fs::metadata(&auth).and_then(|m| m.modified()).ok();
-            if now_m.is_some() && now_m != before {
-                force_soon();
-                refresh(&crate::usage::home_dir(), crate::usage::now());
-                let _ = tauri::Emitter::emit(&app, "claude-limits", ());
-                return;
-            }
-        }
-    });
-    Ok(())
-}
-
-#[cfg(windows)]
-fn start_login() -> Result<(), String> {
-    use crate::system::quiet_command;
-    // Is the Codex command-line tool installed? (npm puts codex.cmd on PATH.)
-    let found = quiet_command("where")
-        .arg("codex")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-    if !found {
+pub async fn codex_connect(app: tauri::AppHandle) -> Result<String, String> {
+    use crate::cli_login;
+    if !cli_login::installed("codex") {
         return Err("Codex isn't installed on this PC (npm i -g @openai/codex)".into());
     }
-    // A visible console so you can see what Codex says; it closes itself after login.
-    quiet_command("cmd")
-        .args(["/c", "start", "Connect Codex", "cmd", "/c", "codex login"])
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("Couldn't start Codex login ({e})"))
-}
-
-#[cfg(not(windows))]
-fn start_login() -> Result<(), String> {
-    std::process::Command::new("codex")
-        .arg("login")
-        .spawn()
-        .map(|_| ())
-        .map_err(|_| "Codex isn't installed on this PC".to_string())
+    let auth = codex_home(&crate::usage::home_dir()).join("auth.json");
+    let before = cli_login::changed_at(&auth);
+    cli_login::start_in_console("Connect Codex", "codex login")?;
+    cli_login::watch(app, "codex", auth, before, || {
+        force_soon();
+        refresh(&crate::usage::home_dir(), crate::usage::now());
+        status() == "live"
+    });
+    Ok("browser".into())
 }
 
 /// rate_limit.primary_window / secondary_window → our windows. A window's length

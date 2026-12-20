@@ -7,6 +7,7 @@ mod claude_hooks;
 mod codex_hooks;
 mod claude_desktop;
 mod claude_connect;
+mod cli_login;
 mod claude_login;
 mod codex_login;
 mod clip;

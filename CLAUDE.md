@@ -69,6 +69,9 @@ black pill is drawn and clickable.
   `pdf_reveal`. Output goes next to the input with a suffix, never overwrites.
   Test: `cargo test --release pdf` (set `NOTCHY_TEST_OUT=dir` to keep the files).
 
+- `cli_login.rs`: "Connect" buttons (usage tab) run the tool's own login (`claude auth login` /
+  `codex login`) in a console → normal browser; watches the login file, emits `account-connected`.
+  `claude_connect.rs` falls back to an in-app claude.ai window only without Claude Code.
 - `clip.rs`: clipboard history thread (text, memory only) + `write_text`/`write_image` (arboard).
 - `shot.rs`: screenshots (GDI full screen → Pictures\Screenshots, or Windows snip overlay).
 - `phone.rs` + `phone.html`: LAN server on `0.0.0.0:47822` (random secret in the URL), QR code;

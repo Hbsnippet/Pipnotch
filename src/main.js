@@ -9,7 +9,7 @@
 //   "tauri://drag-*"   -> files dragged onto Clip or Convert
 //   "clipboard"        -> clipboard history changed (Clip tab)
 //   "phone-received"   -> a file/text arrived from the phone (Phone tab)
-//   "settings", "power", "level", "hotkey", "claude-limits", "claude-connected"
+//   "settings", "power", "level", "hotkey", "claude-limits", "account-connected"
 // and we call Rust "commands" with invoke().
 
 const WIN_W = 560; // must match WIN_W in src-tauri/src/lib.rs
@@ -1298,16 +1298,17 @@ listen("claude-limits", () => {
   if (lastMode === "usage" || usage.loading || !usageSettled()) loadUsage();
 });
 
-// The "Sign in to Claude" window got a working login and closed itself (claude_connect.rs):
+// A sign-in finished (Claude or Codex, browser or the in-app window; cli_login.rs):
 // say so in the notch, so you know it worked without opening the tab.
-// The payload is true when the login worked.
-listen("claude-connected", (ok) => {
+// Payload {who: "claude"|"codex", ok: true when the live limits came through}.
+listen("account-connected", (p) => {
   usage.at = 0;
   loadUsage();
-  if (ok) {
-    state.alert = { text: "Claude connected · live limits on", until: Date.now() + 4000, icon: "✓" };
-    render();
-  }
+  const name = p && p.who === "codex" ? "Codex" : "Claude";
+  state.alert = p && p.ok
+    ? { text: `${name} connected · live limits on`, until: Date.now() + 4000, icon: "✓" }
+    : { text: `${name} signed in · couldn't read limits yet`, until: Date.now() + 4000, icon: "!" };
+  render();
 });
 
 // ---------- Connecting accounts (live % for Claude + Codex) ----------
@@ -1362,7 +1363,8 @@ function connText(t, st, d) {
 function connButton(t, st, d) {
   if (st !== "connect") return "";
   const again = (t.id === "claude" && d.login === "expired") || (t.id === "codex" && d.codex_login === "expired");
-  const tip = t.id === "claude" ? "Opens a Claude sign-in window" : "Opens your browser to sign in to Codex";
+  // Claude: Claude Code's browser sign-in when installed, else a small sign-in window.
+  const tip = t.id === "claude" ? "Opens your browser to sign in to Claude" : "Opens your browser to sign in to Codex";
   return `<button class="us-link" data-connect="${t.id}" title="${tip}">${again ? "Reconnect" : "Connect"}</button>`;
 }
 
@@ -1380,8 +1382,10 @@ $(".view.usage").addEventListener("click", async (e) => {
   b.disabled = true;
   b.textContent = "Opening…";
   try {
-    await invoke(who === "claude" ? "claude_connect" : "codex_connect");
-    b.textContent = who === "claude" ? "Sign in there…" : "Sign in in browser…";
+    // "browser" = the tool's own login opened your normal browser; "window" = Notchy's
+    // in-app Claude window (Claude Code not installed).
+    const where = await invoke(who === "claude" ? "claude_connect" : "codex_connect");
+    b.textContent = where === "window" ? "Sign in there…" : "Sign in in browser…";
   } catch (err) {
     // e.g. Codex command-line tool not installed: say so right there.
     b.textContent = "Not installed";
@@ -1777,6 +1781,11 @@ if (!tauri && demo) {
       { id: "claude", name: "Claude Code", found: true, meters: [] },
       { id: "codex", name: "Codex", found: demo === "usage-setup", meters: [] },
     ] };
+  }
+  // The notch pill right after a browser sign-in worked (cli_login.rs → account-connected).
+  if (demo === "usage-connected") {
+    state.alert = { text: "Claude connected · live limits on", until: Date.now() + 600000, icon: "✓" };
+    state.hovering = false; // show the closed notch with the pill, as after a real sign-in
   }
   if (demo === "usage" || demo === "usage-connect") {
     localStorage.setItem(SETUP_SKIP, "1");

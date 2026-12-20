@@ -1,6 +1,32 @@
 # Handoff
 
-_Last updated 2026-12-21 (owner approved: battery-bolt, sorbet-default-tabs, logo-cleanup, agents-tab merged to main)_
+_Last updated 2026-12-20: browser sign-in on branch claude/browser-login (not merged). Before that, 2026-12-21: battery-bolt, sorbet-default-tabs, logo-cleanup and agents-tab merged to main._
+
+## Browser sign-in for Claude + Codex (2026-12-20, branch `claude/browser-login`, NOT merged)
+- Owner's problem: Claude "Reconnect" opened Notchy's own window (typing email + code; Google
+  refused inside app windows; window opened centred, its title bar/X hidden behind the notch).
+- New `cli_login.rs` (shared): `installed(exe)` (`where`), `start_in_console` (visible console,
+  stays open with "pause" only if the command fails), `watch(file)` (every 2 s, max 10 min, stops
+  on change) and `emit_connected` → event `account-connected` {who, ok} (replaces
+  `claude-connected`). Pill: "Claude connected · live limits on" / "Codex connected · …".
+- Claude (`claude_connect.rs`): Claude Code on PATH → runs `claude auth login` (opens the NORMAL
+  browser, Google works) and watches `.credentials.json` (CLAUDE_CONFIG_DIR or ~/.claude), then
+  `claude_login::refresh` (source 2). Command now returns "browser" | "window".
+  No Claude Code → old in-app window, now placed BELOW the notch area (`window_spot`, test
+  `connect_window_below_notch`), hint: use email code; Google may not work; install Claude Code.
+- Codex (`codex_login.rs`): same helper with `codex login`; now 10 min wait (was 5) and the pill.
+- Button tip/text: "Opens your browser to sign in…" → "Sign in in browser…" (or "Sign in there…"
+  for the window). Preview `?demo=usage-connected` (pill). Pictures:
+  `design/browser-login-setup.png`, `design/browser-login-connected.png`.
+- Never reads browser cookies or passwords (the tools save their own login files).
+- Verified here: Windows `cargo check` + clippy clean (0 warnings), `cargo test --release` 41 pass,
+  Chromium usage-setup/usage-connect/usage/usage-connected: no JS errors, button click text OK.
+- NOT verified (owner's PC, Windows only): Claude Code installed → click Connect/Reconnect on the
+  Claude row → console "Connect Claude" + browser opens → sign in with Google → console closes →
+  notch says "Claude connected · live limits on" → bars get LIVE. Same for Codex. Without Claude
+  Code: window opens below the notch with title bar + X visible. `claude auth login` is the
+  documented command; if the console stays open with an error, send a photo of it.
+- NEXT: owner tests, then says "approve" to merge to main.
 
 ## Merged to main (2026-12-21, owner said "merge all four")
 - battery-bolt, sorbet-default-tabs, logo-cleanup, agents-tab are on main; GitHub Actions builds
