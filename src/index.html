@@ -52,6 +52,7 @@
         <button data-tab="capture" data-tip="Capture" aria-label="Capture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8"/><circle cx="12" cy="11" r="3"/></svg></button>
         <button data-tab="phone" data-tip="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg></button>
         <button data-tab="usage" data-tip="AI usage" aria-label="AI usage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l3.5-5"/></svg></button>
+        <button data-tab="agents" data-tip="Agents" aria-label="Agents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 10l3 2-3 2M12 15h5"/></svg></button>
         <button data-tab="tools" data-tip="Convert" aria-label="Convert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/></svg></button>
         <button data-tab="quick" data-tip="Shortcuts" aria-label="Shortcuts"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/></svg></button>
       </div>
@@ -215,6 +216,16 @@
     <div class="view usage">
       <div class="us-list"></div>
       <div class="us-foot">From logs on this PC · nothing is sent anywhere</div>
+    </div>
+
+    <!-- Expanded on hover: "Agents" tab. One row per live coding-agent session (Claude
+         Code, Codex, Antigravity). Left: the sessions; right: the chosen one's prompt, its last
+         steps ticked off and the step it's on now, elapsed time, +/- lines.
+         Data comes from the hook server (src-tauri/src/agents.rs, `agents` event);
+         rows are drawn by renderAgents() in main.js. -->
+    <div class="view agents">
+      <div class="ag-list"></div>
+      <div class="ag-detail"></div>
     </div>
 
     <!-- Expanded on hover: "Convert" tab (PDF + picture tools). Drop files on

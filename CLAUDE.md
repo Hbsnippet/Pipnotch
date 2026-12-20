@@ -39,7 +39,7 @@ black pill is drawn and clickable.
 ## Layout
 - `src/`: frontend. `main.js` picks the notch state: `idle`, `line`, `playing`, `alert`,
   `counting` (timer running, collapsed), `expanded` (Media tab), `timer` (Timer tab), `clip`
-  (Clip tab), `phone` (Phone tab), `tools` (Convert tab: PDF + picture tools), `usage` (AI usage tab) or `approval` (CSS classes on `#notch`). The sizes in `SIZES` (main.js) must match
+  (Clip tab), `phone` (Phone tab), `tools` (Convert tab: PDF + picture tools), `usage` (AI usage tab), `agents` (Agents tab) or `approval` (CSS classes on `#notch`). The sizes in `SIZES` (main.js) must match
   styles.css.
 - `src-tauri/src/lib.rs`: window placement, tray icon (Quit), starts the threads below.
   `WIN_W`/`WIN_H` must match `tauri.conf.json` and `WIN_W` in main.js.
@@ -76,6 +76,10 @@ black pill is drawn and clickable.
 - `pdf::allow_reveal` lets `pdf_reveal` open any file Notchy made (screenshots, uploads too).
 - `settings.rs` + `src/settings.html/.css/.js`: settings window (opened from the tray). Add new
   options to the `Settings` struct (with a default), the settings page, and `applySettings` in main.js.
+- `agents.rs`: live Agents tab. Claude Code non-blocking http hooks (SessionStart, UserPromptSubmit,
+  PreToolUse, PostToolUse, SessionEnd → `/event`, empty reply) + the existing permission/notify/stop
+  routes (Codex/Antigravity too) update an in-memory session map; emits `agents`, command
+  `agents_list`. `renderAgents` in main.js. `cargo test agents`.
 - `usage.rs`: AI usage tab (`usage_read`): reads Claude Code/Codex/OpenCode log files. `cargo test usage`.
 - `hotkeys.rs`: global keyboard shortcuts (tauri-plugin-global-shortcut), `Settings.shortcuts`
   action → keys; emits `hotkey`, handled at "Keyboard shortcuts" in main.js.
@@ -90,7 +94,7 @@ black pill is drawn and clickable.
 - Linux run (headless): needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`,
   then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
   `curl http://127.0.0.1:47821/health`.
-- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|counting-both|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|approval-agy`
+- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|counting-both|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|agents|agents-empty|approval-agy`
   in Playwright/Chromium and screenshot it. Add `&theme=frost|champagne|sorbet` (default sorbet) for a theme.
 - Colours: only from variables. `src/theme.css` = shared defaults/helpers + bundled fonts; one file
   per theme in `src/themes/` (sorbet = default, frost, champagne), list in `src/themes/index.js`,

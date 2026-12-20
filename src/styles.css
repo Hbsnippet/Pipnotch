@@ -88,6 +88,8 @@ body { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.26)); }
 #notch.phone .phone,
 #notch.usage .usage,
 #notch.usage .header,
+#notch.agents .agents,
+#notch.agents .header,
 #notch.expanded .header,
 #notch.clip .header,
 #notch.phone .header,
@@ -256,6 +258,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   transition: color 0.15s, background-color 0.15s, box-shadow 0.15s;
 }
 .tabs svg { width: 14px; height: 14px; }
+.tabs.many button { width: 23px; } /* all 10 tabs on (buildShortcuts in clip.js) */
 /* Hover tip with the tab's name, drawn just under the icon (inside the notch). */
 .tabs button::after {
   content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%;
@@ -274,6 +277,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 #notch.capture .tabs [data-tab="capture"],
 #notch.clip .tabs [data-tab="clip"],
 #notch.phone .tabs [data-tab="phone"],
+#notch.agents .tabs [data-tab="agents"],
 #notch.usage .tabs [data-tab="usage"] { background: var(--s4); color: var(--t1); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent); }
 
 /* ---------- Expanded: Media tab ---------- */
@@ -652,6 +656,59 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .us-val b { color: var(--t1); font-weight: 700; }
 .us-none { font-size: 10.5px; color: var(--text-dim); }
 .us-hint { font-size: 9.5px; color: var(--t3); margin-top: 1px; }
+/* ---------- Agents tab (renderAgents in main.js) ----------
+   Design "B" (design/samples/agents-b.png): sessions on the left, the chosen one's live card
+   on the right. Colours only from tokens; Sorbet paints .ag-card pastel (themes/sorbet.css). */
+.view.agents { padding: 42px 14px 10px; display: grid; grid-template-columns: 138px 1fr; gap: 8px; }
+.view.agents.empty { grid-template-columns: 1fr; }
+.view.agents.empty .ag-list { display: none; }
+.ag-list { display: flex; flex-direction: column; gap: 6px; max-height: 152px; overflow-y: auto; scrollbar-width: none; }
+.ag-item {
+  --st: var(--t3);
+  flex: none; text-align: left; font: inherit; color: var(--t2); cursor: pointer;
+  padding: 7px 10px; border-radius: 12px; background: var(--s1); border: 1px solid var(--hair);
+  display: flex; flex-direction: column; gap: 2px; transition: background 0.15s;
+}
+.ag-item:hover { background: var(--s2); }
+.ag-item.on { background: var(--s3); }
+.ag-item b { color: var(--t1); font-size: 12px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-item > span { font-size: 10.5px; display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; }
+.ag-item[data-state="working"], .ag-card[data-state="working"] { --st: var(--a1); }
+.ag-item[data-state="waiting"], .ag-card[data-state="waiting"] { --st: var(--warn); }
+.ag-item[data-state="waiting"] { border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.ag-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--st, var(--t3)); flex: none; }
+.ag-item:is([data-state="working"], [data-state="waiting"]) .ag-dot { animation: ph-pulse 1.6s ease-in-out infinite; }
+
+.ag-detail { min-width: 0; }
+.ag-card {
+  height: 152px; box-sizing: border-box; padding: 11px 13px; border-radius: 16px;
+  background: var(--card); border: 1px solid var(--hair); color: var(--t1);
+  display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+}
+.ag-top { display: flex; align-items: flex-start; gap: 8px; }
+.ag-head { flex: 1; min-width: 0; }
+.ag-label { font-size: 9.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--t2); font-variant-numeric: tabular-nums; }
+.ag-prompt { font-size: 13px; line-height: 1.3; font-weight: 700; margin-top: 2px; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* long prompts: 2 lines then … */
+.ag-lines { flex: none; font-size: 10px; font-weight: 650; padding: 3px 8px; border-radius: 999px; background: var(--s2); font-variant-numeric: tabular-nums; }
+.ag-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px;
+  font: 11px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--t2); }
+.ag-steps li { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.ag-steps li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-steps li.now { color: var(--t1); font-weight: 700; }
+.ag-card[data-state="waiting"] li.now { color: var(--warn); }
+/* step icons: tick (done), spinner (working), ! (needs you) */
+.ag-ok { flex: none; width: 9px; height: 5px; margin: -3px 1px 0; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.ag-spin { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--s3); border-top-color: var(--t1); animation: ag-spin 0.9s linear infinite; }
+@keyframes ag-spin { to { transform: rotate(1turn); } }
+.ag-ask { flex: none; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center;
+  font: 800 9px/1 var(--font-ui, sans-serif); background: var(--warn); color: var(--a-ink); }
+.ag-empty { height: 104px; }
+/* small dot on the tab icon while an agent works (like .needs on AI usage) */
+.tabs [data-tab="agents"].live::before {
+  content: ""; position: absolute; top: 2px; right: 5px; width: 5px; height: 5px;
+  border-radius: 50%; background: var(--a1); animation: ph-pulse 1.6s ease-in-out infinite;
+}
 .us-foot { font-size: 9.5px; color: var(--t3); text-align: center; margin-top: auto;
   display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 18px; }
 /* Setup screen ("See your real limits"): one row per account + Connect button. */
@@ -683,7 +740,7 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .view * { animation-play-state: paused !important; }
 #notch:is(.line,.idle,.playing,.alert,.charge,.counting) .view.compact *,
 #notch.expanded .big *, #notch.tools .tools *,
-#notch.home .home *, #notch.timer .timer *, #notch.clip .clip *, #notch.phone .phone *, #notch.usage .usage *,
+#notch.home .home *, #notch.timer .timer *, #notch.clip .clip *, #notch.phone .phone *, #notch.usage .usage *, #notch.agents .agents *,
 #notch.approval .ask *, #notch.quick .quick *, #notch.capture .capture *, .header * { animation-play-state: running !important; }
 
 /* Buttons: a soft press, a gentle hover. */
@@ -1081,7 +1138,7 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
    Two layers of tiny dots that slide down with `transform` only (cheap). Each layer moves
    exactly a few tiles, so the loop is seamless. */
 .snow { display: none; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-[data-theme="frost"].snow-on #notch:is(.home, .expanded, .timer, .clip, .phone, .usage, .tools) .snow { display: block; }
+[data-theme="frost"].snow-on #notch:is(.home, .expanded, .timer, .clip, .phone, .usage, .agents, .tools) .snow { display: block; }
 .snow::before, .snow::after {
   content: ""; position: absolute; left: 0; right: 0; top: -240px; bottom: 0;
   background-image:

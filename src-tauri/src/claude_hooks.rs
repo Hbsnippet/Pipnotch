@@ -48,10 +48,17 @@ fn settings_file() -> PathBuf {
 
 /// The hooks Notchy needs: (event, matcher, path, timeout in seconds).
 /// Same as hooks/claude-settings.json in the repo. 600 s = how long a prompt may wait.
-const HOOKS: [(&str, Option<&str>, &str, u32); 3] = [
+/// The last five only feed the live Agents tab (agents.rs): Notchy answers them at once
+/// with an empty body, so they never slow Claude down or change what it does.
+const HOOKS: [(&str, Option<&str>, &str, u32); 8] = [
     ("PermissionRequest", Some("*"), "/permission", 600),
     ("Notification", None, "/notify", 5),
     ("Stop", None, "/stop", 5),
+    ("SessionStart", None, "/event", 5),
+    ("UserPromptSubmit", None, "/event", 5),
+    ("PreToolUse", Some("*"), "/event", 5),
+    ("PostToolUse", Some("*"), "/event", 5),
+    ("SessionEnd", None, "/event", 5),
 ];
 
 /// Returns Ok(true) if the file was changed.
@@ -151,6 +158,7 @@ mod tests {
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
         assert_eq!(v["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"], 600);
         assert!(v["hooks"]["Stop"][0]["hooks"][0]["url"].as_str().unwrap().ends_with("/stop"));
+        assert!(v["hooks"]["PreToolUse"][0]["hooks"][0]["url"].as_str().unwrap().ends_with("/event"));
         assert!(v["statusLine"]["command"].as_str().unwrap().contains("/statusline"));
     }
 

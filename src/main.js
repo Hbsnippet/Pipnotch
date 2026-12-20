@@ -30,6 +30,7 @@ const SIZES = {
   clip: [530, 244], quick: [460, 232], capture: [460, 164],
   phone: [460, 196],
   usage: [460, 200],
+  agents: [460, 158], // 206 tall while sessions exist (list + live card), see render()
   counting: [170, 24],
   approval: [480, 124],
 };
@@ -55,7 +56,7 @@ const state = {
   art: {}, // track_id -> data URL
   approvals: [], // queue of cards; first one is shown
   alert: null, // { text, until }
-  tab: "home", // which expanded tab: "home", "media", "timer", "clip", "phone", "usage" or "tools"
+  tab: "home", // which expanded tab: "home", "media", "timer", "clip", "phone", "usage", "agents" or "tools"
   dragging: false, // files are being dragged over the notch
   staged: [], // dropped file paths waiting for a tool
   busy: null, // tool id while picking/working
@@ -182,7 +183,9 @@ function render() {
   notch.classList.toggle("tm-stopwatch", clocks.kind === "stopwatch");
   notch.classList.toggle("tm-running", shownClock().running);
   // Companion mood: busy while a timer/stopwatch or a conversion runs.
-  companion.setWorking(clocks.timer.running || clocks.stopwatch.running || !!state.busy);
+  // Also while a coding agent works (Agents tab), so the resting pill shows it.
+  companion.setWorking(clocks.timer.running || clocks.stopwatch.running || !!state.busy ||
+    agentRows().some((a) => a.state === "working"));
   notch.classList.toggle("choosing", state.staged.length > 0 && !state.busy);
   // "working" (sliding bar) only once files are chosen, not while the
   // file picker is still open.
@@ -207,6 +210,8 @@ function render() {
   const setup = usageSetup();
   SIZES.usage[1] = setup ? (setup.length > 1 ? 200 : 158)
     : found ? Math.min(200, 64 + 46 * found) : 200;
+  // Agents tab: list + live card need a fixed 206 px; the empty message fits in 158.
+  SIZES.agents[1] = agentRows().length ? 206 : 158;
   // Media tab grows a little when the song has lyrics (two lines under the player).
   const hasLyrics = !!(lyr.lines?.length && state.settings.lyrics !== false && music()?.duration_ms > 0);
   SIZES.playing[0] = hasLyrics ? LYRIC_WIDTH : 200;
@@ -245,6 +250,7 @@ function render() {
   renderCapture();
   renderPhone();
   renderUsage(m);
+  renderAgents(m);
   // Home tab lives in home.js (loaded after this file, so not there on the first render).
   if (typeof renderHome === "function") renderHome(m);
   selectProgress(m);
@@ -1605,6 +1611,92 @@ function escapeHtml(s) {
 }
 
 // ---------- Browser preview ----------
+// ---------- Agents tab ----------
+// Live coding-agent sessions from Rust (agents.rs). Rust sends the whole list as the
+// `agents` event whenever a hook arrives; nothing here polls. The only timer is a 1 s
+// tick for the "elapsed" clocks, and it runs only while the tab is open AND an agent
+// is working, so idle CPU stays ~0.
+const agents = { list: [], tick: 0, key: "", sel: "" }; // sel = session shown in the big card
+const AGENT_DONE_TTL = 10 * 60 * 1000; // same as DONE_TTL_MS in agents.rs
+// Rows worth showing: Rust drops old sessions only when the next event comes, so hide
+// "done"/"idle" ones older than 10 min here too.
+function agentRows() {
+  const now = Date.now();
+  return agents.list.filter((a) => a.state === "working" || a.state === "waiting" || now - a.updated < AGENT_DONE_TTL);
+}
+listen("agents", (list) => { agents.list = list || []; render(); });
+invoke("agents_list").then((list) => { if (list) { agents.list = list; render(); } });
+
+// 75 s -> "1:15", 3725 s -> "1:02:05"
+function agentElapsed(a) {
+  const s = Math.max(0, Math.floor(((a.until || Date.now()) - a.since) / 1000));
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
+const AGENT_LABEL = { working: "Working", waiting: "Needs you", done: "Done", idle: "Ready" };
+
+function renderAgents(m) {
+  const showing = m === "agents";
+  const rows = agentRows();
+  const live = rows.some((a) => a.state === "working" || a.state === "waiting");
+  // Small dot on the tab icon while something runs, so you notice from other tabs.
+  $(".tabs [data-tab='agents']").classList.toggle("live", live);
+  // The elapsed ticker: on only while it's needed.
+  if (showing && live && !agents.tick) agents.tick = setInterval(render, 1000);
+  if ((!showing || !live) && agents.tick) { clearInterval(agents.tick); agents.tick = 0; }
+  if (!showing) return;
+  // Which session the right card shows: the one you clicked, else the first that needs you,
+  // else the first working one, else the newest.
+  const sel = rows.find((a) => a.key === agents.sel)
+    || rows.find((a) => a.state === "waiting") || rows.find((a) => a.state === "working") || rows[0];
+  // Rebuild only when something visible changed (render() runs on every hover/tick).
+  const key = JSON.stringify([sel?.key, rows.map((a) => [a.key, a.state, a.step, a.steps, a.prompt, a.folder,
+    a.added, a.removed, a.state === "working" || a.state === "waiting" ? agentElapsed(a) : a.until])]);
+  if (key === agents.key) return;
+  agents.key = key;
+  const view = $(".view.agents");
+  view.classList.toggle("empty", !rows.length);
+  if (!rows.length) {
+    $(".ag-list").innerHTML = "";
+    $(".ag-detail").innerHTML = `<div class="us-empty ag-empty">${buddySvg("none", "us-ghost")}<div>
+      <div class="us-name">No agents running</div>
+      <div class="us-sub">Start Claude Code, Codex or Antigravity: each session shows up here live.</div></div></div>`;
+    return;
+  }
+  // Left: one small card per session (click to show it on the right).
+  $(".ag-list").innerHTML = rows.map((a) => `<button class="ag-item${a === sel ? " on" : ""}"
+      data-key="${escapeHtml(a.key)}" data-state="${a.state}" title="${escapeHtml(a.agent + " · " + (a.prompt || a.folder))}">
+      <b>${escapeHtml(a.folder || a.agent)}</b>
+      <span><span class="ag-dot"></span>${escapeHtml(a.agent)} · ${(AGENT_LABEL[a.state] || "").toLowerCase()}</span>
+    </button>`).join("");
+  // Right: the live card. Earlier steps are ticked off, the current one spins (or asks).
+  const a = sel;
+  const lines = a.added || a.removed ? `<span class="ag-lines">+${a.added} −${a.removed}</span>` : "";
+  const time = a.state === "idle" ? "" : ` · ${agentElapsed(a)}`;
+  const nowIcon = { working: `<span class="ag-spin"></span>`, waiting: `<span class="ag-ask">!</span>`,
+    done: `<span class="ag-ok"></span>`, idle: `<span class="ag-dot"></span>` }[a.state] || "";
+  const nowText = a.state === "waiting" ? `Needs you: ${a.step}` : a.step;
+  $(".ag-detail").innerHTML = `<div class="ag-card" data-state="${a.state}">
+      <div class="ag-top">
+        <div class="ag-head">
+          <div class="ag-label">${escapeHtml(a.agent)}${time}</div>
+          <div class="ag-prompt">${escapeHtml(a.prompt ? `“${a.prompt}”` : a.folder || a.agent)}</div>
+        </div>${lines}
+      </div>
+      <ul class="ag-steps">
+        ${(a.steps || []).map((t) => `<li><span class="ag-ok"></span><span>${escapeHtml(t)}</span></li>`).join("")}
+        <li class="now">${nowIcon}<span>${escapeHtml(nowText)}</span></li>
+      </ul>
+    </div>`;
+}
+// Click a session on the left to show it in the big card.
+$(".ag-list").addEventListener("click", (e) => {
+  const item = e.target.closest(".ag-item");
+  if (!item) return;
+  agents.sel = item.dataset.key;
+  render();
+});
+
 // Open src/index.html in a normal browser with ?demo=<state> (list in CLAUDE.md, Home ones
 // in home.js) to see each state without running the app.
 const params = new URLSearchParams(location.search);
@@ -1623,7 +1715,7 @@ if (!tauri && demo) {
   }
   // The open tab for this demo (Home demos: home.js).
   const tab = { expanded: "media", lyrics: "media", stopwatch: "timer" }[demo]
-    || ["tools", "timer", "clip", "phone", "usage"].find((t) => demo.startsWith(t));
+    || ["tools", "timer", "clip", "phone", "usage", "agents"].find((t) => demo.startsWith(t));
   if (tab) { state.hovering = true; state.tab = tab; }
   if (tab === "usage") usage.at = Date.now();
   if (demo === "charge") {
@@ -1698,6 +1790,18 @@ if (!tauri && demo) {
       { id: "opencode", name: "OpenCode", found: true, block_tokens: 0, week_tokens: 6.5e5, week_cost: 1.84, last_active: now - 90000,
         meters: [{ label: "5h", kind: "time", tokens: 0 }, { label: "week", pct: 40, real: false, tokens: 6.5e5 }] },
     ] };
+  }
+  if (demo === "agents") {
+    const t = Date.now();
+    agents.list = [
+      { key: "Claude:1", agent: "Claude", folder: "notchy", prompt: "Show minutes left on the battery widget", step: "Edit hover.rs",
+        steps: ["Read main.js", "Read system.rs"],
+        state: "working", since: t - 754000, until: 0, updated: t, added: 128, removed: 14 },
+      { key: "Codex:2", agent: "Codex", folder: "api-server", prompt: "", step: "Run: cargo test --workspace", steps: ["Edit lib.rs"],
+        state: "waiting", since: t - 95000, until: 0, updated: t, added: 0, removed: 0 },
+      { key: "Claude:3", agent: "Claude", folder: "website", prompt: "Fix the pricing page layout", step: "Finished", steps: ["Read pricing.html", "Edit pricing.css"],
+        state: "done", since: t - 400000, until: t - 120000, updated: t - 120000, added: 42, removed: 9 },
+    ];
   }
   if (demo === "counting" || demo === "counting-both") {
     clocks.timer = { running: true, setMs: 1500000, leftMs: 0, endAt: Date.now() + 754000 };

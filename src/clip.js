@@ -22,6 +22,8 @@ function buildShortcuts(hidden) {
     return `<button data-launch="${id}">${tab.innerHTML}${tab.dataset.tip}</button>`;
   }).join("") + '</div>';
   document.querySelectorAll(".tabs [data-tab]").forEach(b => b.hidden = extra.includes(b.dataset.tab) || (b.dataset.tab === "capture" && hidden.includes("capture")));
+  // Every tab turned on (10 icons): slimmer buttons so the row still fits between date and clock.
+  $(".tabs").classList.toggle("many", [...document.querySelectorAll(".tabs [data-tab]")].filter(b => !b.hidden).length > 9);
   SIZES.quick[1] = extra.length > 3 ? 240 : extra.length ? 208 : 164;
 }
 document.querySelector(".quick").onclick = e => {

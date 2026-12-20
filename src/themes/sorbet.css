@@ -66,6 +66,7 @@
 [data-theme="sorbet"] .tasks,
 [data-theme="sorbet"] .us-row,
 [data-theme="sorbet"] .ph-card,
+[data-theme="sorbet"] .ag-card,
 [data-theme="sorbet"] .shelf .copy-card,
 [data-theme="sorbet"] .tool-grid button,
 [data-theme="sorbet"] .launchers button {
@@ -102,7 +103,8 @@
 [data-theme="sorbet"] .tasks { --card-color: var(--card-tasks); }
 [data-theme="sorbet"] .w-focus { --card-color: var(--card-focus); }
 [data-theme="sorbet"] .w-calendar,
-[data-theme="sorbet"] .ph-card { --card-color: var(--card-calendar); }
+[data-theme="sorbet"] .ph-card,
+[data-theme="sorbet"] .ag-card { --card-color: var(--card-calendar); }
 [data-theme="sorbet"] .w-clock,
 [data-theme="sorbet"] .us-row { --card-color: var(--card-insights); }
 [data-theme="sorbet"] .shelf .copy-card { --card-color: var(--card-clipboard); }
@@ -126,3 +128,6 @@
   width: auto; height: auto; border-radius: 7px; margin: 0; align-self: stretch;
   background: var(--card-system); box-shadow: none;
 }
+
+/* Agents live card: "needs you" text stays ink on pastel (warn yellow is unreadable there). */
+[data-theme="sorbet"] .ag-card[data-state="waiting"] li.now { color: var(--ink); }
