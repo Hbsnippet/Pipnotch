@@ -143,6 +143,7 @@ pub fn run() {
             media::start(handle.clone());
             audio_level::start(handle.clone());
             clip::start(handle.clone());
+            system::start_power_watch(handle.clone());
             // Testing aid: NOTCHY_PHONE_START=1 starts the phone receiver at
             // launch and prints its address (no clicking needed).
             if std::env::var_os("NOTCHY_PHONE_START").is_some() {

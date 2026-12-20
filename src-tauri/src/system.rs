@@ -15,7 +15,7 @@ use serde::Serialize;
 use sysinfo::{Networks, System};
 use tauri::AppHandle;
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Battery {
     /// 0..=100
     pub percent: u8,
@@ -45,8 +45,11 @@ struct Probe {
 
 static PROBE: Mutex<Option<Probe>> = Mutex::new(None);
 
+// `async` = runs on a worker thread, not the main thread. sysinfo's CPU/network refresh
+// can take a few ms; on the main thread that landed right when the notch starts to open
+// (Home asks for stats on open) and could make the opening stutter.
 #[tauri::command]
-pub fn sys_stats() -> Result<SysStats, String> {
+pub async fn sys_stats() -> Result<SysStats, String> {
     let mut guard = PROBE.lock().unwrap();
     let first = guard.is_none();
     if first {
@@ -76,6 +79,26 @@ pub fn sys_stats() -> Result<SysStats, String> {
         up: if first { 0 } else { (tx as f64 / secs) as u64 },
         battery: battery(),
     })
+}
+
+/// Charging watcher (owner: "add the charging sign"): checks the power state every 2 s
+/// (GetSystemPowerStatus = one cheap call, no sysinfo) and emits `power` ONLY when it
+/// changes (plug in/out, charging starts/stops, percent moves). The page uses it for the
+/// small bolt on the resting pill, the "Charging" pop-up on plug-in, and the header battery.
+/// Desktops without a battery: one `null` event at start, then nothing.
+pub fn start_power_watch(app: AppHandle) {
+    use tauri::Emitter;
+    std::thread::spawn(move || {
+        let mut last: Option<Option<Battery>> = None;
+        loop {
+            let now = battery();
+            if last.as_ref() != Some(&now) {
+                let _ = app.emit("power", &now);
+                last = Some(now);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+    });
 }
 
 #[cfg(windows)]
