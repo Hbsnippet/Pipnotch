@@ -1,6 +1,27 @@
 # Handoff
 
-_Last updated 2026-12-21 (live Agents tab, steps 1–3 of prompt 05, Windows check pending)_
+_Last updated 2026-12-21 (branch `claude/claude-browser-login`: "Sign in with browser" for Claude, not merged)_
+
+## Claude "Sign in with browser" (branch `claude/claude-browser-login`, NOT on main yet)
+- Problem: Google refuses sign-in inside Notchy's claude.ai window ("browser may not be secure").
+  Not bypassed (no user-agent tricks).
+- Fix: usage tab Claude button is now **"Sign in with browser"** → `claude_browser_login`
+  (`claude_connect.rs`, async): `where claude`, then a console runs Claude Code's OFFICIAL
+  `claude auth login` (opens the normal default browser; Google works). Notchy never runs an
+  OAuth flow itself. A thread checks `~/.claude/.credentials.json` (or CLAUDE_CONFIG_DIR) date
+  every 2 s for max 5 min, then `force_soon` + refresh + `claude-limits` / `claude-connected`.
+- Not installed → button says "Claude Code not installed", "Other way" turns into
+  "Other way (use email)". "Other way" = the old `claude_connect` window (setup screen: next to
+  the button; normal rows: in the footer, "Other way to sign in to Claude").
+- `claude_login::refresh` now also notices a NEW credentials file date (login done in any
+  terminal) and skips the 2/10 min wait; its own token renewal doesn't count (`seen` updated).
+- Note: Claude Code waits for Enter after "Login successful"; the % shows as soon as the file
+  is written, before Enter.
+- Open question for the owner: the old token RENEWAL in claude_login.rs still uses Claude Code's
+  client id (terms concern from v0.11.5). Left as is; could be removed now that sign-in is easy.
+- Verified here: Windows `cargo check`, `cargo test --release` (incl. `browser_login_sees_new_file`),
+  Chromium `?demo=usage-setup` / `usage-setup1` / `usage-connect`, no JS errors.
+- NOT verified (owner's PC): the real console + browser + Google sign-in, % appearing without restart.
 
 ## Agents tab (2026-12-21, prompt 05 steps 1–3)
 - New tab (terminal icon, between AI usage and Convert; on by default, can be turned off in

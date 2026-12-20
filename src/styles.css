@@ -700,6 +700,13 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .us-skip:hover { color: var(--t1); }
 .us-row:not(.us-crow) .us-link { padding: 0 6px; font-size: 8.5px; margin-right: 5px; vertical-align: 1px; }
 .us-link:disabled { opacity: 0.7; cursor: default; }
+/* "Other way" next to "Sign in with browser" (Claude): quiet text link, the old window. */
+.us-other { border: 0; background: none; color: var(--t2); cursor: pointer; padding: 0 2px; margin-right: 5px;
+  font-family: inherit; font-size: 8.5px; text-decoration: underline; text-underline-offset: 2px; }
+.us-other:hover, .us-other.hint { color: var(--t1); }
+.us-other:disabled { opacity: 0.7; cursor: default; }
+.us-row:not(.us-crow) .us-other { display: none; } /* shown in the footer instead */
+.us-foot .us-other { font-size: inherit; margin: 0; }
 /* dot on the AI usage tab icon while an account still needs connecting */
 .tabs [data-tab="usage"].needs::before { content: ""; position: absolute; top: 4px; right: 5px;
   width: 5px; height: 5px; border-radius: 50%; background: var(--a1); }

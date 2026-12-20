@@ -55,8 +55,10 @@ impl Login {
 struct State {
     next_try: i64,
     last: Login,
+    /// When ~/.claude/.credentials.json last changed (as seen by `refresh`).
+    seen: Option<std::time::SystemTime>,
 }
-static STATE: Mutex<State> = Mutex::new(State { next_try: 0, last: Login::Unknown });
+static STATE: Mutex<State> = Mutex::new(State { next_try: 0, last: Login::Unknown, seen: None });
 
 /// The latest status, without asking anyone (instant).
 pub fn last() -> Login {
@@ -76,8 +78,15 @@ pub fn due(now: i64) -> bool {
 /// Called on a background thread. Asks Anthropic if it's time to, then returns the
 /// latest status. Real numbers go through `set_live`, same as the status line.
 pub fn refresh(claude_dir: &Path, now: i64) -> Login {
+    // One cheap file-date check: a NEW Claude Code login (e.g. `claude auth login` in a
+    // terminal) skips the wait, so the live % shows without restarting Notchy.
+    let stamp = std::fs::metadata(claude_dir.join(".credentials.json")).and_then(|m| m.modified()).ok();
     {
         let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
+        if stamp.is_some() && s.seen.is_some() && stamp != s.seen {
+            s.next_try = 0;
+        }
+        s.seen = stamp;
         if now < s.next_try {
             return s.last;
         }
@@ -100,6 +109,8 @@ pub fn refresh(claude_dir: &Path, now: i64) -> Login {
     let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
     s.next_try = now + wait;
     s.last = result;
+    // Our own token renewal may have just rewritten the file: that isn't a new login.
+    s.seen = std::fs::metadata(claude_dir.join(".credentials.json")).and_then(|m| m.modified()).ok();
     result
 }
 
