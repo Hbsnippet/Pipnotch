@@ -1043,8 +1043,8 @@ _Last updated: 2026-12-20 (polish pass: companion motion, charging sign, waves, 
   as before except the intended changes.
 - NOT verified (owner's PC): open/close smoothness in WebView2, real plug/unplug pop-up
   (laptop only), companion motion feel, waves with real music.
-- v0.14b **gliding long text in the pill** (owner): a lyric phrase or song title wider than the
+- v0.14b **gliding long text in the pill** (owner, MERGED to main 2026-12-20 on "merge it all"): a lyric phrase or song title wider than the
   pill no longer ends in "…": it waits, glides left to the end at 28 px/s, waits, glides back,
   with a 16 px fade at both edges (now-playing.js `fitMarquee` + ResizeObserver, styles.css
   ".phrase .marquee"). Checked in Chromium with a long YouTube-style title; playing.py passes.
-  Owner saw screenshots first; NOT merged (waiting for "approve").
+  Owner saw screenshots and approved; v0.14 + v0.14b merged to main (Build Windows run 50662620433).
