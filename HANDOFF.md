@@ -28,6 +28,14 @@ _Last updated 2026-12-20: browser sign-in on branch claude/browser-login (not me
   documented command; if the console stays open with an error, send a photo of it.
 - NEXT: owner tests, then says "approve" to merge to main.
 
+## Smoothness pass (2026-12-21, branch `claude/smoothness`)
+- Agents tab rebuilt its whole HTML every second (elapsed time was in the change key), which
+  restarted the spinner + pulsing dots each second (hitch). Now the tick only rewrites
+  `.ag-elapsed`; a full rebuild happens only when a session really changes.
+- `tests/motion.py` now also covers the Agents tab (158 empty, 206 with a session).
+- Checked: motion test passes; all 25 demos × 3 themes load with no JS errors / 404s.
+  Owner: check on Windows that the Agents spinner turns smoothly.
+
 ## Merged to main (2026-12-21, owner said "merge all four")
 - battery-bolt, sorbet-default-tabs, logo-cleanup, agents-tab are on main; GitHub Actions builds
   the installer. Owner to test on Windows: bolt at 100%, Sorbet default + 3 themes, new logo in
