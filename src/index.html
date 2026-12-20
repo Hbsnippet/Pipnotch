@@ -219,11 +219,13 @@
     </div>
 
     <!-- Expanded on hover: "Agents" tab. One row per live coding-agent session (Claude
-         Code, Codex, Antigravity): what it's doing right now, elapsed time, +/- lines.
+         Code, Codex, Antigravity). Left: the sessions; right: the chosen one's prompt, its last
+         steps ticked off and the step it's on now, elapsed time, +/- lines.
          Data comes from the hook server (src-tauri/src/agents.rs, `agents` event);
          rows are drawn by renderAgents() in main.js. -->
     <div class="view agents">
       <div class="ag-list"></div>
+      <div class="ag-detail"></div>
     </div>
 
     <!-- Expanded on hover: "Convert" tab (PDF + picture tools). Drop files on

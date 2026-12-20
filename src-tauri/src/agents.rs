@@ -21,6 +21,8 @@ use tauri::{AppHandle, Emitter};
 const DONE_TTL_MS: u64 = 10 * 60 * 1000;
 /// A "working" session that went silent for an hour probably crashed.
 const LOST_TTL_MS: u64 = 60 * 60 * 1000;
+/// How many finished steps to remember per turn (the notch has room for about 3).
+const MAX_STEPS: usize = 3;
 /// Never keep more than this many sessions (oldest go first).
 const MAX_SESSIONS: usize = 12;
 
@@ -36,6 +38,9 @@ pub struct Session {
     pub prompt: String,
     /// What it's doing: "Read main.js", "Run: cargo test", "Thinking…".
     pub step: String,
+    /// Steps finished earlier in this turn, oldest first (at most `MAX_STEPS`). The Agents
+    /// tab ticks them off above the current `step`. Cleared when you send a new prompt.
+    pub steps: Vec<String>,
     /// "working", "waiting" (needs you), "done" (turn finished) or "idle" (just opened).
     pub state: String,
     /// When the current turn started (unix ms). The notch shows elapsed time from here.
@@ -52,6 +57,21 @@ pub struct Session {
 #[derive(Default)]
 pub struct Agents {
     map: HashMap<String, Session>,
+}
+
+/// Move the current step into the "done" list (if it was a real tool step) and show `next`.
+/// The same step twice in a row (PreToolUse then its PermissionRequest) is kept once.
+fn new_step(s: &mut Session, next: String) {
+    if s.step == next {
+        return;
+    }
+    let old = std::mem::replace(&mut s.step, next);
+    if !matches!(old.as_str(), "Ready" | "Thinking…" | "Finished") {
+        s.steps.push(old);
+        if s.steps.len() > MAX_STEPS {
+            s.steps.remove(0);
+        }
+    }
 }
 
 static AGENTS: Mutex<Option<Agents>> = Mutex::new(None);
@@ -93,6 +113,7 @@ impl Agents {
                 folder: String::new(),
                 prompt: String::new(),
                 step: "Ready".into(),
+                steps: Vec::new(),
                 state: "idle".into(),
                 since: now,
                 until: 0,
@@ -128,10 +149,11 @@ impl Agents {
                 s.state = "idle".into(); // force a fresh turn timer
                 start_turn(s);
                 s.step = "Thinking…".into();
+                s.steps.clear();
             }
             "PreToolUse" => {
                 start_turn(s);
-                s.step = step_text(input);
+                new_step(s, step_text(input));
             }
             "PostToolUse" => {
                 start_turn(s);
@@ -143,7 +165,7 @@ impl Agents {
             "PermissionRequest" => {
                 start_turn(s);
                 s.state = "waiting".into();
-                s.step = step_text(input);
+                new_step(s, step_text(input));
             }
             // You answered the card in the notch: back to work.
             "PermissionDone" => {
@@ -291,6 +313,8 @@ mod tests {
         a.apply(k, "Claude", "PermissionRequest",
             &json!({ "tool_name": "Bash", "tool_input": { "command": "cargo test" } }), 4000);
         assert_eq!((one(&a).state.as_str(), one(&a).step.as_str()), ("waiting", "Run: cargo test"));
+        // The finished step moved into the ticked-off list.
+        assert_eq!(one(&a).steps, vec!["Read main.js".to_string()]);
         a.apply(k, "Claude", "PermissionDone", &json!({}), 5000);
         assert_eq!(one(&a).state, "working");
         a.apply(k, "Claude", "Stop", &json!({}), 9000);
@@ -327,5 +351,22 @@ mod tests {
         assert_eq!(changed_lines(&write), (3, 0));
         assert_eq!(changed_lines(&json!({ "tool_name": "Read" })), (0, 0));
         assert_eq!(diff_lines("same", "same"), (0, 0));
+    }
+
+    #[test]
+    fn agents_keep_last_steps() {
+        let mut a = Agents::default();
+        let k = "Claude:s2";
+        a.apply(k, "Claude", "UserPromptSubmit", &json!({ "prompt": "go" }), 1000);
+        for (i, f) in ["a.js", "b.js", "c.js", "d.js", "e.js"].iter().enumerate() {
+            let t = json!({ "tool_name": "Read", "tool_input": { "file_path": f } });
+            a.apply(k, "Claude", "PreToolUse", &t, 2000 + i as u64);
+        }
+        let s = one(&a);
+        assert_eq!(s.step, "Read e.js");
+        assert_eq!(s.steps, vec!["Read b.js", "Read c.js", "Read d.js"]);
+        // A new prompt starts a fresh list.
+        a.apply(k, "Claude", "UserPromptSubmit", &json!({ "prompt": "again" }), 9000);
+        assert!(one(&a).steps.is_empty());
     }
 }

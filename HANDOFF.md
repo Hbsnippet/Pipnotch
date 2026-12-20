@@ -5,7 +5,15 @@ _Last updated 2026-12-21 (live Agents tab, steps 1–3 of prompt 05, Windows che
 ## Design samples: Agents + AI usage tabs (2026-12-21)
 - `design/samples/agents-usage.html` (+ PNGs agents-a/b/c, usage-a/b/c). Pictures only, Sorbet.
   Agents A pastel cards / B live feed + reply / C compact rows + Pip. Usage A rings / B meters +
-  look-back chart / C dot-matrix numbers. WAITING: owner picks one of each, then build it.
+  look-back chart / C dot-matrix numbers.
+- Owner picked **Agents B** and said keep AI usage as it is. BUILT on `claude/agents-tab`:
+  left = session buttons (click to choose), right = live card (agent · elapsed, prompt up to 2
+  lines, last 3 finished steps ticked, current step with spinner / "!" when it needs you, +/-).
+  Rust: `Session.steps` (MAX_STEPS 3, cleared on a new prompt; test `agents_keep_last_steps`).
+  Sorbet paints `.ag-card` powder blue; other themes use `--card`. Size: agents 206 tall with
+  sessions, 158 empty. Reply box NOT built yet (Stop-hook trick, needs testing on Windows).
+- Checked: `cargo test --lib agents`, Windows cargo check, Chromium screenshots in sorbet,
+  frost, champagne + clicking a session. Preview `design/agents-preview.png`.
 
 ## Agents tab (2026-12-21, prompt 05 steps 1–3)
 - New tab (terminal icon, between AI usage and Convert; on by default, can be turned off in

@@ -30,7 +30,7 @@ const SIZES = {
   clip: [530, 244], quick: [460, 232], capture: [460, 164],
   phone: [460, 196],
   usage: [460, 200],
-  agents: [460, 158], // grows with the number of sessions (renderAgents)
+  agents: [460, 158], // 206 tall while sessions exist (list + live card), see render()
   counting: [170, 24],
   approval: [480, 124],
 };
@@ -209,9 +209,8 @@ function render() {
   const setup = usageSetup();
   SIZES.usage[1] = setup ? (setup.length > 1 ? 200 : 158)
     : found ? Math.min(200, 64 + 46 * found) : 200;
-  // Agents tab: one 40px row per session (+6px gap), at most 3 before it scrolls.
-  const agentCount = agentRows().length;
-  SIZES.agents[1] = agentCount ? Math.min(198, 56 + 46 * agentCount) : 158;
+  // Agents tab: list + live card need a fixed 206 px; the empty message fits in 158.
+  SIZES.agents[1] = agentRows().length ? 206 : 158;
   // Media tab grows a little when the song has lyrics (two lines under the player).
   const hasLyrics = !!(lyr.lines?.length && state.settings.lyrics !== false && music()?.duration_ms > 0);
   SIZES.playing[0] = hasLyrics ? LYRIC_WIDTH : 200;
@@ -1615,7 +1614,7 @@ function escapeHtml(s) {
 // `agents` event whenever a hook arrives; nothing here polls. The only timer is a 1 s
 // tick for the "elapsed" clocks, and it runs only while the tab is open AND an agent
 // is working, so idle CPU stays ~0.
-const agents = { list: [], tick: 0, key: "" };
+const agents = { list: [], tick: 0, key: "", sel: "" }; // sel = session shown in the big card
 const AGENT_DONE_TTL = 10 * 60 * 1000; // same as DONE_TTL_MS in agents.rs
 // Rows worth showing: Rust drops old sessions only when the next event comes, so hide
 // "done"/"idle" ones older than 10 min here too.
@@ -1644,34 +1643,57 @@ function renderAgents(m) {
   if (showing && live && !agents.tick) agents.tick = setInterval(render, 1000);
   if ((!showing || !live) && agents.tick) { clearInterval(agents.tick); agents.tick = 0; }
   if (!showing) return;
+  // Which session the right card shows: the one you clicked, else the first that needs you,
+  // else the first working one, else the newest.
+  const sel = rows.find((a) => a.key === agents.sel)
+    || rows.find((a) => a.state === "waiting") || rows.find((a) => a.state === "working") || rows[0];
   // Rebuild only when something visible changed (render() runs on every hover/tick).
-  const key = JSON.stringify(rows.map((a) => [a.key, a.state, a.step, a.prompt, a.folder, a.added, a.removed,
-    a.state === "working" || a.state === "waiting" ? agentElapsed(a) : a.until]));
+  const key = JSON.stringify([sel?.key, rows.map((a) => [a.key, a.state, a.step, a.steps, a.prompt, a.folder,
+    a.added, a.removed, a.state === "working" || a.state === "waiting" ? agentElapsed(a) : a.until])]);
   if (key === agents.key) return;
   agents.key = key;
-  const list = $(".ag-list");
+  const view = $(".view.agents");
+  view.classList.toggle("empty", !rows.length);
   if (!rows.length) {
-    list.innerHTML = `<div class="us-empty ag-empty">${buddySvg("none", "us-ghost")}<div>
+    $(".ag-list").innerHTML = "";
+    $(".ag-detail").innerHTML = `<div class="us-empty ag-empty">${buddySvg("none", "us-ghost")}<div>
       <div class="us-name">No agents running</div>
       <div class="us-sub">Start Claude Code, Codex or Antigravity: each session shows up here live.</div></div></div>`;
     return;
   }
-  list.innerHTML = rows.map((a) => {
-    const name = a.folder || a.agent;
-    const title = a.prompt ? `${name} · ${a.prompt}` : name;
-    const lines = a.added || a.removed
-      ? `<span class="ag-lines"><b>+${a.added}</b><i>−${a.removed}</i></span>` : "";
-    const time = a.state === "idle" ? "" : `<span class="ag-time">${agentElapsed(a)}</span>`;
-    return `<div class="ag-row" data-state="${a.state}" title="${escapeHtml(a.agent + " · " + title)}">
-      ${buddySvg(a.agent.toLowerCase())}
-      <div class="ag-text">
-        <div class="us-name"><span class="ag-dot"></span><span class="ag-title">${escapeHtml(title)}</span></div>
-        <div class="us-sub"><span class="ag-state">${AGENT_LABEL[a.state] || ""}</span> · ${escapeHtml(a.step)}</div>
+  // Left: one small card per session (click to show it on the right).
+  $(".ag-list").innerHTML = rows.map((a) => `<button class="ag-item${a === sel ? " on" : ""}"
+      data-key="${escapeHtml(a.key)}" data-state="${a.state}" title="${escapeHtml(a.agent + " · " + (a.prompt || a.folder))}">
+      <b>${escapeHtml(a.folder || a.agent)}</b>
+      <span><span class="ag-dot"></span>${escapeHtml(a.agent)} · ${(AGENT_LABEL[a.state] || "").toLowerCase()}</span>
+    </button>`).join("");
+  // Right: the live card. Earlier steps are ticked off, the current one spins (or asks).
+  const a = sel;
+  const lines = a.added || a.removed ? `<span class="ag-lines">+${a.added} −${a.removed}</span>` : "";
+  const time = a.state === "idle" ? "" : ` · ${agentElapsed(a)}`;
+  const nowIcon = { working: `<span class="ag-spin"></span>`, waiting: `<span class="ag-ask">!</span>`,
+    done: `<span class="ag-ok"></span>`, idle: `<span class="ag-dot"></span>` }[a.state] || "";
+  const nowText = a.state === "waiting" ? `Needs you: ${a.step}` : a.step;
+  $(".ag-detail").innerHTML = `<div class="ag-card" data-state="${a.state}">
+      <div class="ag-top">
+        <div class="ag-head">
+          <div class="ag-label">${escapeHtml(a.agent)}${time}</div>
+          <div class="ag-prompt">${escapeHtml(a.prompt ? `“${a.prompt}”` : a.folder || a.agent)}</div>
+        </div>${lines}
       </div>
-      <div class="ag-side">${time}${lines}</div>
+      <ul class="ag-steps">
+        ${(a.steps || []).map((t) => `<li><span class="ag-ok"></span><span>${escapeHtml(t)}</span></li>`).join("")}
+        <li class="now">${nowIcon}<span>${escapeHtml(nowText)}</span></li>
+      </ul>
     </div>`;
-  }).join("");
 }
+// Click a session on the left to show it in the big card.
+$(".ag-list").addEventListener("click", (e) => {
+  const item = e.target.closest(".ag-item");
+  if (!item) return;
+  agents.sel = item.dataset.key;
+  render();
+});
 
 // Open src/index.html in a normal browser with ?demo=<state> (list in CLAUDE.md, Home ones
 // in home.js) to see each state without running the app.
@@ -1770,11 +1792,12 @@ if (!tauri && demo) {
   if (demo === "agents") {
     const t = Date.now();
     agents.list = [
-      { key: "Claude:1", agent: "Claude", folder: "notchy", prompt: "Add the live agents tab", step: "Edit hover.rs",
+      { key: "Claude:1", agent: "Claude", folder: "notchy", prompt: "Show minutes left on the battery widget", step: "Edit hover.rs",
+        steps: ["Read main.js", "Read system.rs"],
         state: "working", since: t - 754000, until: 0, updated: t, added: 128, removed: 14 },
-      { key: "Codex:2", agent: "Codex", folder: "api-server", prompt: "", step: "Run: cargo test --workspace",
+      { key: "Codex:2", agent: "Codex", folder: "api-server", prompt: "", step: "Run: cargo test --workspace", steps: ["Edit lib.rs"],
         state: "waiting", since: t - 95000, until: 0, updated: t, added: 0, removed: 0 },
-      { key: "Claude:3", agent: "Claude", folder: "website", prompt: "Fix the pricing page layout", step: "Finished",
+      { key: "Claude:3", agent: "Claude", folder: "website", prompt: "Fix the pricing page layout", step: "Finished", steps: ["Read pricing.html", "Edit pricing.css"],
         state: "done", since: t - 400000, until: t - 120000, updated: t - 120000, added: 42, removed: 9 },
     ];
   }
