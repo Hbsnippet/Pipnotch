@@ -60,6 +60,3 @@
 /* hover in the picker: tiny lift */
 .companion-picker .companion-wrap:hover .companion .c-body { animation: c-bob 0.7s ease-in-out infinite; }
 
-@media (prefers-reduced-motion: reduce) {
-  .companion .c-body, .companion .c-eyes { animation: none !important; }
-}

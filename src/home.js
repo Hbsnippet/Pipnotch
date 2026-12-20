@@ -550,7 +550,7 @@ ctx.addEventListener("click", (e) => {
   if (!act) return;
   closeMenu();
   if (act === "customise") openCustomise();
-  if (act === "settings") invoke("open_settings");
+  if (act === "settings") { invoke("open_settings"); dismissNotch(); }
   if (act === "quit") invoke("quit_app");
 });
 

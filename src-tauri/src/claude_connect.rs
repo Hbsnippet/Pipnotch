@@ -100,18 +100,10 @@ pub async fn claude_connect(app: AppHandle) {
 }
 
 /// Show the window in front of other apps and give it the keyboard, then let it be a
-/// normal window again (so the Google/Apple pop-up isn't hidden under it).
+/// normal window again (so the Google/Apple pop-up isn't hidden under it). Shared with
+/// Settings (guard.rs), which also borrows the foreground app's input to get focus.
 fn bring_to_front(w: &tauri::WebviewWindow) {
-    let _ = w.unminimize();
-    let _ = w.show();
-    let _ = w.set_always_on_top(true);
-    let _ = w.set_focus();
-    let w = w.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-        let _ = w.set_focus();
-        let _ = w.set_always_on_top(false);
-    });
+    crate::guard::bring_to_front(w);
 }
 
 /// A small line at the bottom of claude.ai's login page. Email sign-in sends a link AND a

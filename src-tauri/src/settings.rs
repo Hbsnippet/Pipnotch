@@ -152,17 +152,23 @@ pub fn set_settings(settings: Settings, app: AppHandle) -> Result<(), String> {
 
 /// Open the settings window (or bring it to the front if it's already open).
 pub fn open_window(app: &AppHandle) {
+    // Owner's bug: Settings often "opened in the taskbar only" (behind other apps, because
+    // the notch never has focus and Windows blocks focus stealing). bring_to_front fixes it,
+    // for a new window and for one that's already open.
     if let Some(w) = app.get_webview_window("settings") {
-        let _ = w.unminimize();
-        let _ = w.set_focus();
+        crate::guard::bring_to_front(&w);
         return;
     }
-    let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+    if let Ok(w) = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
         .title("Notchy Settings")
         .inner_size(780.0, 540.0) // sidebar layout (v0.13)
         .resizable(false)
         .maximizable(false)
         .minimizable(false)
         .center()
-        .build();
+        .always_on_top(true) // dropped again 1.5 s later by bring_to_front
+        .build()
+    {
+        crate::guard::bring_to_front(&w);
+    }
 }

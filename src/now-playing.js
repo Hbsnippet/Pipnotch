@@ -113,26 +113,37 @@ new ResizeObserver(() => {
 // Filled waves above a solid played segment, as in the supplied phone clip.
 // Several soft crests (~26 px apart) roll toward the playhead like a ripple, each one
 // swelling and settling a little on its own. They taper to zero at both ends.
+// v0.15 (owner: "sync and increase with the music"): the crests roll faster and grow
+// when it's loud, and every beat sends a bigger ripple from the playhead back along the
+// played part (`ripples`: px from the left + strength, moved in paintProgress).
 // px = width of the played part in pixels, so the crest spacing stays the same
 // whatever the song position (the SVG itself is stretched to that width).
-function ribbon(t, amplitude, phase, px, spacing, speed) {
+const WAVE_H = 13; // SVG height in px (= viewBox height): room for loud crests
+function ribbon(phase, amplitude, offset, px, spacing, ripples) {
   const waves = Math.max(1, px / spacing);
   const k = (waves * 2 * Math.PI) / 100; // radians per viewBox unit
   const edge = Math.min(40, (14 / Math.max(px, 1)) * 100); // ~14 px fade at each end
   const step = Math.max(0.4, 100 / (waves * 16)); // ~16 points per crest
-  let d = "M0 10";
+  const toPx = px / 100;
+  let d = `M0 ${WAVE_H}`;
   for (let x = 0; ; x += step) {
     if (x > 100) x = 100;
     const env = Math.min(1, x / edge, (100 - x) / edge);
-    const swell = 0.72 + 0.28 * Math.sin(t * 1.3 + x * 0.09 + phase);
-    const crest = 0.5 + 0.5 * Math.sin(k * x - t * speed + phase);
-    d += ` L${x.toFixed(2)} ${(10 - amplitude * env * env * swell * crest).toFixed(2)}`;
+    const swell = 0.72 + 0.28 * Math.sin(phase * 0.4 + x * 0.09 + offset);
+    const crest = 0.5 + 0.5 * Math.sin(k * x - phase + offset);
+    let boost = 1;
+    for (const r of ripples) { const dx = (x * toPx - r.x) / 16; boost += r.a * Math.exp(-dx * dx); }
+    const y = Math.min(WAVE_H, amplitude * env * env * swell * crest * boost);
+    d += ` L${x.toFixed(2)} ${(WAVE_H - y).toFixed(2)}`;
     if (x === 100) break;
   }
-  return d + " L100 10 Z";
+  return d + ` L100 ${WAVE_H} Z`;
 }
 
 let progressTrack = null, trackWidth = 0, lastFrame = 0, lastFraction = undefined, amplitude = 0;
+// Beat tracking for the waves: wavePhase rolls the crests (faster when loud), avgLoud is
+// a slow average; a jump above it = a beat = a new ripple from the playhead.
+let wavePhase = 0, avgLoud = 0, lastBeat = 0, ripples = [];
 function selectProgress(view) {
   const track = view === "expanded" ? $(".progress") : view === "home" ? $(".wm-bar") : null;
   if (progressTrack === track) return;
@@ -140,7 +151,7 @@ function selectProgress(view) {
   trackWidth = 0;
   lastFraction = undefined;
   if (track && !track.firstChild) {
-    track.innerHTML = '<div class="elapsed"><svg viewBox="0 0 100 10" preserveAspectRatio="none"><path/><path/></svg></div>';
+    track.innerHTML = '<div class="elapsed"><svg viewBox="0 0 100 13" preserveAspectRatio="none"><path/><path/></svg></div>';
   }
 }
 
@@ -157,16 +168,29 @@ function paintProgress(now, fraction, playing, loudness) {
   }
   // Ease the crest down to the flat line on pause. No movement for live
   // streams without a duration or when the playhead reaches the end.
-  // A little taller than before (owner: "just a lil more").
+  // Height follows the loudness quickly (fast up, a bit slower down).
   const target = moving
-    ? Math.min(10, 2.6 + 7.4 * loudness) * Math.min(1, fraction * 6) : 0;
-  amplitude += (target - amplitude) * (target > amplitude ? .48 : .3);
+    ? Math.min(WAVE_H, 2.4 + 10 * loudness) * Math.min(1, fraction * 6) : 0;
+  amplitude += (target - amplitude) * (target > amplitude ? .6 : .28);
   if (amplitude < .08) amplitude = 0;
-  const svg = progressTrack.firstElementChild.firstElementChild;
   if (!trackWidth) trackWidth = progressTrack.clientWidth; // 0 while hidden: read again
-  const px = trackWidth * (fraction || 0), t = now / 1000;
-  // Two layers with different spacing and speed: where they cross, crests grow and
-  // shrink, so the ripple never looks like a fixed pattern sliding along.
-  svg.firstChild.setAttribute("d", amplitude ? ribbon(t, amplitude, 0, px, 26, 3.2) : "");
-  svg.lastChild.setAttribute("d", amplitude ? ribbon(t, amplitude * .78, 2.7, px, 19, 4.4) : "");
+  const px = trackWidth * (fraction || 0);
+  const dt = Math.min(0.1, (now - (paintProgress.at || now)) / 1000);
+  paintProgress.at = now;
+  // Rolls faster when it's loud (2.6 → 7 rad/s).
+  if (moving) wavePhase += dt * (2.6 + 4.4 * loudness);
+  // Beat: loudness jumps clearly above its recent average, at most ~4 per second.
+  avgLoud += (loudness - avgLoud) * 0.06;
+  if (moving && loudness - avgLoud > 0.09 && now - lastBeat > 240) {
+    lastBeat = now;
+    ripples.push({ x: px, a: Math.min(1.1, 0.45 + (loudness - avgLoud) * 4) });
+  }
+  // Ripples travel back from the playhead (120 px/s) and fade out.
+  for (const r of ripples) { r.x -= dt * 120; r.a *= Math.pow(0.25, dt); }
+  ripples = ripples.filter((r) => r.a > 0.05 && r.x > -20);
+  const svg = progressTrack.firstElementChild.firstElementChild;
+  // Two layers with different spacing: where they cross, crests grow and shrink,
+  // so the ripple never looks like a fixed pattern sliding along.
+  svg.firstChild.setAttribute("d", amplitude ? ribbon(wavePhase, amplitude, 0, px, 26, ripples) : "");
+  svg.lastChild.setAttribute("d", amplitude ? ribbon(wavePhase * 1.35, amplitude * .78, 2.7, px, 19, ripples) : "");
 }

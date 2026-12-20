@@ -50,6 +50,9 @@ const notch = $("#notch");
 // ---------- App state ----------
 const state = {
   hovering: false,
+  // Closed on purpose (Settings clicked) while the mouse is still on it: stay closed
+  // until the mouse leaves and comes back.
+  dismissed: false,
   media: null, // latest MediaState from Rust
   art: {}, // track_id -> data URL
   approvals: [], // queue of cards; first one is shown
@@ -122,7 +125,7 @@ function stayOpen() {
 }
 function mode() {
   if (state.approvals.length) return "approval";
-  if (state.hovering || state.dragging || state.shotBusy || state.typing || stayOpen() || hotkeyOpen()) {
+  if ((state.hovering && !state.dismissed) || state.dragging || state.shotBusy || state.typing || stayOpen() || hotkeyOpen()) {
     return state.tab === "media" ? "expanded" : state.tab;
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
@@ -311,8 +314,12 @@ listen("hover", (inside) => {
     expandTimer = setTimeout(() => {
       state.hovering = true;
       render();
-    }, state.settings.hover_delay_ms);
+    // At least 90 ms: the moment the mouse arrives, Rust makes the window clickable
+    // (a Windows style change). Starting the grow animation in that same instant could
+    // cost its first frames (v0.15: "laggy opening"), so let that settle first.
+    }, Math.max(90, state.settings.hover_delay_ms || 0));
   } else {
+    state.dismissed = false; // mouse left: next visit opens normally again
     // Small delay so a mouse wiggle at the edge doesn't flicker.
     collapseTimer = setTimeout(() => {
       state.hovering = false;
@@ -321,6 +328,15 @@ listen("hover", (inside) => {
     }, 250);
   }
 });
+
+// Close the open notch now (owner: "when I click Settings the notch should close"),
+// even though the mouse is still on it.
+function dismissNotch() {
+  state.dismissed = true;
+  state.hotkeyUntil = 0;
+  if (state.typing) document.activeElement?.blur?.();
+  render();
+}
 
 // ---------- Music ----------
 function setMedia(m) {
@@ -426,7 +442,9 @@ function tickProgress(now) {
     if ($(".dur").textContent !== duration) $(".dur").textContent = duration;
   }
   if (m && (lastMode === "home" || lastMode === "expanded" || lastMode === "playing")) showLyric(pos, m);
-  paintProgress(now, timed ? pos / m.duration_ms : null, !!m?.playing, Date.now() - levelAt < 500 ? smooth : .68);
+  // No level events = browser preview: a made-up 128 bpm pulse so the beat ripples show.
+  const fakeBeat = tauri ? .68 : .35 + .5 * Math.pow(Math.max(0, Math.sin(now / 1000 * 6.7)), 6);
+  paintProgress(now, timed ? pos / m.duration_ms : null, !!m?.playing, Date.now() - levelAt < 500 ? smooth : fakeBeat);
   requestAnimationFrame(tickProgress);
 }
 requestAnimationFrame(tickProgress);
@@ -573,17 +591,25 @@ listen("level", (v) => {
 });
 const barEls = document.querySelectorAll(".compact .bars i");
 const PHASE = [0, 1.7, 3.1, 0.6, 2.4, 4.2];
-const SPEED = [7.1, 9.3, 6.2, 8.4, 10.1, 5.6];
+// v0.15 (owner: "propagate, in sync with the music"): the sound travels across the bars.
+// The newest loudness enters the LEFT bar and moves one bar to the right every ~45 ms,
+// so each beat rolls through the meter like a wave. SHAPE keeps the middle a bit taller.
+const SHAPE = [0.62, 0.85, 1, 1, 0.85, 0.62];
+const LAG_MS = 45;
+const levelTrail = []; // [time, value], newest first, ~300 ms
 function drawLevel() {
   const live = Date.now() - levelAt < 500 && !!music()?.playing;
   notch.classList.toggle("live-level", live);
   if (!live) return;
   const target = Math.sqrt(level); // closer to how loud it sounds
-  smooth = target > smooth ? target * 0.7 + smooth * 0.3 : smooth * 0.86 + target * 0.14;
-  const t = performance.now() / 1000;
+  smooth = target > smooth ? target * 0.75 + smooth * 0.25 : smooth * 0.84 + target * 0.16;
+  const now = performance.now(), t = now / 1000;
+  levelTrail.unshift([now, smooth]);
+  while (levelTrail.length > 2 && now - levelTrail[levelTrail.length - 1][0] > LAG_MS * 7) levelTrail.pop();
   barEls.forEach((b, i) => {
-    const wobble = 0.6 + 0.4 * Math.sin(t * SPEED[i] + PHASE[i]);
-    b.style.transform = `scaleY(${Math.max(0.18, Math.min(1, smooth * 1.35 * wobble))})`;
+    const past = levelTrail.find(([at]) => now - at >= i * LAG_MS) || levelTrail[levelTrail.length - 1];
+    const wobble = 0.85 + 0.15 * Math.sin(t * 6 + PHASE[i]);
+    b.style.transform = `scaleY(${Math.max(0.18, Math.min(1, past[1] * 1.4 * SHAPE[i] * wobble))})`;
   });
 }
 

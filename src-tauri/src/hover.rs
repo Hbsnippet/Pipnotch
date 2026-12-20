@@ -56,6 +56,10 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
         let mut last = (f64::NAN, f64::NAN);
         // Is the window currently taking mouse input? Start click-through.
         let mut clickable = false;
+        // Tauri re-writes the window styles from ITS OWN memory on show/hide. Tell it once
+        // that our resting state is click-through, so such a rewrite can never leave an
+        // invisible window blocking clicks on the apps below (guard.rs also re-checks).
+        let _ = window.set_ignore_cursor_events(true);
         set_clickable(&window, false);
 
         loop {
@@ -131,13 +135,10 @@ fn counts_as_inside(on_pill: bool, small: bool, inside_before: bool, speed: f64)
     on_pill && !rushing
 }
 
-/// Turn mouse input on/off for the whole window.
-/// Tauri's `set_ignore_cursor_events` rewrites ALL the window's extended
-/// styles, which wipes our "no focus steal / not in Alt+Tab" styles, so we
-/// put them back right after.
+/// Turn mouse input on/off for the whole window: guard.rs flips just the two style bits
+/// (v0.15, no more Tauri style rewrite + frame change on every hover in/out).
 fn set_clickable(window: &WebviewWindow, on: bool) {
-    let _ = window.set_ignore_cursor_events(!on);
-    crate::guard::setup_window(window);
+    crate::guard::set_clickable(window, on);
 }
 
 #[tauri::command]

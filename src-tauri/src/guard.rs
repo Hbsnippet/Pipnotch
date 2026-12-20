@@ -34,6 +34,49 @@ pub fn ready(app: AppHandle) {
 /// notch never takes keyboard focus (WS_EX_NOACTIVATE, so clicks don't steal it
 /// from your app); while typing we drop that so the keys reach the text box.
 static TYPING: AtomicBool = AtomicBool::new(false);
+/// Does the notch window take the mouse right now? (hover.rs decides, see `set_clickable`.)
+static CLICKABLE: AtomicBool = AtomicBool::new(false);
+
+/// Turn mouse input on/off for the notch window (hover.rs is the only caller).
+///
+/// v0.15, why this isn't Tauri's `set_ignore_cursor_events` any more: Tauri (tao 0.38,
+/// window_state.rs) rewrites ALL window styles AND calls SetWindowPos(SWP_FRAMECHANGED)
+/// every time. That makes Windows recalculate the window frame and tell the WebView its
+/// window "changed", right when the mouse arrives, i.e. right before the open animation:
+/// one cause of the owner's "laggy opening". Here we only flip the two extended style bits
+/// Tauri would set (WS_EX_LAYERED | WS_EX_TRANSPARENT = click-through, the exact same
+/// states as before, so it looks identical), with SetWindowLongPtr and nothing else.
+/// Hit-testing reads these bits live, so clicks switch at once.
+pub fn set_clickable(window: &WebviewWindow, on: bool) {
+    CLICKABLE.store(on, Ordering::Relaxed);
+    #[cfg(windows)]
+    setup_window(window);
+    #[cfg(not(windows))]
+    let _ = window.set_ignore_cursor_events(!on); // Linux test builds: Tauri's way
+}
+
+/// Put a window in front of everything and give it the keyboard, even though Notchy
+/// itself is never the active app (the notch takes no focus, so Windows refuses a plain
+/// "focus this" and only blinks the taskbar button: the owner's "Settings opens in the
+/// taskbar only"). Always-on-top for 1.5 s makes it visible for sure; on Windows we also
+/// borrow the current foreground app's input queue for a moment (AttachThreadInput), which
+/// is the standard way a background app may hand focus to its own new window.
+pub fn bring_to_front(w: &WebviewWindow) {
+    let _ = w.unminimize();
+    let _ = w.show();
+    let _ = w.set_always_on_top(true);
+    let _ = w.set_focus();
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        win::force_foreground(h.0 as _);
+    }
+    let w = w.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1500));
+        let _ = w.set_always_on_top(false);
+        let _ = w.set_focus();
+    });
+}
 
 #[tauri::command]
 pub fn set_typing(on: bool, app: AppHandle) {
@@ -50,7 +93,7 @@ pub fn set_typing(on: bool, app: AppHandle) {
 pub fn setup_window(window: &WebviewWindow) {
     #[cfg(windows)]
     if let Ok(hwnd) = window.hwnd() {
-        win::set_styles(hwnd.0 as _, TYPING.load(Ordering::Relaxed));
+        win::set_styles(hwnd.0 as _, TYPING.load(Ordering::Relaxed), CLICKABLE.load(Ordering::Relaxed));
     }
     #[cfg(not(windows))]
     let _ = window;
@@ -107,6 +150,12 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
                 setup_window(&window); // Tauri rewrites the window styles on show/hide
             }
 
+            // Every 0.5 s: our window style bits are still right (cheap: one read, and a
+            // write only if Tauri changed them, e.g. on show/hide). See `set_clickable`.
+            if shown {
+                setup_window(&window);
+            }
+
             // Every 2 s while visible: make sure we're still on top.
             #[cfg(windows)]
             if shown && tick.is_multiple_of(4) {
@@ -151,8 +200,8 @@ mod win {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsZoomed,
         SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, GWL_STYLE, WS_CAPTION, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW,
+        SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, GWL_STYLE, WS_CAPTION, WS_EX_LAYERED,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
 
@@ -167,13 +216,42 @@ mod win {
 
     /// TOOLWINDOW = not in Alt+Tab. NOACTIVATE = clicking doesn't take focus.
     /// `typing` = leave NOACTIVATE off so the window can take the keyboard.
-    pub fn set_styles(hwnd: Raw, typing: bool) {
+    /// `clickable` = takes the mouse; otherwise LAYERED|TRANSPARENT = clicks go through
+    /// (same bits Tauri's set_ignore_cursor_events uses, see `super::set_clickable`).
+    /// Only writes when something actually changes.
+    pub fn set_styles(hwnd: Raw, typing: bool, clickable: bool) {
         let hwnd = HWND(hwnd);
         unsafe {
-            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let old = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let noact = WS_EX_NOACTIVATE.0 as isize;
-            let ex = if typing { ex & !noact } else { ex | noact };
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW.0 as isize);
+            let through = (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize;
+            let mut ex = if typing { old & !noact } else { old | noact };
+            ex = if clickable { ex & !through } else { ex | through };
+            ex |= WS_EX_TOOLWINDOW.0 as isize;
+            if ex != old {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+            }
+        }
+    }
+
+    /// See `super::bring_to_front`.
+    pub fn force_foreground(hwnd: Raw) {
+        use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            BringWindowToTop, GetWindowThreadProcessId, SetForegroundWindow,
+        };
+        let hwnd = HWND(hwnd);
+        unsafe {
+            let fg = GetForegroundWindow();
+            let fg_thread = if fg.0.is_null() { 0 } else { GetWindowThreadProcessId(fg, None) };
+            let me = GetCurrentThreadId();
+            let attached =
+                fg_thread != 0 && fg_thread != me && AttachThreadInput(me, fg_thread, true).as_bool();
+            let _ = BringWindowToTop(hwnd);
+            let _ = SetForegroundWindow(hwnd);
+            if attached {
+                let _ = AttachThreadInput(me, fg_thread, false);
+            }
         }
     }
 

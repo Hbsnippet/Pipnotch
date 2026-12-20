@@ -461,7 +461,8 @@ _Last updated: 2026-12-20 (polish pass: companion motion, charging sign, waves, 
   transitions off when Windows "Animation effects" is OFF. The owner's PC had it off.
   v0.9.3–v0.9.7 changed animation code for nothing; the code was fine.
 - Owner turned Animation effects ON (Settings > Accessibility > Visual effects) → works.
-- OWNER'S DECISION: keep following the Windows setting (the rule STAYS). Don't remove it.
+- OWNER'S DECISION (v0.9.8): keep following the Windows setting. REVERSED in v0.15: the owner now
+  wants all motion always, whatever the Windows setting. All reduced-motion rules are removed.
 - Possible next feature: Settings option "Animations: Follow Windows / Always on"
   (default Follow Windows). If the owner says "no animation" again: check that Windows setting first.
 
@@ -1048,3 +1049,31 @@ _Last updated: 2026-12-20 (polish pass: companion motion, charging sign, waves, 
   with a 16 px fade at both edges (now-playing.js `fitMarquee` + ResizeObserver, styles.css
   ".phrase .marquee"). Checked in Chromium with a long YouTube-style title; playing.py passes.
   Owner saw screenshots and approved; v0.14 + v0.14b merged to main (Build Windows run 50662620433).
+
+## v0.15 smooth open/close, Settings in front, beat-synced waves (2026-12-20), branch only
+Owner: "opening/closing is laggy", "Settings gets stuck in the taskbar", "notch should close when
+I click Settings", "all motion even if Windows animations are off", "waves synced with the music".
+- **Reasons found for the lag** and fixes:
+  1. Every hover in/out called Tauri `set_ignore_cursor_events`, which rewrites all window styles
+     + `SetWindowPos(SWP_FRAMECHANGED)` (tao 0.38 window_state.rs), right as the open starts.
+     Now `guard::set_clickable` flips only WS_EX_LAYERED|WS_EX_TRANSPARENT with SetWindowLongPtr
+     (same bit states as before, no frame change). Tauri is told once at start that the resting
+     state is click-through; guard re-checks the bits every 0.5 s (Tauri rewrites them on show/hide).
+  2. The whole growing pill (all widgets, text, art) was re-painted every frame. Now every big
+     view is its own GPU layer (`will-change: opacity`) at its final size, so it's drawn once and
+     only clipped/revealed. Shadow blur smaller (it's re-drawn each frame). `#notch` has contain.
+  3. Open waits at least 90 ms after the mouse arrives (the style flip happens then).
+  Same springy CSS width/height animation as v0.8 (owner's favourite): unchanged.
+- **Reduced motion**: every `prefers-reduced-motion` rule removed (styles.css, companion-motion.css).
+- **Settings**: menu → Settings closes the notch (`dismissNotch`, stays closed until the mouse
+  leaves and returns). Settings window: always-on-top 1.5 s + AttachThreadInput/SetForegroundWindow
+  (`guard::bring_to_front`, also used by Connect Claude). Fixes "opens in the taskbar only".
+- **Waves**: progress waves roll faster and grow with loudness, and each beat (loudness jumps above
+  its average) sends a ripple from the playhead backwards (now-playing.js `ripples`, `WAVE_H` 13).
+  Pill bars: loudness enters the left bar and travels right (45 ms per bar), = a propagating meter.
+  Preview has a fake 128 bpm pulse.
+- Verified here: Windows clippy clean, tests playing/home/themes pass, Chromium: open animation
+  still springs (200→465→460 px), waves/ripples screenshots.
+- NOT verified (owner's PC, needed!): smoothness; that clicks still pass through the empty area
+  next to the notch and work on it (new click-through code); Settings comes to the front.
+  If clicks break: revert `guard::set_clickable` to `window.set_ignore_cursor_events(!on)`.
