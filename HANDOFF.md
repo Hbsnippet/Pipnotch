@@ -2,6 +2,12 @@
 
 _Last updated 2026-12-21 (anti-shake: pill width is now a clip mask, Windows check pending)_
 
+## Plugged-in bolt (2026-12-20)
+- Owner: at 100% with the charger in, the bolt vanished (Windows stops "charging" when full).
+  Now the bolt (pill, header, Home battery widget) follows `plugged`; the charging colours and
+  glow animations still follow `charging`. Checked in Chromium (`?demo=home`); owner to confirm
+  on Windows at 100%.
+
 ## Side bubble (2026-12-21)
 - When the timer AND stopwatch both run, the small "counting" pill shows the timer and a
   separate little pill (`.side-pill`, outside #notch, index.html) slides out on the right

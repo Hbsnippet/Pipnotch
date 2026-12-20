@@ -238,7 +238,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .hd-batt.charging i { background: linear-gradient(90deg, var(--a2), var(--a1)); }
 .hb-bolt { display: none; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
   fill: var(--fg); stroke: var(--bg); stroke-width: 3; paint-order: stroke; }
-.hd-batt.charging .hb-bolt { display: block; }
+.hd-batt.plugged .hb-bolt { display: block; }
 .hd-batt.low i { background: var(--danger); }
 /* With a battery there's no room for the time too: the battery wins (time is on the taskbar). */
 .hd-batt:not([hidden]) ~ .big-time { display: none; }
@@ -856,7 +856,8 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .wb-level { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--w); transition: width 0.8s var(--soft); }
 .wb-bolt { position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; fill: var(--a-ink);
   stroke: var(--t1); stroke-width: 1.5; display: none; }
-.w-battery.charging .wb-bolt { display: block; animation: charge-glow 2.8s ease-in-out infinite; }
+.w-battery.plugged .wb-bolt { display: block; }
+.w-battery.charging .wb-bolt { animation: charge-glow 2.8s ease-in-out infinite; }
 /* Charging fill: the theme's accent family + a soft light that drifts across it. */
 .w-battery.charging .wb-level { position: relative; overflow: hidden;
   background: linear-gradient(90deg, var(--a2), var(--a1)); }
