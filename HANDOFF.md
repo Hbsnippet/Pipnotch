@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-19 (design pack 01-04 done: Spotify art fix, Ember out, theme files + Sorbet, 13 companions; merged to main on owner's OK)_
+_Last updated: 2026-12-20 (polish pass: companion motion, charging sign, waves, smooth open; on branch, NOT merged)_
 
 ## Done
 ### v0.1
@@ -1014,3 +1014,32 @@ _Last updated: 2026-12-19 (design pack 01-04 done: Spotify art fix, Ember out, t
 - Owner tests the installer: Spotify art (5 steps above), Sorbet in every tab, companion picker,
   moods (start a timer → bobbing; timer ends → hop; leave 10 min → sleepy eyes).
 - Ideas left from before: fonts choice in Appearance, Claude limit on the pill, animation level.
+
+## v0.14 polish pass (2026-12-20), branch `claude/kind-babbage-xfrw95`, NOT merged (wait for "approve")
+- **Companion hidden while music plays**: bug, companion-motion.css (loaded after styles.css)
+  set `.companion-wrap { display: inline-block }` everywhere, so it showed in the music pill.
+  Now `#notch .companion-wrap { display: none }` except idle/line. Music pill = cover only.
+- **More companion life** (styles.css, after the pause rule): slow 1-2 px wander, a tiny hop
+  every ~13 s, double blink, short glance up. translate/scale only, NO rotation (tests check).
+- **"Premium" tag removed** from Sorbet in Settings (settings.js/css, themes/index.js flag gone).
+- **Waves** (now-playing.js `ribbon`): several crests ~26 px apart roll toward the playhead,
+  2 layers with different spacing/speed, a bit taller (owner: "Samsung reference, a lil more").
+- **Charging** (`system.rs start_power_watch`): thread checks GetSystemPowerStatus every 2 s and
+  emits `power` only on change. Page: tiny bolt in the resting pill while charging (pill 110→122),
+  plug-in pop-up mode `charge` (178×24, 4.5 s: battery fills, bolt pops, light drifts across,
+  "Charging 64%"), bolt in the header battery, gradient + drifting light in the Home battery
+  widget. All colours from --a1/--a2/--fg/--bg, so each theme tints it. Preview `?demo=charge`,
+  `?demo=idle&charging=1`, `?demo=home-all&charging=1`. (No shadcn site access from the cloud;
+  designed here in that spirit.)
+- **Smooth open/close** (styles.css "Smooth open/close"): same springy width/height animation,
+  but every big view now has its FINAL size from frame 1 (centred, the pill uncovers it), so
+  content isn't re-laid-out every frame. `--hw` = header width, set by main.js on open only.
+  `sys_stats` is now `async` (was on the main thread right as Home opens). Home waits 450 ms
+  (end of the animation) before asking for stats/Wi-Fi/Bluetooth/apps. App start: pill eases in
+  once (`html.intro`).
+- Verified here: Windows clippy clean (old approvals.rs doc warning only); tests/playing.py,
+  home.py, themes.py pass (tests updated for the new companion animation names + intro);
+  clip.py still fails at the same place as before this work. Screenshots of every tab: same
+  as before except the intended changes.
+- NOT verified (owner's PC): open/close smoothness in WebView2, real plug/unplug pop-up
+  (laptop only), companion motion feel, waves with real music.
