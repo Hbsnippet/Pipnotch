@@ -1,3 +1,14 @@
+# Notchy v0.1.4
+
+## Changed
+- **No big download to sign in.** Without Claude Code on your PC, AI usage → Connect → **Sign in**
+  opens a small window where you sign in with your email code. With Claude Code installed, you keep
+  the browser + Google sign-in.
+- Token numbers already work from this PC's logs; signing in only adds the live limits.
+- Sign-in never fails silently: closing the window or any error shows a message and "Try again".
+
+---
+
 # Notchy v0.1.3
 
 ## Fixed

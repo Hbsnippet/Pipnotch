@@ -168,6 +168,10 @@ AUMID `OpenAI.Codex_…!App`), no public `codex` alias. So the button uses path 
   run a command → Allow/Deny in the notch.
 - Not done: the downloaded copy isn't removed by the uninstaller unless app data is deleted.
 
+## v0.1.4 (2026-12-21)
+- Merged claude/no-claude-download: the 322 MB Claude download is gone (owner: too heavy). No CLI →
+  email-code sign-in window. Codex download kept. Owner publishes v0.1.4 on github.com.
+
 ## v0.1.3 (2026-12-21)
 - Merged claude/connect-browser (claude_setup.rs downloads Anthropic's official claude.exe when no CLI is
   found, SHA-256 from manifest.json, then `auth login --claudeai` → browser; app_login removed).
