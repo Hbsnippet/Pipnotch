@@ -74,6 +74,7 @@ pub fn run() {
             media::get_media,
             artwork::cover_search,
             media::media_control,
+            media::media_seek,
             approvals::resolve_approval,
             agents::agents_list,
             reply::agent_send,

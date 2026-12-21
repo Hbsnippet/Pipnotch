@@ -130,7 +130,7 @@ function mode() {
   // in its block (Allow/Deny in the bottom row) instead of the big approval card.
   const looking = (state.hovering && !state.dismissed) || state.typing;
   if (state.approvals.length && !(looking && state.tab === "agents" && agentApproval(agentSelected()))) return "approval";
-  if ((state.hovering && !state.dismissed) || state.dragging || state.shotBusy || state.typing || stayOpen() || hotkeyOpen()) {
+  if ((state.hovering && !state.dismissed) || state.dragging || seek.drag || state.shotBusy || state.typing || stayOpen() || hotkeyOpen()) {
     return state.tab === "media" ? "expanded" : state.tab;
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
@@ -166,6 +166,7 @@ let lastRect = "";
 let lastPinned = null;
 let lastWantLevel = null;
 let progressLoop = false, stillFrames = 0; // see startProgressLoop()
+const seek = { drag: null, hold: null }; // song bar drag, see "Drag (or click) the song bar"
 function render() {
   const m = mode();
   // Preserve the live level and paused lyric flags between renders.
@@ -196,7 +197,8 @@ function render() {
 
   // While asking for approval or a PDF choice (or working on one), stay
   // clickable even if the mouse is away.
-  const pinned = m === "approval" || (m === "tools" && stayOpen()) || state.typing || hotkeyOpen();
+  // Dragging the song bar: stay clickable even if the pointer slides off the notch.
+  const pinned = !!seek.drag || m === "approval" || (m === "tools" && stayOpen()) || state.typing || hotkeyOpen();
   // Convert tab: "More" closes again once the notch closes.
   if (m !== "tools") state.toolsMore = false;
   // Home is shorter without the shortcuts row (Wi-Fi, Bluetooth, recent apps).
@@ -352,10 +354,74 @@ function setMedia(m) {
     resetPhrase();
     clearLyrics();
   }
+  // Just after a jump, a player can still report the OLD spot for a moment (browsers are
+  // slow). Keep the spot we jumped to until the player agrees or 2.5 s pass.
+  if (m && seek.hold && m.track_id === seek.hold.track_id && Date.now() < seek.hold.until) {
+    const expected = seek.hold.ms + (m.playing ? Date.now() - seek.hold.at : 0);
+    if (Math.abs(livePos(m) - expected) > 2500) m = { ...m, position_ms: expected, updated_at_ms: Date.now() };
+    else seek.hold = null;
+  }
   state.media = m;
   render();
 }
 listen("media", setMedia);
+// Where the song is right now (position + time since Rust measured it, if playing).
+function livePos(m) {
+  return m.position_ms + (m.playing && m.updated_at_ms > 0 ? Date.now() - m.updated_at_ms : 0);
+}
+
+// ---------- Drag (or click) the song bar to jump ----------
+// Works on both bars (Media tab `.progress`, Home `.wm-bar`), only with class `can-seek`
+// (renderMedia). Pointer capture keeps the drag going when the pointer leaves the bar,
+// and `seek.drag` keeps the notch open + clickable (mode() / set_pinned). While dragging
+// only the thumb and the time move; we ask Windows to jump ONCE, on release.
+function seekMs(bar, x) {
+  const r = bar.getBoundingClientRect();
+  const f = r.width ? Math.min(1, Math.max(0, (x - r.left) / r.width)) : 0;
+  return Math.round(f * state.media.duration_ms);
+}
+function seekTip(bar, ms) {
+  // Small time label above the thumb (shown on Home, which has no time row).
+  let tip = bar.querySelector(".seek-tip");
+  if (!tip) { tip = document.createElement("span"); tip.className = "seek-tip"; bar.append(tip); }
+  tip.textContent = fmt(ms);
+}
+document.addEventListener("pointerdown", (e) => {
+  const bar = e.target.closest?.(".song-track.can-seek");
+  if (!bar || e.button !== 0 || !state.media?.duration_ms) return;
+  e.preventDefault();
+  bar.setPointerCapture(e.pointerId);
+  seek.drag = { bar, id: e.pointerId, ms: seekMs(bar, e.clientX), track_id: state.media.track_id };
+  bar.classList.add("seeking");
+  seekTip(bar, seek.drag.ms);
+  render(); // pins the notch and restarts the frame loop
+});
+document.addEventListener("pointermove", (e) => {
+  const d = seek.drag;
+  if (!d || e.pointerId !== d.id) return;
+  d.ms = seekMs(d.bar, e.clientX);
+  seekTip(d.bar, d.ms);
+  startProgressLoop();
+});
+function endSeek(e, apply) {
+  const d = seek.drag;
+  if (!d || e.pointerId !== d.id) return;
+  seek.drag = null;
+  d.bar.classList.remove("seeking");
+  const m = state.media;
+  if (apply && m && m.track_id === d.track_id) {
+    // Show the new spot (and lyric) right away instead of waiting for Rust's next update.
+    seek.hold = { track_id: m.track_id, ms: d.ms, at: Date.now(), until: Date.now() + 2500 };
+    state.media = { ...m, position_ms: d.ms, updated_at_ms: Date.now() };
+    invoke("media_seek", { positionMs: d.ms }).catch(() => {
+      seek.hold = null; // Rust's next update shows the real spot again
+      actionNote("This player can't jump");
+    });
+  }
+  render();
+}
+document.addEventListener("pointerup", (e) => endSeek(e, true));
+document.addEventListener("pointercancel", (e) => endSeek(e, false));
 
 // ---------- Charging (system.rs start_power_watch) ----------
 // Rust sends `power` only when the battery state changes (checked every 2 s).
@@ -410,6 +476,13 @@ function pickAccent(src) {
 }
 function renderMedia() {
   const m = music();
+  // The bar is draggable only when the player allows jumping and the song has a length.
+  const seekable = !!(m?.can_seek && m.duration_ms > 0);
+  for (const bar of document.querySelectorAll(".song-track")) {
+    bar.classList.toggle("can-seek", seekable);
+    // Invisible, taller grab area so the 4 px bar is easy to hit (styles.css .seek-hit).
+    if (seekable && !bar.querySelector(".seek-hit")) bar.append(Object.assign(document.createElement("span"), { className: "seek-hit" }));
+  }
   if (!m) return;
   const art = artFor(m); // artwork.js: own art, else the previous one for ≤2 s, else vinyl
   pickAccent(art);
@@ -437,6 +510,7 @@ function tickProgress(now) {
   let pos = m?.position_ms || 0;
   if (timed && m.playing && m.updated_at_ms > 0) pos += Date.now() - m.updated_at_ms;
   pos = timed ? Math.min(Math.max(pos, 0), m.duration_ms) : 0;
+  if (timed && seek.drag) pos = seek.drag.ms; // the bar follows the pointer, not the song
   if (lastMode === "expanded") {
     const elapsed = timed ? fmt(pos) : "–:––";
     const duration = timed ? fmt(m.duration_ms) : "–:––";
@@ -1922,7 +1996,7 @@ if (!tauri && demo) {
   if (demo !== "idle") {
     state.media = {
       track_id: "x", title: "Midnight Drive", artist: "Neon Harbour", app: "Spotify.exe",
-      playing: true, position_ms: 62000, duration_ms: 214000, updated_at_ms: Date.now(),
+      playing: true, position_ms: 62000, duration_ms: 214000, updated_at_ms: Date.now(), can_seek: true,
     };
   }
   // The open tab for this demo (Home demos: home.js).

@@ -29,6 +29,8 @@ pub struct MediaState {
     /// Unix time (ms) when `position_ms` was measured, so the frontend can
     /// move the progress bar smoothly between updates.
     pub updated_at_ms: i64,
+    /// The player lets us jump to a spot (drag the progress bar). Some apps/sites say no.
+    pub can_seek: bool,
     /// Album art as a `data:` URL. Only sent when the track changes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub art: Option<String>,
@@ -53,6 +55,19 @@ pub async fn media_control(app: AppHandle, action: String) -> Result<(), String>
         .await
         .map_err(|e| e.to_string())??;
     // Refresh after a click without increasing the idle polling rate.
+    if let Some(worker) = app.state::<MediaCache>().worker.get() {
+        worker.unpark();
+    }
+    Ok(())
+}
+
+/// Jump to `position_ms` (from the start of the song). Called once when the user lets go
+/// of the progress bar, never while dragging. Wakes the poller so the new spot shows fast.
+#[tauri::command]
+pub async fn media_seek(app: AppHandle, position_ms: i64) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || platform::seek(position_ms.max(0)))
+        .await
+        .map_err(|e| e.to_string())??;
     if let Some(worker) = app.state::<MediaCache>().worker.get() {
         worker.unpark();
     }
@@ -150,6 +165,7 @@ pub fn start(app: AppHandle) {
                         || a.playing != b.playing
                         || (a.position_ms - b.position_ms).abs() > 1500
                         || a.duration_ms != b.duration_ms
+                        || a.can_seek != b.can_seek
                 }
                 _ => true,
             };
@@ -216,7 +232,13 @@ mod platform {
         // Album too, so a live and a studio version with the same name are different songs.
         let album = props.AlbumTitle().map(|a| a.to_string()).unwrap_or_default();
         let app = s.SourceAppUserModelId()?.to_string();
-        let playing = s.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
+        let info = s.GetPlaybackInfo()?;
+        let playing = info.PlaybackStatus()? == Status::Playing;
+        // Missing/odd answers = "can't seek": the bar then just shows progress, like before.
+        let can_seek = info
+            .Controls()
+            .and_then(|c| c.IsPlaybackPositionEnabled())
+            .unwrap_or(false);
 
         let tl = s.GetTimelineProperties()?;
         let position_ms = tl.Position()?.Duration / TICKS_PER_MS;
@@ -232,6 +254,7 @@ mod platform {
             position_ms,
             duration_ms,
             updated_at_ms,
+            can_seek,
             art: None,
         }))
     }
@@ -275,6 +298,22 @@ mod platform {
         Ok(ArtRead::Got { url: format!("data:{mime};base64,{b64}"), bytes: size, mime })
     }
 
+    /// `position_ms` counts from the song's start; Windows wants an absolute time in ticks
+    /// (StartTime is almost always 0, but add it to be safe).
+    pub fn seek(position_ms: i64) -> std::result::Result<(), String> {
+        let s = session().map_err(|_| "Player unavailable")?.ok_or("No active player")?;
+        let start = s
+            .GetTimelineProperties()
+            .and_then(|t| t.StartTime())
+            .map(|t| t.Duration)
+            .unwrap_or(0);
+        let ticks = start + position_ms * TICKS_PER_MS;
+        match s.TryChangePlaybackPositionAsync(ticks).and_then(|op| op.get()) {
+            Ok(true) => Ok(()),
+            _ => Err("This player can't jump".into()),
+        }
+    }
+
     pub fn control(action: &str) -> std::result::Result<(), String> {
         use windows::Win32::UI::Input::KeyboardAndMouse::*;
         let s = session().map_err(|_| "Player unavailable")?.ok_or("No active player")?;
@@ -310,6 +349,7 @@ mod platform {
     pub fn read() -> Result<Option<MediaState>> { Ok(None) }
     pub fn read_art(_: &MediaState) -> Result<ArtRead> { Ok(ArtRead::NotReady("needs Windows")) }
     pub fn control(_action: &str) -> Result<()> { Err("Requires Windows".into()) }
+    pub fn seek(_position_ms: i64) -> Result<()> { Err("Requires Windows".into()) }
 }
 
 #[cfg(test)]
