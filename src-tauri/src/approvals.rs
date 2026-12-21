@@ -31,8 +31,11 @@ use tiny_http::{Header, Method, Response, Server};
 
 pub const PORT: u16 = 47821;
 
-/// Claude Code waits up to 600 s by default; answer a bit before that.
-const WAIT_LIMIT: Duration = Duration::from_secs(590);
+/// How long a card waits for your click. After that Notchy gives up and answers "no
+/// decision", so the question goes back to the agent's own window (terminal / app), where
+/// you can still answer it. The hooks themselves may wait 600 s; 5 minutes is plenty for
+/// the notch and doesn't leave the agent stuck if you walked away.
+pub(crate) const WAIT_LIMIT: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -55,6 +58,9 @@ pub struct ApprovalCard {
     /// One line describing the action, e.g. "Run: cargo test --workspace".
     pub summary: String,
     pub can_always: bool,
+    /// The agent session asking ("Claude:abc"), so the Agents tab can show Allow/Deny in
+    /// that session's block. "" when the agent sends no session id.
+    pub key: String,
 }
 
 /// One card waiting for a click: its agent session ("Claude:abc123", None if the agent
@@ -346,6 +352,7 @@ fn ask(app: &AppHandle, agent: &str, project: String, tool: &str, summary: Strin
         tool: tool.to_string(),
         summary,
         can_always,
+        key: session.clone().unwrap_or_default(),
     };
 
     let (tx, rx) = channel();

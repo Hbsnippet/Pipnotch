@@ -30,7 +30,7 @@ use crate::claude_hooks::{load_json, save_json};
 
 /// Our entry's name in hooks.json.
 const KEY: &str = "notchy";
-/// The approval wait. Notchy itself gives up after 590 s (approvals::WAIT_LIMIT).
+/// The approval wait. Notchy itself gives up after 300 s (approvals::WAIT_LIMIT).
 const PRETOOL_TIMEOUT: u64 = 600;
 const STOP_TIMEOUT: u64 = 5;
 
