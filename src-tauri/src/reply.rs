@@ -13,6 +13,14 @@
 //! 3. The agent asked you with Notchy's `ask_user` tool (mcp.rs): your text (or a button)
 //!    is that tool's answer.
 //!
+//! 4. (Claude Code 2.1.345+) The turn already FINISHED: Claude's background Stop hook
+//!    (`notchy.exe --claude-wake`, `asyncRewake` in ~/.claude/settings.json, claude_hooks.rs)
+//!    waits here quietly for up to `WAKE_WAIT`. Claude is NOT held: it's back at its prompt
+//!    and you can type there as usual. If you send a reply from the notch in that time, the
+//!    hook prints it and exits with code 2, which wakes Claude up with your text as a new
+//!    turn. Starting a new prompt in Claude's own window, closing the session or the ✕ on
+//!    the card ends the wait.
+//!
 //! Antigravity's Stop hook can only say "stop" (no "keep going with this text"), so it
 //! can't get replies; the notch says "Reply in Antigravity".
 //!
@@ -30,8 +38,17 @@ use tauri::Manager;
 
 use crate::agents::{self, now_ms, Ask, Session};
 
-/// You were typing in the reply box when the turn ended: wait this long for Send.
-pub const DRAFT_HOLD: Duration = Duration::from_secs(60);
+/// You were typing in the reply box when the turn ended: hold it open this long for Send
+/// (only for agents without the wake hook: Codex, older Claude). Short on purpose: a held
+/// turn looks "stuck" in the agent's own window.
+pub const DRAFT_HOLD: Duration = Duration::from_secs(30);
+/// How long a finished Claude turn can be woken by a reply from the notch (same as the
+/// time a finished card stays in the notch). The wake hook's own time limit is above this.
+pub const WAKE_WAIT: Duration = Duration::from_secs(10 * 60);
+/// Oldest Claude Code that runs the wake hook in the background (asyncRewake with a
+/// working exit-code-2 message). Older ones would run it as a normal, blocking Stop hook,
+/// so the helper quits at once there.
+const WAKE_MIN_VERSION: (u32, u32, u32) = (2, 1, 345);
 /// Longest "Wait for a reply" setting (seconds). The Stop hooks' own time limit
 /// (claude_hooks.rs / codex_hooks.rs: `STOP_TIMEOUT`) must stay above this.
 pub const MAX_WAIT_SECS: u64 = 60;
@@ -43,6 +60,8 @@ pub const ASK_WAIT: Duration = Duration::from_secs(110);
 struct Waiters {
     /// Held Stop hooks: session key → (hold number, wakes it with Some(reply) or None = stop now).
     stops: HashMap<String, (u64, Sender<Option<String>>)>,
+    /// Finished Claude turns whose background wake hook waits: key → (number, wakes it).
+    wakes: HashMap<String, (u64, Sender<Option<String>>)>,
     /// Open `ask_user` questions: id → (session key, wakes it with the answer).
     asks: HashMap<u64, (String, Sender<String>)>,
     /// Sessions whose reply box you're typing in right now.
@@ -71,6 +90,7 @@ fn start_reply_turn(s: &mut Session, text: &str) {
     s.since = now_ms();
     s.until = 0;
     s.hold_until = 0;
+    s.wake_until = 0;
 }
 
 /// Messages queued while it worked, as one block of text (and the queue emptied).
@@ -109,8 +129,16 @@ pub(crate) fn on_stop_with(key: &str, setting: Duration) -> Option<String> {
     }) {
         return Some(text);
     }
-    // 2. Hold the turn open only if you're typing now, or the setting asks for it.
-    let wait = if waiters(|w| w.drafting.contains(key)) { DRAFT_HOLD.max(setting) } else { setting };
+    // 2. Hold the turn open only if you're typing now, or the setting asks for it. Never for a
+    //    session whose wake hook works: a reply can start its next turn later anyway.
+    let wakeable = agents::with_list(|l| l.iter().any(|s| s.key == key && s.wakeable));
+    let wait = if wakeable {
+        Duration::ZERO
+    } else if waiters(|w| w.drafting.contains(key)) {
+        DRAFT_HOLD.max(setting)
+    } else {
+        setting
+    };
     if wait.is_zero() {
         return None;
     }
@@ -132,6 +160,90 @@ pub(crate) fn on_stop_with(key: &str, setting: Duration) -> Option<String> {
         agents::edit(key, &agent, |s| s.hold_until = 0);
     }
     reply
+}
+
+/// Claude's background wake hook arrived (the turn is over). Waits up to `wait` for a reply
+/// from the notch; Some(text) = wake Claude with it, None = nothing (the hook just ends).
+pub fn on_wake(key: &str, wait: Duration) -> Option<String> {
+    let agent = agent_of(key).to_string();
+    // Typed while it worked and not handed over yet (the normal Stop hook usually takes it
+    // first; whichever comes first gets it).
+    if let Some(text) = agents::edit(key, &agent, |s| {
+        s.wakeable = true;
+        let t = take_queued(s);
+        if let Some(t) = &t {
+            start_reply_turn(s, t);
+        } else {
+            s.wake_until = now_ms() + wait.as_millis() as u64;
+        }
+        t
+    }) {
+        return Some(text);
+    }
+    let (tx, rx) = channel();
+    let n = NEXT_HOLD.fetch_add(1, Ordering::Relaxed);
+    waiters(|w| {
+        if let Some((_, old)) = w.wakes.insert(key.to_string(), (n, tx)) {
+            let _ = old.send(None); // the previous turn's hook: let it end
+        }
+    });
+    let reply = rx.recv_timeout(wait).ok().flatten();
+    let mine = waiters(|w| {
+        let mine = w.wakes.get(key).is_some_and(|(h, _)| *h == n);
+        if mine {
+            w.wakes.remove(key);
+        }
+        mine
+    });
+    if reply.is_none() && mine {
+        agents::edit(key, &agent, |s| s.wake_until = 0);
+    }
+    reply
+}
+
+/// A new prompt in Claude's own window, the session closed, or ✕ on the card: a finished
+/// turn's wake hook (if one waits) ends now.
+pub fn release_wake(key: &str) {
+    if let Some((_, tx)) = waiters(|w| w.wakes.remove(key)) {
+        let _ = tx.send(None);
+        agents::edit(key, agent_of(key), |s| s.wake_until = 0);
+    }
+}
+
+/// `notchy.exe --claude-wake`: Claude Code runs this in the background after each turn
+/// (claude_hooks.rs). Hands the hook input to the running Notchy and waits. A reply →
+/// printed to stderr + exit code 2 (Claude wakes up and reads it). Anything else (no
+/// reply, Notchy closed, too-old Claude) → exit 0 = nothing happens.
+pub fn wake_cli() -> i32 {
+    use std::io::Read;
+    if std::env::var("AI_AGENT").ok().and_then(|a| claude_version(&a)).is_some_and(|v| v < WAKE_MIN_VERSION) {
+        return 0;
+    }
+    let mut body = Vec::new();
+    let _ = std::io::stdin().take(4_000_000).read_to_end(&mut body);
+    let reply = crate::antigravity_hooks::post("/wake", &body, WAKE_WAIT + Duration::from_secs(15))
+        .and_then(|r| serde_json::from_str::<Value>(&r).ok())
+        .and_then(|v| v["reply"].as_str().map(str::to_string))
+        .filter(|t| !t.trim().is_empty());
+    match reply {
+        Some(text) => {
+            eprintln!("{}", wake_message(&text));
+            2
+        }
+        None => 0,
+    }
+}
+
+/// What Claude reads when it wakes up.
+pub(crate) fn wake_message(text: &str) -> String {
+    format!("The user replied to your last answer from the Notchy app. Treat it as their next message:\n{text}")
+}
+
+/// "claude-code_2-1-353_cli" (Claude Code's AI_AGENT variable) → (2, 1, 353).
+pub(crate) fn claude_version(ai_agent: &str) -> Option<(u32, u32, u32)> {
+    let rest = ai_agent.strip_prefix("claude-code_")?;
+    let mut n = rest.split('_').next()?.split(['-', '.']).map(|p| p.parse::<u32>().ok());
+    Some((n.next()??, n.next()??, n.next()??))
 }
 
 /// What the Stop hook answers for that text (same shape for Claude Code and Codex).
@@ -164,6 +276,8 @@ pub enum Sent {
     /// The held turn continues with your text (shown as "sent").
     #[serde(rename = "sent")]
     Continued,
+    /// The finished turn's wake hook takes it: Claude starts a new turn with your text.
+    Woken,
     /// It's busy: goes out at its next step / stop / read_messages.
     Queued,
     /// Too late: it's back at its own prompt (reply in the terminal).
@@ -191,6 +305,13 @@ pub fn send(key: &str, text: &str) -> Sent {
         if tx.send(Some(text.to_string())).is_ok() {
             agents::edit(key, &agent, |s| start_reply_turn(s, text));
             return Sent::Continued;
+        }
+    }
+    // A finished Claude turn whose wake hook still waits: it starts a new turn with this.
+    if let Some((_, tx)) = waiters(|w| w.wakes.remove(key)) {
+        if tx.send(Some(text.to_string())).is_ok() {
+            agents::edit(key, &agent, |s| start_reply_turn(s, text));
+            return Sent::Woken;
         }
     }
     agents::edit(key, &agent, |s| {
@@ -417,6 +538,55 @@ mod tests {
         assert_eq!((session(k).ask, session(k).state.as_str()), (None, "working"));
         // Unanswered: gives up after the wait.
         assert_eq!(ask(k, "Still there?", vec![], Duration::from_millis(50)), None);
+    }
+
+    #[test]
+    fn reply_wakes_finished_turn() {
+        let k = "Claude:reply-wake";
+        working(k);
+        agents::edit(k, "Claude", |s| s.state = "done".into());
+        let hook = thread::spawn(move || on_wake(k, Duration::from_secs(5)));
+        while session(k).wake_until == 0 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        // Once the wake hook was seen, a Stop is never held open, even while you type.
+        drafting(k, true);
+        let t = std::time::Instant::now();
+        assert_eq!(on_stop_with(k, Duration::ZERO), None);
+        assert!(t.elapsed() < Duration::from_millis(50));
+        drafting(k, false);
+        assert_eq!(send(k, "now the docs"), Sent::Woken);
+        assert_eq!(hook.join().unwrap(), Some("now the docs".into()));
+        let s = session(k);
+        assert_eq!((s.state.as_str(), s.prompt.as_str(), s.wake_until), ("working", "now the docs", 0));
+        assert!(wake_message("hi").ends_with("\nhi"));
+    }
+
+    #[test]
+    fn reply_wake_released_and_timed_out() {
+        let k = "Claude:reply-wake-release";
+        working(k);
+        let hook = thread::spawn(move || on_wake(k, Duration::from_secs(5)));
+        while session(k).wake_until == 0 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        release_wake(k); // you typed a new prompt in Claude's window
+        assert_eq!(hook.join().unwrap(), None);
+        assert_eq!(session(k).wake_until, 0);
+        assert_eq!(on_wake(k, Duration::from_millis(60)), None); // nobody replied
+        assert_eq!(session(k).wake_until, 0);
+        // Typed while it worked: the wake hook hands it over at once.
+        working(k);
+        assert_eq!(send(k, "queued one"), Sent::Queued);
+        assert_eq!(on_wake(k, Duration::from_secs(5)), Some("queued one".into()));
+    }
+
+    #[test]
+    fn reply_claude_version() {
+        assert_eq!(claude_version("claude-code_2-1-353_cli"), Some((2, 1, 353)));
+        assert_eq!(claude_version("claude-code_2-1-9"), Some((2, 1, 9)));
+        assert!(claude_version("claude-code_2-1-300_cli").unwrap() < WAKE_MIN_VERSION);
+        assert_eq!(claude_version("cursor"), None);
     }
 
     #[test]

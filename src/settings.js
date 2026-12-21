@@ -195,14 +195,17 @@ document.getElementById("hook-rows").addEventListener("change", async (e) => {
 invoke("agent_hooks_status").then(showHooks);
 
 // ---------- Agents: add Notchy's MCP tools to Claude Code / Codex (mcp.rs) ----------
-const MCP_AGENTS = [["claude", "Claude Code"], ["codex", "Codex"]];
+// "chat" = the Claude desktop chat app (no hooks there: only these tools, via notchy.exe --mcp-stdio).
+const MCP_AGENTS = [["claude", "Claude Code"], ["codex", "Codex"], ["chat", "Claude chat app"]];
 function showMcp(st) {
   // Browser preview: pretend both are installed, Claude added.
-  st = st || { claude: true, codex: false, paste: "When you need my input or a decision, ask me with the notchy ask_user tool (it pops up on my screen). Between steps, call notchy read_messages to see if I sent you guidance." };
+  st = st || { claude: true, codex: false, chat: false, paste: "When you need my input or a decision, ask me with the notchy ask_user tool (it pops up on my screen). Between steps, call notchy read_messages to see if I sent you guidance." };
   document.getElementById("mcp-paste").textContent = st.paste;
   document.getElementById("mcp-rows").innerHTML = MCP_AGENTS.map(([id, name]) => {
     const on = st[id];
-    const sub = on == null ? "Not found on this PC" : on ? "Added. New sessions can ask you in the notch." : "Not added yet";
+    const sub = on == null ? "Not found on this PC"
+      : id === "chat" ? (on ? "Added. Quit and reopen the Claude app (tray icon → Quit)." : "Lets chats ask you in the notch and add to-dos")
+      : on ? "Added. New sessions can ask you in the notch." : "Not added yet";
     const btn = on == null ? "" : `<button class="ghost" data-mcp="${id}" data-on="${on ? 0 : 1}">${on ? "Remove" : "Add Notchy"}</button>`;
     return `<div class="row static"><span><b>${name}</b><small>${sub}</small></span>${btn}</div>`;
   }).join("");

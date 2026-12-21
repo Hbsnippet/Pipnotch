@@ -33,6 +33,13 @@ use crate::claude_hooks::{load_json, save_json, PORT_MARK};
 use crate::reply;
 
 pub const NAME: &str = "notchy";
+/// How the Claude desktop chat app shows up in the Agents tab.
+pub const CHAT: &str = "Claude chat";
+/// Argument for the stdio bridge the chat app starts (`notchy.exe --mcp-stdio`).
+pub const STDIO_ARG: &str = "--mcp-stdio";
+/// `ask_user` wait for the chat app: under the ~60 s a desktop MCP client usually allows
+/// one tool call (Claude Code / Codex are given 300 s, so they get reply::ASK_WAIT).
+const CHAT_ASK_WAIT: Duration = Duration::from_secs(50);
 const PROTOCOL: &str = "2025-06-18";
 /// Versions we answer as-is if the client asks for them (all are fine for plain tools).
 const KNOWN: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -60,6 +67,10 @@ pub struct Reply {
 /// "claude-code" → "Claude", "codex-mcp-client" → "Codex", "antigravity" → "Antigravity".
 fn agent_name(client: &str) -> String {
     let c = client.to_ascii_lowercase();
+    // The Claude desktop CHAT app ("claude-ai") comes through `notchy.exe --mcp-stdio`.
+    if c == "claude-ai" || c.contains("claude-desktop") {
+        return CHAT.into();
+    }
     if c.contains("codex") {
         "Codex".into()
     } else if c.contains("antigravity") || c.contains("gemini") {
@@ -142,7 +153,8 @@ pub fn handle(body: &str, session: Option<&str>) -> Reply {
         "tools/call" => {
             let name = msg["params"]["name"].as_str().unwrap_or("");
             let args = &msg["params"]["arguments"];
-            let result = call(&agent, name, args, reply::ASK_WAIT);
+            let wait = if agent == CHAT { CHAT_ASK_WAIT } else { reply::ASK_WAIT };
+            let result = call(&agent, name, args, wait);
             rpc_reply(200, ok(id, result))
         }
         _ => rpc_reply(200, error(id, -32601, "Method not found")),
@@ -355,6 +367,8 @@ pub(crate) fn codex_edit(text: &str, on: bool) -> String {
 #[derive(serde::Serialize)]
 pub struct Status {
     pub claude: Option<bool>,
+    /// The Claude desktop chat app (None = not installed).
+    pub chat: Option<bool>,
     pub codex: Option<bool>,
     pub paste: &'static str,
 }
@@ -370,6 +384,7 @@ fn codex_installed() -> bool {
 pub fn mcp_status() -> Status {
     Status {
         claude: claude_installed().then(|| claude_has(&claude_config())),
+        chat: (!chat_dirs().is_empty()).then(chat_has),
         codex: codex_installed().then(|| codex_has(&std::fs::read_to_string(codex_config()).unwrap_or_default())),
         paste: PASTE_LINE,
     }
@@ -401,9 +416,146 @@ pub fn mcp_set(who: String, on: bool) -> Result<Status, String> {
                 std::fs::rename(&tmp, &file).map_err(|e| e.to_string())?;
             }
         }
+        "chat" => {
+            // The chat app reads this file when it starts: the user restarts it (Settings says so).
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+            for f in chat_files() {
+                chat_edit(&f, &exe, on)?;
+            }
+        }
         _ => return Err("unknown agent".into()),
     }
     Ok(mcp_status())
+}
+
+// ---------- the Claude desktop CHAT app (no hooks, MCP over stdio only) ----------
+//
+// Its claude_desktop_config.json only starts local programs that talk JSON-RPC on stdin /
+// stdout. So we add `notchy.exe --mcp-stdio` there: a tiny bridge (`stdio_cli`) that
+// passes each line to the running Notchy's /mcp and prints the answer. Same tools.
+
+/// Where the chat app keeps its config: %APPDATA%\Claude (normal install) and, for the
+/// Microsoft Store version, %LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude.
+/// Only folders that exist (= the app is installed). Elsewhere: ~/.config/Claude (tests, Linux).
+pub(crate) fn chat_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(d) = std::env::var_os("APPDATA") {
+        dirs.push(PathBuf::from(d).join("Claude"));
+    } else {
+        dirs.push(crate::usage::home_dir().join(".config").join("Claude"));
+    }
+    if let Some(pk) = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Packages")) {
+        for e in std::fs::read_dir(pk).into_iter().flatten().flatten() {
+            if e.file_name().to_string_lossy().starts_with("Claude_") {
+                dirs.push(e.path().join("LocalCache").join("Roaming").join("Claude"));
+            }
+        }
+    }
+    dirs.retain(|d| d.is_dir());
+    dirs
+}
+
+fn chat_files() -> Vec<PathBuf> {
+    chat_dirs().into_iter().map(|d| d.join("claude_desktop_config.json")).collect()
+}
+
+/// Add (on) or remove (off) our stdio entry in one chat config file. Ok(true) = changed.
+/// Same safety as claude_edit: only our "notchy" key, a broken file is left alone, backup first.
+pub(crate) fn chat_edit(file: &Path, exe: &str, on: bool) -> Result<bool, String> {
+    if !on && !file.exists() {
+        return Ok(false);
+    }
+    let (mut root, existed) = load_json(file)?;
+    let obj = root.as_object_mut().ok_or("claude_desktop_config.json isn't a JSON object, left alone")?;
+    let servers = obj.entry("mcpServers").or_insert_with(|| json!({}));
+    let servers = servers.as_object_mut().ok_or("\"mcpServers\" isn't an object, left alone")?;
+    let changed = if on {
+        let want = json!({ "command": exe, "args": [STDIO_ARG] });
+        if servers.get(NAME) == Some(&want) {
+            false
+        } else {
+            servers.insert(NAME.into(), want);
+            true
+        }
+    } else {
+        // Only if it's really ours (a "notchy" entry someone else made is left alone).
+        let ours = servers.get(NAME).is_some_and(|v| v["args"].as_array().is_some_and(|a| a.iter().any(|x| x == STDIO_ARG)));
+        ours && servers.remove(NAME).is_some()
+    };
+    if changed {
+        save_json(file, &root, existed)?;
+    }
+    Ok(changed)
+}
+
+fn chat_has() -> bool {
+    chat_files().iter().any(|f| load_json(f).is_ok_and(|(v, _)| v["mcpServers"][NAME].is_object()))
+}
+
+/// Settings switch / uninstaller: take Notchy out of the chat app's config(s).
+pub fn chat_remove() {
+    for f in chat_files() {
+        let _ = chat_edit(&f, "", false);
+    }
+}
+
+/// `notchy.exe --mcp-stdio` (started by the Claude chat app): one JSON-RPC message per line
+/// on stdin → POST to the running Notchy's /mcp → its answer as one line on stdout. Ends
+/// when the app closes stdin. Notchy not running → requests get a polite error.
+pub fn stdio_cli() -> i32 {
+    use std::io::{BufRead, Write};
+    let mut session: Option<String> = None;
+    let stdin = std::io::stdin();
+    let mut out = std::io::stdout();
+    for line in stdin.lock().lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let answer = match http_mcp(&line, session.as_deref()) {
+            Some((status, sid, body)) => {
+                if sid.is_some() {
+                    session = sid;
+                }
+                (status != 202 && !body.trim().is_empty()).then_some(body)
+            }
+            None => serde_json::from_str::<Value>(&line).ok().and_then(|v| v.get("id").cloned()).map(|id| {
+                error(id, -32000, "Notchy isn't running. Start Notchy, then try again.").to_string()
+            }),
+        };
+        if let Some(a) = answer {
+            let _ = writeln!(out, "{}", a.replace('\n', " "));
+            let _ = out.flush();
+        }
+    }
+    0
+}
+
+/// POST one message to 127.0.0.1:47821/mcp. Returns (status, Mcp-Session-Id, body).
+fn http_mcp(body: &str, session: Option<&str>) -> Option<(u16, Option<String>, String)> {
+    use std::io::{Read, Write};
+    use std::net::{SocketAddr, TcpStream};
+    let addr: SocketAddr = PORT_MARK.parse().ok()?;
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok()?;
+    s.set_read_timeout(Some(reply::ASK_WAIT + Duration::from_secs(20))).ok()?;
+    let sid = session.map(|v| format!("Mcp-Session-Id: {v}\r\n")).unwrap_or_default();
+    let head = format!(
+        "POST /mcp HTTP/1.1\r\nHost: {PORT_MARK}\r\nContent-Type: application/json\r\n\
+         Accept: application/json, text/event-stream\r\n{sid}Content-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    s.write_all(head.as_bytes()).ok()?;
+    s.write_all(body.as_bytes()).ok()?;
+    let mut resp = Vec::new();
+    let _ = s.read_to_end(&mut resp);
+    let text = String::from_utf8_lossy(&resp);
+    let (head, rest) = text.split_once("\r\n\r\n")?;
+    let status = head.split_whitespace().nth(1)?.parse().ok()?;
+    let sid = head.lines().find_map(|l| {
+        let (k, v) = l.split_once(':')?;
+        k.trim().eq_ignore_ascii_case("mcp-session-id").then(|| v.trim().to_string())
+    });
+    Some((status, sid, rest.to_string()))
 }
 
 /// Settings switch / uninstaller: take Notchy out of Claude Code's ~/.claude.json.
@@ -565,6 +717,32 @@ mod tests {
         // Unknown method → JSON-RPC error, broken JSON → parse error.
         let (_, _, v) = post(port, &json!({ "jsonrpc": "2.0", "id": 7, "method": "nope" }), None);
         assert_eq!(v["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn mcp_chat_config_add_remove() {
+        let d = std::env::temp_dir().join(format!("notchy-chat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("claude_desktop_config.json");
+        let original = r#"{"mcpServers":{"files":{"command":"npx","args":["fs"]}},"globalShortcut":"Ctrl+Space"}"#;
+        std::fs::write(&f, original).unwrap();
+        assert_eq!(chat_edit(&f, "C:\\Notchy\\notchy.exe", true), Ok(true));
+        assert_eq!(chat_edit(&f, "C:\\Notchy\\notchy.exe", true), Ok(false));
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v["mcpServers"]["notchy"], json!({ "command": "C:\\Notchy\\notchy.exe", "args": [STDIO_ARG] }));
+        assert_eq!(v["mcpServers"]["files"]["command"], "npx"); // theirs kept
+        assert_eq!(chat_edit(&f, "", false), Ok(true));
+        let back: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(back, serde_json::from_str::<Value>(original).unwrap());
+        // Someone else's "notchy" entry is not ours: left alone.
+        std::fs::write(&f, r#"{"mcpServers":{"notchy":{"command":"other"}}}"#).unwrap();
+        assert_eq!(chat_edit(&f, "", false), Ok(false));
+        // Broken file: left alone. Missing file + remove: nothing to do.
+        std::fs::write(&f, "{ oops").unwrap();
+        assert!(chat_edit(&f, "x", true).is_err());
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "{ oops");
+        assert_eq!(chat_edit(&d.join("none.json"), "", false), Ok(false));
     }
 
     #[test]

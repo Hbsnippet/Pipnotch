@@ -216,6 +216,17 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
             // holds the turn open only while you type a reply / if Settings asks for it.
             key.and_then(|k| crate::reply::stop_answer(crate::reply::on_stop(&k)))
         }
+        (true, "/wake") => {
+            // Claude's background Stop hook (`notchy.exe --claude-wake`, reply.rs): waits
+            // quietly for a reply from the notch, which then starts Claude's next turn.
+            session_key("Claude", &input)
+                .and_then(|k| crate::reply::on_wake(&k, crate::reply::WAKE_WAIT))
+                .map(|text| json!({ "reply": text }))
+        }
+        // Debug builds only: press "Send" without the UI (end-to-end tests with a real agent).
+        #[cfg(debug_assertions)]
+        (true, "/debug/send") => Some(json!(crate::reply::send(
+            input["key"].as_str().unwrap_or(""), input["text"].as_str().unwrap_or("")))),
         (false, "/health") => Some(json!({ "ok": true })),
         (true, "/statusline") => {
             // Claude Code's status line JSON: keep the plan limits for the usage tab and

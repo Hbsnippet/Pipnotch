@@ -1,0 +1,140 @@
+"""Agents tab: finished card (✕ dismiss, shrink to a chip after 2 min, reply-after-finish
+box) and the answer's simple markdown (agentMarkdown in main.js).
+
+Part 1: mocked Tauri (records invoke calls). Part 2: demos agents-wake / agents-chip in all
+3 themes, no JS errors. Run: python tests/agents.py  (screenshots → $NOTCHY_SHOTS, default /tmp)
+"""
+import os
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from shutil import which
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+root = Path(__file__).resolve().parents[1] / "src"
+shots = Path(os.environ.get("NOTCHY_SHOTS", "/tmp"))
+server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=root))
+Thread(target=server.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{server.server_port}/index.html"
+
+MOCK = """
+  window.calls = [];
+  window.events = {};
+  window.__TAURI__ = {
+    event: { listen(name, cb) { events[name] = payload => cb({payload}); } },
+    core: { async invoke(cmd, args) { calls.push([cmd, args]);
+      if (cmd === "agent_send") return "woken";
+      if (cmd === "agent_reveal") return null;
+      return null; } }
+  };
+"""
+
+MD = [
+    ("## Done", "Done"),
+    ("Plain <b>x</b> & y", "Plain &lt;b&gt;x&lt;/b&gt; &amp; y"),
+    ("Use `a<b>` now", "Use <code>a&lt;b&gt;</code> now"),
+    ("**bold** and __too__", "<b>bold</b> and <b>too</b>"),
+    ("- item one\n* item two\n+ three", "item one\nitem two\nthree"),
+    ("1. first", "1. first"),
+    ("> quoted", "quoted"),
+    ("See [the site](https://example.com)", "See the site"),
+    ("[evil](javascript:alert(1))", "evil"),
+    ("Edit [main.js](src/main.js:12)",
+     'Edit <button type="button" class="ag-link" data-path="src/main.js:12" title="Show in folder">main.js</button>'),
+    ('[x"y](a"b.md)', 'x&quot;y'),  # odd link target: no closing match → text stays escaped
+    ("```js\nlet a = 1 < 2;\n```", "<code>let a = 1 &lt; 2;</code>"),
+    ("a\n\n---\nb", "a\nb"),
+    ("- [x] done task", "done task"),
+    ("**[file](C:\\x\\y.txt)**", "<b>[file](C:\\x\\y.txt)</b>"),
+]
+
+errors = []
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=which("chromium") or "/opt/pw-browsers/chromium")
+    page = b.new_page(viewport={"width": 700, "height": 420})
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.add_init_script(MOCK)
+    page.goto(url)
+    page.wait_for_timeout(300)
+
+    # ---- markdown ----
+    for src, want in MD:
+        got = page.evaluate("t => agentMarkdown(t)", src)
+        if src.startswith('[x"y]'):
+            assert "<button" not in got or "&quot;" in got, got
+            continue
+        assert got == want, f"{src!r}: got {got!r}, want {want!r}"
+
+    # ---- finished card: ✕, chip after 2 min, reply after finish ----
+    page.evaluate("""() => { state.tab = "agents"; state.hovering = true; state.pinned = true; render(); }""")
+    page.evaluate("""() => { const t = Date.now();
+      events.agents([{ key: "Claude:1", agent: "Claude", folder: "notchy", prompt: "fix it", step: "Finished",
+        steps: [], state: "done", since: t - 60000, until: t - 30000, updated: t - 30000, added: 0, removed: 0,
+        queued: [], hold_until: 0, wake_until: t + 500000, ask: null, tokens: 0, context_max: 0,
+        plan_done: 0, plan_total: 0, answer: "Changed [a.rs](src/a.rs) and **b**" }]); }""")
+    page.wait_for_timeout(400)
+    assert page.locator(".ag-card .ag-close").count() == 1
+    assert page.locator(".ag-answer b").inner_text() == "b"
+    assert "starts again" in page.locator(".ag-input").get_attribute("placeholder")
+    assert not page.locator(".ag-input").is_disabled()
+    page.locator(".ag-link").click()
+    assert page.evaluate("calls.some(c => c[0] === 'agent_reveal' && c[1].path === 'src/a.rs')")
+    page.locator(".ag-input").click()
+    page.locator(".ag-input").fill("now the docs")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(200)
+    assert page.evaluate("calls.some(c => c[0] === 'agent_send' && c[1].text === 'now the docs')")
+    assert "starting" in page.locator(".ag-hint").inner_text()
+
+    # finished 3 min ago → only a chip + "No agents running"; height 186
+    page.evaluate("""() => { const a = agents.list[0]; const t = Date.now();
+      events.agents([{ ...a, until: t - 180000, updated: t - 180000, wake_until: 0 }]); }""")
+    page.wait_for_timeout(500)
+    assert page.locator(".view.agents.empty").count() == 1
+    assert page.locator(".ag-chip.old").count() == 1
+    assert page.evaluate("agentsHeight()") == 186
+    # click the chip → its block opens again (170), click ✕ → gone, empty state (158)
+    page.locator(".ag-chip span:nth-child(2)").click()
+    page.wait_for_timeout(200)
+    assert page.evaluate("agentsHeight()") == 170, page.evaluate("agentsHeight()")
+    page.locator(".ag-chip .ag-x").click() if page.locator(".ag-chip").count() else page.locator(".ag-close").click()
+    page.wait_for_timeout(200)
+    assert page.evaluate("calls.some(c => c[0] === 'agent_dismiss' && c[1].key === 'Claude:1')")
+    assert page.evaluate("agentsHeight()") == 158
+    assert "No agents running" in page.locator(".ag-empty-box").inner_text()
+
+    # the 2-min shrink happens on time (one timer, no ticking clock)
+    page.evaluate("""() => { const t = Date.now(); agents.hint = null;
+      events.agents([{ ...{ key: "Claude:2", agent: "Claude", folder: "x", prompt: "p", step: "Finished", steps: [],
+        state: "done", since: t - 200000, added: 0, removed: 0, queued: [], hold_until: 0, wake_until: 0, ask: null,
+        tokens: 0, context_max: 0, plan_done: 0, plan_total: 0, answer: "ok" },
+        until: t - 120000 + 600, updated: t - 120000 + 600 }]); }""")
+    page.wait_for_timeout(200)
+    assert page.evaluate("agentsHeight()") == 170
+    assert page.evaluate("agents.tick") == 0  # nothing ticking for a finished session
+    page.wait_for_timeout(900)
+    assert page.evaluate("agentsHeight()") == 186, page.evaluate("agentsHeight()")
+    page.close()
+
+    # ---- demos × themes ----
+    for theme in ["sorbet", "frost", "champagne"]:
+        for demo in ["agents-wake", "agents-chip", "agents-done", "agents", "agents-held", "agents-empty"]:
+            pg = b.new_page(viewport={"width": 700, "height": 300}, device_scale_factor=2)
+            pg.on("pageerror", lambda e, d=demo: errors.append(f"{d}: {e}"))
+            pg.goto(f"{url}?demo={demo}&theme={theme}")
+            pg.wait_for_timeout(700)
+            if demo in ("agents-wake", "agents-chip"):
+                pg.screenshot(path=str(shots / f"{demo}-{theme}.png"), clip={"x": 60, "y": 0, "width": 580, "height": 230})
+            pg.close()
+    b.close()
+
+assert not errors, errors
+print("agents ok")

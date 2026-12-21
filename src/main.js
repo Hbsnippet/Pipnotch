@@ -1703,12 +1703,18 @@ function escapeHtml(s) {
 // `agents` event whenever a hook arrives; nothing here polls. The only timer is a 1 s
 // tick for the "elapsed" clocks, and it runs only while the tab is open AND an agent
 // is working, so idle CPU stays ~0.
-const agents = { list: [], tick: 0, key: "", sel: "", drafts: {}, shown: "", hint: null, open: {} };
+const agents = { list: [], tick: 0, key: "", sel: "", peek: "", drafts: {}, shown: "", hint: null, open: {}, later: 0, laterAt: 0 };
 // open = per session: "steps" (step list) or "more" (whole answer) while opened.
 // sel = session shown in the big card. drafts = what you typed per session (the box is shared).
 // shown = the session the reply box is showing now. hint = short note after Send {text, until}.
+// peek = a finished session shrunk to a chip that you clicked open again. later/laterAt = the
+// one-off timer that shrinks / drops finished sessions on time (no polling).
 const replyBox = { form: $(".ag-reply"), input: $(".ag-input"), hint: $(".ag-hint"), send: $(".ag-send") }; // reply box (below)
 const AGENT_DONE_TTL = 10 * 60 * 1000; // same as DONE_TTL_MS in agents.rs
+const AGENT_CHIP_AFTER = 2 * 60 * 1000; // a finished session shrinks to a small chip after this
+const agentFinishedAt = (a) => (a.state === "done" || a.state === "idle") && !agentHeld(a) ? a.until || a.updated : 0;
+// Finished over 2 min ago: only a chip on top (✕ to drop it), unless you clicked it open.
+const agentChipOnly = (a) => { const f = agentFinishedAt(a); return !!f && Date.now() - f > AGENT_CHIP_AFTER && a.key !== agents.peek; };
 // Rows worth showing: Rust drops old sessions only when the next event comes, so hide
 // "done"/"idle" ones older than 10 min here too.
 function agentRows() {
@@ -1735,22 +1741,40 @@ const agentHeld = (a) => a && a.hold_until > Date.now();
 
 // Which session the big block shows: the one you clicked, else the first that needs you,
 // else the first working one, else the newest.
+// Sessions shrunk to a chip are never picked by themselves (all shrunk = no block, null).
 function agentSelected(rows = agentRows()) {
-  return rows.find((a) => a.key === agents.sel)
-    || rows.find((a) => a.state === "waiting") || rows.find((a) => a.state === "working") || rows[0];
+  const big = rows.filter((a) => !agentChipOnly(a));
+  return big.find((a) => a.key === agents.sel)
+    || big.find((a) => a.state === "waiting") || big.find((a) => a.state === "working") || big[0] || null;
 }
 // An approval card (approvals.rs) for the session the Agents block shows: its
 // Allow/Always/Deny then sit in the block's bottom row instead of taking over the notch.
 function agentApproval(a) {
   return a ? state.approvals.find((c) => c.key && c.key === a.key) : null;
 }
-// Agents tab height (styles.css explains the numbers): 158 empty; 170 one session, +28 for
-// the chips row with several; +54 while "Show more" or the steps list is open.
+// Agents tab height (styles.css explains the numbers): 158 empty; 186 when only shrunk chips
+// are left ("No agents running" + chips); 170 one session, +28 for the chips row with
+// several; +54 while "Show more" or the steps list is open.
 function agentsHeight() {
   const rows = agentRows();
   if (!rows.length) return 158;
   const sel = agentSelected(rows);
+  if (!sel) return 186;
   return 170 + (rows.length > 1 ? 28 : 0) + (agents.open[sel.key] ? 54 : 0);
+}
+// One timer for the next moment a finished session shrinks to a chip (2 min) or goes away
+// (10 min), so the tab changes on time without a ticking clock. Only while the tab shows.
+function agentsLater(showing, rows) {
+  let next = 0;
+  if (showing) for (const a of rows) {
+    const f = agentFinishedAt(a);
+    if (!f) continue;
+    for (const at of [f + AGENT_CHIP_AFTER, a.updated + AGENT_DONE_TTL]) if (at > Date.now() && (!next || at < next)) next = at;
+  }
+  if (next === agents.laterAt) return;
+  clearTimeout(agents.later);
+  agents.laterAt = next;
+  agents.later = next ? setTimeout(() => { agents.laterAt = 0; render(); }, next - Date.now() + 50) : 0;
 }
 // 61234 -> "61.2K", 1.5e6 -> "1.5M"
 function agentTokens(n) {
@@ -1772,6 +1796,7 @@ function renderAgents(m) {
   if (showing && ticking && !agents.tick) agents.tick = setInterval(render, 1000);
   if ((!showing || !ticking) && agents.tick) { clearInterval(agents.tick); agents.tick = 0; }
   renderAgentMark(m, rows);
+  agentsLater(showing, rows);
   if (!showing) return;
   const a = agentSelected(rows);
   const appr = agentApproval(a);
@@ -1780,7 +1805,7 @@ function renderAgents(m) {
   // pulsing dots (a visible hitch), so the 1 s tick only rewrites the time text below.
   const key = JSON.stringify([a?.key, a && agents.open[a.key], appr?.id, rows.map((r) => [r.key, r.state, r.step,
     r.steps, r.prompt, r.folder, r.added, r.removed, r.until, r.ask?.id, agentHeld(r), r.answer, r.tokens,
-    r.plan_done, r.plan_total])]);
+    r.plan_done, r.plan_total, agentChipOnly(r), r.wake_until > 0])]);
   renderReplyBox(a);
   if (key === agents.key) {
     const el = $(".ag-elapsed");
@@ -1789,18 +1814,20 @@ function renderAgents(m) {
   }
   agents.key = key;
   const view = $(".view.agents");
-  view.classList.toggle("empty", !rows.length);
-  if (!rows.length) {
-    $(".ag-chips").innerHTML = "";
+  view.classList.toggle("empty", !a);
+  // Small chips to pick a session (needs-you first, Rust sorts them): with several sessions,
+  // or when the only ones left have shrunk. Finished ones get a ✕ (forget it now).
+  $(".ag-chips").innerHTML = rows.length < 2 && a ? "" : rows.map((r) => `<button class="ag-chip${r === a ? " on" : ""}${agentChipOnly(r) ? " old" : ""}"
+      data-key="${escapeHtml(r.key)}" data-state="${r.state}" title="${escapeHtml(r.agent + " · " + (r.prompt || r.folder) + " · " + AGENT_LABEL[r.state])}">
+      <span class="ag-dot"></span><span>${escapeHtml(agentName(r))}</span>${agentFinishedAt(r)
+        ? `<span class="ag-x" data-x="${escapeHtml(r.key)}" title="Dismiss">${X_ICON}</span>` : ""}</button>`).join("");
+  if (!a) {
     $(".ag-empty-box").innerHTML = `<div class="us-empty ag-empty">${buddySvg("none", "us-ghost")}<div>
       <div class="us-name">No agents running</div>
-      <div class="us-sub">Start Claude Code, Codex or Antigravity: each session shows up here live.</div></div></div>`;
+      <div class="us-sub">${rows.length ? "Finished earlier: click one above to see its answer."
+        : "Start Claude Code, Codex or Antigravity: each session shows up here live."}</div></div></div>`;
     return;
   }
-  // Several sessions: small chips to pick one (needs-you first, Rust sorts them).
-  $(".ag-chips").innerHTML = rows.length < 2 ? "" : rows.map((r) => `<button class="ag-chip${r === a ? " on" : ""}"
-      data-key="${escapeHtml(r.key)}" data-state="${r.state}" title="${escapeHtml(r.agent + " · " + (r.prompt || r.folder) + " · " + AGENT_LABEL[r.state])}">
-      <span class="ag-dot"></span><span>${escapeHtml(agentName(r))}</span></button>`).join("");
 
   const card = $(".ag-card");
   const open = agents.open[a.key] || "";
@@ -1819,10 +1846,11 @@ function renderAgents(m) {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>${count}<span aria-hidden="true">${open === "steps" ? "⌃" : "⌄"}</span></button>` : "",
   ].join("");
   const title = a.prompt || a.folder || a.agent;
-  $(".ag-head").innerHTML = `${buddySvg(a.agent.toLowerCase(), "ag-buddy")}
+  $(".ag-head").innerHTML = `${buddySvg(agentBuddy(a), "ag-buddy")}
     <span class="ag-who">${escapeHtml(a.agent)}</span><span class="ag-dot" title="${AGENT_LABEL[a.state] || ""}"></span>
     <span class="ag-title" title="${escapeHtml(title + (a.folder ? " · " + a.folder : ""))}">${escapeHtml(title)}</span>
-    <span class="ag-meta">${meta}</span>`;
+    <span class="ag-meta">${meta}</span>${agentFinishedAt(a)
+      ? `<button class="ag-close" data-x="${escapeHtml(a.key)}" title="Dismiss (it comes back if the agent starts again)">${X_ICON}</button>` : ""}`;
 
   // Row 2: steps list (opened) / question / current step (working) / final answer (done).
   const nowIcon = { working: `<span class="ag-spin"></span>`, waiting: `<span class="ag-ask">!</span>`,
@@ -1839,7 +1867,7 @@ function renderAgents(m) {
   } else if (a.state === "done" && a.answer) {
     // "Show more" only when the answer won't fit in 2 lines (rough: ~95 characters a line).
     const long = a.answer.length > 170 || a.answer.split("\n").length > 2;
-    body = `<p class="ag-answer">${escapeHtml(a.answer)}</p>${long ? `<button class="ag-more" data-open="more">${open ? "Show less" : "Show more"}</button>` : ""}`;
+    body = `<p class="ag-answer">${agentMarkdown(a.answer)}</p>${long ? `<button class="ag-more" data-open="more">${open ? "Show less" : "Show more"}</button>` : ""}`;
   } else {
     const nowText = a.state === "waiting" ? `Needs you: ${a.step}` : a.step;
     body = `<div class="ag-now">${nowIcon}<span>${escapeHtml(nowText)}</span>${time}</div>`;
@@ -1866,18 +1894,72 @@ function renderAgentMark(m, rows) {
   const k = busy.agent + busy.state;
   if (el.dataset.k === k) return;
   el.dataset.k = k;
-  el.innerHTML = buddySvg(busy.agent.toLowerCase(), "ag-buddy")
+  el.innerHTML = buddySvg(agentBuddy(busy), "ag-buddy")
     + (busy.state === "waiting" ? `<span class="ag-ask">!</span>` : `<span class="ag-dot"></span>`);
 }
-// Click a chip to show that session in the big block.
+const X_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
+// ✕ on a finished session (chip or block): forget it now (Rust drops it and ends any wait
+// for a reply; it comes back if the agent sends news). Shown locally at once.
+function agentDismiss(key) {
+  agents.list = agents.list.filter((a) => a.key !== key);
+  if (agents.peek === key) agents.peek = "";
+  if (tauri) invoke("agent_dismiss", { key });
+  render();
+}
+// Click a chip to show that session in the big block (a shrunk one opens again until
+// you pick another).
 $(".ag-chips").addEventListener("click", (e) => {
+  const x = e.target.closest("[data-x]");
+  if (x) { agentDismiss(x.dataset.x); return; }
   const item = e.target.closest(".ag-chip");
   if (!item) return;
   agents.sel = item.dataset.key;
+  agents.peek = item.classList.contains("old") || agents.peek === item.dataset.key ? item.dataset.key : "";
   render();
 });
+
+// The agent's final answer as simple text (it writes markdown): [text](link) → text (a
+// button that shows the file in Explorer only for links to files in that project, checked
+// again by Rust `agent_reveal`; web links stay plain text), `code` → monospace, **bold** →
+// bold, headings / quotes / list markers / code fences dropped. Everything else is escaped.
+function agentMarkdown(text) {
+  let fence = false;
+  const out = [];
+  for (const raw of String(text || "").split("\n")) {
+    if (/^\s*(```|~~~)/.test(raw)) { fence = !fence; continue; }
+    if (fence) { out.push(`<code>${escapeHtml(raw)}</code>`); continue; }
+    const line = raw.trim().replace(/^#{1,6}\s+/, "").replace(/^(>\s?)+/, "").replace(/^[-*+]\s+(\[[ xX]\]\s+)?/, "");
+    if (!line || /^([-*_]\s*){3,}$/.test(line)) continue; // empty / horizontal rule
+    out.push(agentInline(line));
+  }
+  return out.join("\n");
+}
+const agentFileLink = (u) => !/^[a-z][a-z0-9+.-]*:/i.test(u) && !u.startsWith("#") || /^file:/i.test(u) || /^[a-z]:[\\/]/i.test(u);
+function agentInline(line) {
+  const re = /`([^`]+)`|\[([^\]]+)\]\(<?([^()\s>]+(?:\([^()\s]*\)[^()\s>]*)?)>?(?:\s+"[^"]*")?\)|\*\*(.+?)\*\*|__(.+?)__/g;
+  let html = "", last = 0, m;
+  while ((m = re.exec(line))) {
+    html += escapeHtml(line.slice(last, m.index));
+    last = re.lastIndex;
+    if (m[1] != null) html += `<code>${escapeHtml(m[1])}</code>`;
+    else if (m[2] != null) {
+      const label = escapeHtml(m[2].replace(/\*\*|`/g, ""));
+      html += agentFileLink(m[3])
+        ? `<button type="button" class="ag-link" data-path="${escapeHtml(m[3])}" title="Show in folder">${label}</button>` : label;
+    } else html += `<b>${escapeHtml(m[4] ?? m[5])}</b>`;
+  }
+  return html + escapeHtml(line.slice(last));
+}
 // "≡ 5 ⌄" (steps list) and "Show more": open/close, one at a time per session.
 $(".ag-card").addEventListener("click", (e) => {
+  const x = e.target.closest("[data-x]");
+  if (x) { agentDismiss(x.dataset.x); return; }
+  const link = e.target.closest(".ag-link");
+  if (link) {
+    const k = agentSelected()?.key;
+    if (k && tauri) invoke("agent_reveal", { key: k, path: link.dataset.path }).catch(() => replyFlash("Can't open that file"));
+    return;
+  }
   const b = e.target.closest("[data-open]");
   if (!b || b === e.currentTarget) return;
   const k = agentSelected()?.key;
@@ -1886,6 +1968,8 @@ $(".ag-card").addEventListener("click", (e) => {
   render();
 });
 
+// Pixel buddy of an agent ("Claude chat" uses Claude's).
+const agentBuddy = (a) => a.agent.toLowerCase().split(" ")[0];
 // Row name: the folder, else the first words of your prompt (desktop-app chats have no
 // project folder), else just the agent.
 function agentName(a) {
@@ -1899,7 +1983,10 @@ function agentName(a) {
 // - it asked you (ask_user card): your answer;
 // - its finished turn is held open (countdown): it keeps going with your text;
 // - it's working: queued, it gets it at its next step (or when it stops);
-// - it already finished: too late (box off), unless Settings → Agents → "Wait for a reply".
+// - it already finished (Claude Code 2.1.345+): its background wake hook waits up to 10 min,
+//   and your reply starts its next turn (reply.rs `on_wake`); Claude isn't held meanwhile;
+// - finished without that (Codex, older Claude): too late (box off), unless you were typing
+//   when it finished (held up to 30 s) or Settings → Agents → "Wait for a reply".
 // Typing makes the notch take the keyboard only while the box is used (startTyping), and
 // tells Rust you're drafting, so a turn ending right then waits up to 60 s for your Send.
 function replyMode(a) {
@@ -1908,6 +1995,7 @@ function replyMode(a) {
   if (a.ask) return "ask";
   if (agentHeld(a)) return "held";
   if (a.state === "working" || a.state === "waiting") return "busy";
+  if (a.wake_until > Date.now()) return "wake";
   return "late";
 }
 function renderReplyBox(a) {
@@ -1923,12 +2011,13 @@ function renderReplyBox(a) {
   const who = a?.agent || "the agent";
   input.placeholder = {
     ask: "Type your answer…", held: `Reply to keep ${who} going…`, busy: `Message ${who}…`,
+    wake: `Reply · ${who} starts again with it`,
     agy: "Reply in Antigravity", late: `${who} finished · reply in its window`, off: "",
   }[mode];
   const off = mode === "agy" || mode === "late" || mode === "off";
   input.disabled = off && !input.value;
   send.disabled = off || !input.value.trim();
-  form.classList.toggle("live", mode === "held" || mode === "ask");
+  form.classList.toggle("live", mode === "held" || mode === "ask" || mode === "wake");
   const note = agents.hint && agents.hint.until > Date.now() ? agents.hint.text : "";
   hint.textContent = note
     || (mode === "held" ? agentLeft(a.hold_until)
@@ -1965,7 +2054,7 @@ replyBox.form.addEventListener("submit", async (e) => {
   replyBox.input.value = "";
   agents.drafts[key] = "";
   invoke("agent_drafting", { key, on: false });
-  replyFlash({ sent: "Sent", answered: "Answered", queued: "Next step" }[sent] || "Sent");
+  replyFlash({ sent: "Sent", answered: "Answered", queued: "Next step", woken: "Sent · starting" }[sent] || "Sent");
 });
 // Quick answers on an ask_user card, and Allow/Always/Deny for an approval.
 $(".ag-btns").addEventListener("click", (e) => {
@@ -2112,6 +2201,17 @@ if (!tauri && demo) {
       agents.list = [{ ...claude, state: "done", step: "Finished", steps: [...claude.steps, "Edit hover.rs"], until: t - 5000,
         plan_done: 3, answer }];
       if (demo !== "agents-done") agents.open["Claude:1"] = demo === "agents-more" ? "more" : "steps";
+    }
+    // agents-wake: finished Claude turn whose wake hook waits; markdown in the answer; ✕.
+    if (demo === "agents-wake") {
+      agents.list = [{ ...claude, state: "done", step: "Finished", until: t - 20000, updated: t - 20000, wake_until: t + 580000,
+        answer: "## Done\nThe **battery** widget now shows `12 min left` (see [system.rs](src-tauri/src/system.rs:40)).\n" +
+          "- Tests: `cargo test battery` pass\n- Docs: [Tauri](https://tauri.app) <b>not</b> changed" }];
+    }
+    // agents-chip: finished 3 min ago → shrunk to a chip, nothing else running.
+    if (demo === "agents-chip") {
+      agents.list = [{ ...site, until: t - 180000, updated: t - 180000 },
+        { ...claude, key: "Claude:4", folder: "notchy", state: "done", until: t - 240000, updated: t - 240000, answer }];
     }
     if (demo === "agents-reply" || demo === "agents-held") {
       agents.list = [

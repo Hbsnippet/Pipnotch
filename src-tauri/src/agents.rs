@@ -62,6 +62,12 @@ pub struct Session {
     /// While the agent's finished turn is held open for your reply: until when (unix ms).
     /// 0 = not held (a reply can't reach it, it's back at its own prompt).
     pub hold_until: u64,
+    /// Claude only (reply.rs): its finished turn can still be woken by a reply from the
+    /// notch until then (unix ms); 0 = not now. Fed by the background Stop hook.
+    pub wake_until: u64,
+    /// This session has a working wake hook (seen once), so the turn is never held open.
+    #[serde(skip)]
+    pub wakeable: bool,
     /// A question the agent asked with Notchy's `ask_user` tool (mcp.rs), waiting for you.
     pub ask: Option<Ask>,
     /// The agent's final answer of the last finished turn (Stop's `last_assistant_message`,
@@ -75,6 +81,9 @@ pub struct Session {
     /// Plan progress from the agent's to-do list (Claude's TodoWrite): done / all. 0/0 = none.
     pub plan_done: u32,
     pub plan_total: u32,
+    /// The project folder's full path (for opening files the answer links to). Not sent.
+    #[serde(skip)]
+    pub cwd: String,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -135,6 +144,11 @@ pub fn update(app: &AppHandle, key: &str, agent: &str, event: &str, input: &Valu
         agents.list()
     };
     let _ = app.emit("agents", list);
+    // A new prompt typed in Claude's own window / session closed: the last turn's wake hook
+    // (reply.rs) has nothing to wait for any more.
+    if matches!(event, "UserPromptSubmit" | "SessionEnd") {
+        crate::reply::release_wake(key);
+    }
 }
 
 /// Change one session (made if missing) with `f`, then send the new list to the notch.
@@ -166,6 +180,54 @@ pub fn agents_list() -> Vec<Session> {
     AGENTS.lock().unwrap().as_ref().map(|a| a.list()).unwrap_or_default()
 }
 
+/// The ✕ on a finished session: forget it now (it comes back if the agent sends news).
+#[tauri::command]
+pub fn agent_dismiss(key: String, app: AppHandle) {
+    crate::reply::drafting(&key, false); // a turn held for a reply stops now
+    crate::reply::release_wake(&key);
+    let list = {
+        let mut guard = AGENTS.lock().unwrap();
+        let agents = guard.get_or_insert_with(Agents::default);
+        agents.map.remove(&key);
+        agents.list()
+    };
+    let _ = app.emit("agents", list);
+}
+
+/// A file the agent's answer links to, if Notchy may show it: it exists and sits inside that
+/// session's project folder (relative links are read from there). Never outside it.
+pub(crate) fn linked_file(cwd: &str, link: &str) -> Option<std::path::PathBuf> {
+    if cwd.is_empty() {
+        return None;
+    }
+    // file:///C:/x/y.rs → C:/x/y.rs ; file:///home/x → /home/x
+    let link = match link.strip_prefix("file://") {
+        Some(rest) if rest.len() > 2 && rest.as_bytes()[2] == b':' && rest.starts_with('/') => &rest[1..],
+        Some(rest) => rest,
+        None => link,
+    };
+    let link = link.split('#').next().unwrap_or("").replace("%20", " ");
+    // "src/main.js:12" (line number) → "src/main.js"
+    let link = match link.rsplit_once(':') {
+        Some((p, n)) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) && p.len() > 2 => p.to_string(),
+        _ => link,
+    };
+    if link.trim().is_empty() {
+        return None;
+    }
+    let root = std::fs::canonicalize(cwd).ok()?;
+    let path = std::fs::canonicalize(root.join(link.trim())).ok()?;
+    path.starts_with(&root).then_some(path)
+}
+
+/// A file link in the answer was clicked: show it in Explorer (selected, never run).
+#[tauri::command]
+pub fn agent_reveal(key: String, path: String) -> Result<(), String> {
+    let cwd = with_list(|l| l.iter().find(|s| s.key == key).map(|s| s.cwd.clone())).unwrap_or_default();
+    let file = linked_file(&cwd, &path).ok_or("Not a file in this project")?;
+    crate::pdf::reveal(&file).map_err(|e| e.to_string())
+}
+
 impl Agents {
     pub fn apply(&mut self, key: &str, agent: &str, event: &str, input: &Value, now: u64) {
         self.prune(now);
@@ -190,12 +252,15 @@ impl Agents {
                 removed: 0,
                 queued: Vec::new(),
                 hold_until: 0,
+                wake_until: 0,
+                wakeable: false,
                 ask: None,
                 answer: String::new(),
                 tokens: 0,
                 context_max: 0,
                 plan_done: 0,
                 plan_total: 0,
+                cwd: String::new(),
             });
         }
         let s = self.map.get_mut(key).unwrap();
@@ -203,6 +268,9 @@ impl Agents {
         let folder = folder_name(input);
         if !folder.is_empty() {
             s.folder = folder;
+        }
+        if let Some(cwd) = input["cwd"].as_str().filter(|c| !c.is_empty()) {
+            s.cwd = cwd.to_string();
         }
         // A turn starts (again) when work shows up while we thought it was resting.
         let start_turn = |s: &mut Session| {
@@ -381,12 +449,17 @@ pub(crate) fn transcript_info(tail: &str) -> TranscriptInfo {
 
 /// The final answer for the card: markdown marks dropped, blank lines squeezed, at most
 /// 600 characters (the card shows 2 lines, "Show more" up to about 8).
+/// The final answer as the agent wrote it (markdown kept: the notch turns links, `code` and
+/// **bold** into simple text itself, see `agentMarkdown` in main.js). Only trimmed, empty
+/// lines dropped, and cut at 1200 characters (cut on a line end when possible).
 fn answer_text(text: &str) -> String {
-    let clean: Vec<String> = text.lines()
-        .map(|l| l.trim().trim_start_matches(['#', '>']).trim().replace("**", "").replace('`', ""))
-        .filter(|l| !l.is_empty()).collect();
-    let all = clean.join("\n");
-    if all.chars().count() > 600 { all.chars().take(599).collect::<String>() + "…" } else { all }
+    let all: String = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n");
+    if all.chars().count() <= 1200 {
+        return all;
+    }
+    let cut: String = all.chars().take(1199).collect();
+    let cut = match cut.rfind('\n') { Some(i) if i > 600 => cut[..i].to_string(), _ => cut };
+    cut + "…"
 }
 
 /// Claude's TodoWrite: (finished, all) items in its to-do list.
@@ -616,7 +689,10 @@ mod tests {
         ].join("\n");
         let t = transcript_info(&tail);
         assert_eq!(t.tokens, 61200);
-        assert_eq!(answer_text(&t.last_text), "Done\nThe battery shows min.");
+        // markdown kept: the notch formats it (agentMarkdown in main.js)
+        assert_eq!(answer_text(&t.last_text), "## Done\nThe **battery** shows `min`.");
+        let long = "line\n".repeat(400);
+        assert!(answer_text(&long).ends_with("line…") && answer_text(&long).chars().count() <= 1200);
         // Codex rollout file.
         let codex = [
             r#"{"type":"event_msg","payload":{"type":"agent_message","message":"All tests pass."}}"#,
@@ -655,5 +731,25 @@ mod tests {
         assert_eq!(f(json!({ "workspace": { "current_dir": "/x/notchy" } })), "notchy");
         assert_eq!(f(json!({ "cwd": "" , "workspace_roots": ["/y/site"] })), "site");
         assert_eq!(f(json!({})), "");
+    }
+
+    #[test]
+    fn agents_linked_file_stays_in_project() {
+        let d = std::env::temp_dir().join(format!("notchy-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("src")).unwrap();
+        std::fs::write(d.join("src").join("main.js"), "x").unwrap();
+        std::fs::write(d.with_extension("secret"), "x").unwrap();
+        let cwd = d.to_string_lossy().to_string();
+        let main = std::fs::canonicalize(d.join("src").join("main.js")).unwrap();
+        assert_eq!(linked_file(&cwd, "src/main.js"), Some(main.clone()));
+        assert_eq!(linked_file(&cwd, "src/main.js:12"), Some(main.clone())); // line number
+        assert_eq!(linked_file(&cwd, &main.to_string_lossy()), Some(main.clone())); // absolute, inside
+        assert_eq!(linked_file(&cwd, &format!("file://{}", main.to_string_lossy())), Some(main));
+        let outside = format!("../{}", d.with_extension("secret").file_name().unwrap().to_string_lossy());
+        assert_eq!(linked_file(&cwd, &outside), None); // outside the project
+        assert_eq!(linked_file(&cwd, "src/missing.js"), None);
+        assert_eq!(linked_file("", "src/main.js"), None); // no project folder known
+        let _ = std::fs::remove_file(d.with_extension("secret"));
     }
 }

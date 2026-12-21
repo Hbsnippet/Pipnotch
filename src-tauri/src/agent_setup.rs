@@ -77,6 +77,7 @@ pub fn unhook_all() {
             eprintln!("notchy: couldn't remove {id} hooks: {e}");
         }
     }
+    crate::mcp::chat_remove(); // Claude chat app's config (Settings → Agents → Claude chat)
 }
 
 #[tauri::command]
