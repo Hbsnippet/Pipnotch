@@ -70,6 +70,8 @@ pub struct Session {
     pub wakeable: bool,
     /// A question the agent asked with Notchy's `ask_user` tool (mcp.rs), waiting for you.
     pub ask: Option<Ask>,
+    /// Claude's own multiple-choice question (AskUserQuestion, question.rs), if one is open.
+    pub quiz: Option<crate::question::Quiz>,
     /// The agent's final answer of the last finished turn (Stop's `last_assistant_message`,
     /// else the last text in its transcript), shortened. "" while working / unknown.
     pub answer: String,
@@ -149,6 +151,13 @@ pub fn update(app: &AppHandle, key: &str, agent: &str, event: &str, input: &Valu
     if matches!(event, "UserPromptSubmit" | "SessionEnd") {
         crate::reply::release_wake(key);
     }
+    // A question that got answered in Claude's window (or a turn that moved on): a hook
+    // still held for it in the notch lets go (question.rs).
+    if matches!(event, "UserPromptSubmit" | "SessionEnd" | "Stop")
+        || (event == "PostToolUse" && input["tool_name"] == "AskUserQuestion")
+    {
+        crate::question::done(key);
+    }
 }
 
 /// Change one session (made if missing) with `f`, then send the new list to the notch.
@@ -185,6 +194,7 @@ pub fn agents_list() -> Vec<Session> {
 pub fn agent_dismiss(key: String, app: AppHandle) {
     crate::reply::drafting(&key, false); // a turn held for a reply stops now
     crate::reply::release_wake(&key);
+    crate::question::done(&key);
     let list = {
         let mut guard = AGENTS.lock().unwrap();
         let agents = guard.get_or_insert_with(Agents::default);
@@ -255,6 +265,7 @@ impl Agents {
                 wake_until: 0,
                 wakeable: false,
                 ask: None,
+                quiz: None,
                 answer: String::new(),
                 tokens: 0,
                 context_max: 0,
@@ -300,6 +311,7 @@ impl Agents {
                 s.step = "Thinking…".into();
                 s.steps.clear();
                 s.answer.clear();
+                s.quiz = None;
             }
             "PreToolUse" => {
                 start_turn(s);
@@ -307,9 +319,20 @@ impl Agents {
                     (s.plan_done, s.plan_total) = (done, all);
                 }
                 new_step(s, step_text(input));
+                // Claude's own question: show it read-only at once; the PermissionRequest
+                // that follows makes it clickable (question.rs). Covers clients that don't
+                // send that request.
+                if input["tool_name"] == "AskUserQuestion" {
+                    s.quiz = crate::question::preview(&input["tool_input"]);
+                    s.state = "waiting".into();
+                }
             }
             "PostToolUse" => {
                 start_turn(s);
+                // Its question got answered (in the notch or in Claude's own window).
+                if input["tool_name"] == "AskUserQuestion" {
+                    s.quiz = None;
+                }
                 let (a, r) = changed_lines(input);
                 s.added += a;
                 s.removed += r;
@@ -343,6 +366,7 @@ impl Agents {
                     s.state = "done".into();
                     s.step = "Finished".into();
                 }
+                s.quiz = None;
                 // Codex and newer Claude Code send the final answer with Stop.
                 if let Some(text) = input["last_assistant_message"].as_str().filter(|t| !t.trim().is_empty()) {
                     s.answer = answer_text(text);
@@ -525,6 +549,10 @@ pub(crate) fn clean_prompt(text: &str) -> String {
 /// One short line for the current step, e.g. "Edit hover.rs" (same wording as the
 /// approval cards, see approvals::summarize), max 60 characters.
 fn step_text(input: &Value) -> String {
+    if input["tool_name"] == "AskUserQuestion" {
+        let q = input["tool_input"]["questions"][0]["question"].as_str().unwrap_or("");
+        return short(&format!("Question: {q}"), 60);
+    }
     short(&crate::approvals::summarize(input), 60)
 }
 

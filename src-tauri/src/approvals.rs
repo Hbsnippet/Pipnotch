@@ -316,6 +316,25 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     if let Some(k) = &key {
         crate::agents::update(app, k, agent, "PermissionRequest", input);
     }
+    // Claude's own multiple-choice question: the options become buttons in the Agents card
+    // and a click answers it (question.rs). Claude's window shows it too; answer either.
+    // No big approval card and nothing pinned: the notch closes as usual meanwhile.
+    if let (true, Some(k)) = (tool == "AskUserQuestion" && agent == "Claude", &key) {
+        let first = input["tool_input"]["questions"][0]["question"].as_str().unwrap_or("");
+        let _ = app.emit("claude-alert", json!({
+            "kind": "waiting",
+            "project": project_name(input, agent),
+            "message": format!("Asks: {}", crate::agents::short(first, 60)),
+        }));
+        let live = app.state::<crate::settings::SettingsState>().0.lock().unwrap().approvals_in_notch;
+        let updated = crate::question::ask(k, &input["tool_input"], WAIT_LIMIT, live)?;
+        return Some(json!({
+            "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": { "behavior": "allow", "updatedInput": updated },
+            }
+        }));
+    }
     if needs_own_dialog(tool) {
         // Empty reply = "no decision": the Claude app shows its own dialog as usual.
         let _ = app.emit("claude-alert", json!({

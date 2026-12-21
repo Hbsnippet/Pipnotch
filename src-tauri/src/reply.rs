@@ -301,6 +301,11 @@ pub fn send(key: &str, text: &str) -> Sent {
             return Sent::Answered;
         }
     }
+    // Claude's own one-question AskUserQuestion: typed text is the answer ("other"), not a
+    // queued message (main.js sends several questions page by page via agent_quiz).
+    if crate::question::answer_typed(key, text) {
+        return Sent::Answered;
+    }
     if let Some((_, tx)) = waiters(|w| w.stops.remove(key)) {
         if tx.send(Some(text.to_string())).is_ok() {
             agents::edit(key, &agent, |s| start_reply_turn(s, text));

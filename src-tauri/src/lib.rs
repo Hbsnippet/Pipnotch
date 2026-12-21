@@ -5,6 +5,7 @@ mod hotkeys;
 mod agents;
 mod mcp;
 mod reply;
+mod question;
 mod approvals;
 mod claude_hooks;
 mod codex_hooks;
@@ -87,6 +88,7 @@ pub fn run() {
             agents::agent_reveal,
             reply::agent_send,
             reply::agent_answer,
+            question::agent_quiz,
             reply::agent_drafting,
             mcp::mcp_status,
             mcp::mcp_set,
