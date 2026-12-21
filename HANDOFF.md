@@ -2,7 +2,14 @@
 
 _Last updated 2026-12-21 (branch `claude/approval-card`, based on `claude/ask-question`; NOT merged)_
 
-## Approval card, Codex trust, Agents pass (2026-12-21, branch `claude/approval-card`, NOT merged)
+## Releases (2026-12-21)
+- Everything above is on main. v0.1.0 release prepared: notes in `RELEASE_NOTES.md`.
+- `build.yml` now also runs when a GitHub Release is published and attaches the `.exe` to it.
+- Cloud sessions can't create releases or push tags (403). The owner publishes on github.com:
+  Releases → Draft a new release → tag `v0.1.0` (create on main) → paste RELEASE_NOTES.md → Publish.
+  The build then attaches the installer (~10 min).
+
+## Approval card, Codex trust, Agents pass (2026-12-21, merged to main c6e70bf, build success)
 B. Approval card redesign (big card + the approval row inside the Agents card, all agents):
    agent mark (pixel buddy) + agent name + "· project" (+N more pill); one line "wants to run"
    + the command in a soft mono chip ("wants to edit main.js", "wants to use <tool>"…, from
@@ -80,7 +87,7 @@ NOT done yet (next session):
       `trusted_hash`. Missing = never trusted: run `codex` once in a terminal and approve the hooks
       in its review screen, then try the app again.
 
-## Claude's own questions in the notch (2026-12-21, branch `claude/ask-question`, NOT merged)
+## Claude's own questions in the notch (2026-12-21, merged to main 5435a6b, build success)
 Owner's bug (Claude desktop Code tab, local): Claude's built-in AskUserQuestion showed only a
 "!" + "AskUserQuestion"; typing "blue" said "2 to send" (queued); the notch stayed open.
 - How it answers (docs + tried with real Claude Code 2.1.353 here): the PermissionRequest hook
@@ -115,7 +122,7 @@ Owner's bug (Claude desktop Code tab, local): Claude's built-in AskUserQuestion 
   Unknown: whether the desktop app's own dialog also closes when the notch answers (the
   terminal's did). Tell me if it stays.
 
-## Codex live status (2026-12-21, branch `claude/agents-desktop`, NOT merged yet)
+## Codex live status (2026-12-21, cherry-picked into claude/ask-question, now on main)
 - Owner's test: Codex desktop app working ("Approve for me" on) → Agents tab "No agents
   running". Cause: Notchy only had Codex PermissionRequest + Stop hooks, so a working Codex sent
   nothing (and with Approve-for-me it never asks).
