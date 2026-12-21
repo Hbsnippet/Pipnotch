@@ -26,6 +26,13 @@ AUMID `OpenAI.Codex_…!App`), no public `codex` alias. So the button uses path 
   run a command → Allow/Deny in the notch.
 - Not done: the downloaded copy isn't removed by the uninstaller unless app data is deleted.
 
+## v0.1.1 (2026-12-21)
+- Merged claude/codex-connect (one-click "Approve in Codex", codex_setup.rs). Version 0.1.1 in
+  package.json, package-lock.json, tauri.conf.json, Cargo.toml. RELEASE_NOTES.md has v0.1.1 notes.
+- Owner publishes the release on github.com (cloud sessions can't): tag v0.1.1 on main, not pre-release.
+- Owner test: Settings → Agents → Codex → Approve in Codex → Download → "Trust all and continue"
+  → "trusted ✓"; Codex app with "Approve for me" OFF → Allow/Deny in the notch.
+
 ## Releases (2026-12-21)
 - Everything above is on main. v0.1.0 release prepared: notes in `RELEASE_NOTES.md`.
 - `build.yml` now also runs when a GitHub Release is published and attaches the `.exe` to it.

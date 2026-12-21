@@ -1,3 +1,14 @@
+# Notchy v0.1.1
+
+## New
+- **Codex in one click:** Settings → Agents → Codex → **Approve in Codex**. Notchy gets OpenAI's
+  official Codex tool (only after you click; checked against GitHub's checksum) and opens its
+  "review hooks" screen. Choose **Trust all and continue**, and Codex shows live in the notch with
+  Allow/Deny. No terminal, no npm.
+- Tip: turn **off "Approve for me"** in the Codex app to get Allow/Deny in the notch.
+
+---
+
 # Notchy v0.1.0
 
 A notch for Windows 11 that sits at the top of your screen.
@@ -12,7 +23,7 @@ A notch for Windows 11 that sits at the top of your screen.
 - Three themes: Sorbet (default), Frost, Champagne.
 
 ## Install
-Download `notchy_0.1.0_x64-setup.exe` below and run it. Windows may show a SmartScreen
+Download the `Notchy_x.y.z_x64-setup.exe` below and run it. Windows may show a SmartScreen
 warning because the app isn't signed yet: click "More info" → "Run anyway".
 
 **Codex users:** run `codex` once in a terminal and approve Notchy's hooks, and turn
