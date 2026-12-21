@@ -1198,6 +1198,16 @@ $(".task-add").addEventListener("submit", (e) => {
   $(".task-input").value = "";
   saveTasks();
 });
+// A coding agent added to-dos with Notchy's MCP tool add_tasks (mcp.rs): newest on top,
+// with a short "Claude added 2 to-dos" pop-up.
+listen("add-tasks", ({ titles, agent }) => {
+  if (!titles?.length) return;
+  titles.slice().reverse().forEach((text, i) => tasks.unshift({ id: Date.now() + i, text, done: false }));
+  tasks = tasks.slice(0, 50);
+  saveTasks();
+  state.alert = { text: `${agent || "Agent"} added ${titles.length} to-do${titles.length > 1 ? "s" : ""}`, until: Date.now() + 4000, icon: "✓" };
+  render();
+});
 $(".task-list").addEventListener("click", (e) => {
   const row = e.target.closest(".task");
   if (!row) return;
@@ -1687,6 +1697,7 @@ function renderAgents(m) {
   const ticking = live || rows.some(agentHeld) || (agents.hint && agents.hint.until > Date.now());
   if (showing && ticking && !agents.tick) agents.tick = setInterval(render, 1000);
   if ((!showing || !ticking) && agents.tick) { clearInterval(agents.tick); agents.tick = 0; }
+  renderAgentMark(m, rows);
   if (!showing) return;
   const a = agentSelected(rows);
   const appr = agentApproval(a);
@@ -1768,6 +1779,21 @@ function renderAgents(m) {
        <button class="ag-dec allow" data-dec="allow" data-id="${appr.id}">Allow</button>`
     : a.ask ? a.ask.options.map((o) => `<button class="ag-opt" data-id="${a.ask.id}" title="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join("")
     : "";
+}
+// Closed notch: the busy agent's buddy beside the pill (pulsing dot = working, "!" = needs
+// you). Only rebuilt when the agent or its state changes; hidden while the notch is open.
+function renderAgentMark(m, rows) {
+  const busy = rows.find((a) => a.state === "waiting") || rows.find((a) => a.state === "working");
+  const small = SIZES[m][1] < 60 && !["alert", "charge"].includes(m);
+  const el = $(".agent-pill");
+  el.classList.toggle("show", !!busy && small);
+  if (!busy || !small) return;
+  el.style.setProperty("--x", SIZES[m][0] / 2 + 6 + "px");
+  const k = busy.agent + busy.state;
+  if (el.dataset.k === k) return;
+  el.dataset.k = k;
+  el.innerHTML = buddySvg(busy.agent.toLowerCase(), "ag-buddy")
+    + (busy.state === "waiting" ? `<span class="ag-ask">!</span>` : `<span class="ag-dot"></span>`);
 }
 // Click a chip to show that session in the big block.
 $(".ag-chips").addEventListener("click", (e) => {
@@ -2002,6 +2028,7 @@ if (!tauri && demo) {
       step: "Finished", steps: ["Read pricing.html", "Edit pricing.css"], state: "done", since: t - 400000,
       until: t - 120000, updated: t - 120000, added: 42, removed: 9, tokens: 23800, answer: "The pricing cards now wrap on small screens." };
     if (demo === "agents") { agents.list = [claude, codex, site]; agents.sel = "Claude:1"; }
+    if (demo === "agents-pill") { agents.list = [claude]; state.hovering = false; }
     if (demo === "agents-needs") {
       agents.list = [codex, claude];
       state.approvals = [{ id: 7, key: "Codex:2", agent: "Codex", project: "api-server", tool: "Bash",

@@ -192,6 +192,15 @@ fn tools() -> Value {
             "description": "Get messages the user typed to you in Notchy since you last checked (guidance or corrections sent while you work). Returns them oldest first, or says there are none.",
             "inputSchema": { "type": "object", "properties": { "folder": folder } },
         },
+        {
+            "name": "add_tasks",
+            "title": "Add to the user's to-do list",
+            "description": "Add items to the user's own to-do list in Notchy (Timer tab / Tasks widget), e.g. follow-ups they must do themselves after your work (\"Restart the server\", \"Review the PR\"). Doesn't wait for the user.",
+            "inputSchema": { "type": "object", "properties": {
+                "titles": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 10,
+                    "description": "One short line per to-do." },
+            }, "required": ["titles"] },
+        },
     ])
 }
 
@@ -226,8 +235,26 @@ pub(crate) fn call(agent: &str, name: &str, args: &Value, wait: Duration) -> Val
                 text(format!("Messages from the user (oldest first):\n{}", msgs.join("\n---\n")))
             }
         }
+        "add_tasks" => {
+            let titles = task_titles(&args["titles"]);
+            if titles.is_empty() {
+                return json!({ "content": [{ "type": "text", "text": "titles is empty" }], "isError": true });
+            }
+            // The to-do list lives in the notch page (main.js "add-tasks" saves it).
+            if let Some(app) = crate::agents::APP.get() {
+                use tauri::Emitter;
+                let _ = app.emit("add-tasks", json!({ "titles": titles, "agent": agent }));
+            }
+            text(format!("Added {} to the user's to-do list.", titles.len()))
+        }
         _ => json!({ "content": [{ "type": "text", "text": format!("Unknown tool: {name}") }], "isError": true }),
     }
+}
+
+/// add_tasks input: non-empty lines, first line only, at most 120 characters, max 10.
+fn task_titles(v: &Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(Value::as_str)
+        .map(|t| crate::agents::short(t, 120)).filter(|t| !t.is_empty()).take(10).collect()
 }
 
 // ---------- adding Notchy to Claude Code / Codex ----------
@@ -500,7 +527,7 @@ mod tests {
         assert_eq!(st, 202);
         let (_, _, v) = post(port, &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }), Some(&sid));
         let names: Vec<&str> = v["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["ask_user", "post_status", "read_messages"]);
+        assert_eq!(names, ["ask_user", "post_status", "read_messages", "add_tasks"]);
 
         // post_status: lands on a card named after the client.
         let call = |id: u64, name: &str, args: Value| json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",
@@ -512,6 +539,8 @@ mod tests {
 
         // read_messages: what you typed in the notch while it worked.
         assert_eq!(reply::send(&key, "skip the slow tests"), reply::Sent::Queued);
+        let (_, _, v) = post(port, &call(9, "add_tasks", json!({ "titles": ["Restart the server\nnow", " "] })), Some(&sid));
+        assert_eq!(v["result"]["content"][0]["text"], "Added 1 to the user's to-do list.");
         let (_, _, v) = post(port, &call(4, "read_messages", json!({})), Some(&sid));
         assert!(v["result"]["content"][0]["text"].as_str().unwrap().ends_with("skip the slow tests"));
         let (_, _, v) = post(port, &call(5, "read_messages", json!({})), Some(&sid));
