@@ -1,6 +1,91 @@
 # Handoff
 
-_Last updated 2026-12-21 (owner approved: browser-login, pill-no-bolt, smoothness merged to main)_
+_Last updated 2026-12-21 (Agents redesign + cleanup built on branch `claude/agents-reply`, NOT merged)_
+
+## Agents redesign + owner's queue (2026-12-21, branch `claude/agents-reply`, NOT merged)
+- Agents tab = ONE wide block (530 px) for the chosen session; with several sessions, chips on
+  top pick one (needs-you first). Row 1: pixel buddy, agent, state dot, prompt as accent title;
+  right, muted: `+12 −3`, "61.2K tokens", "Plan 2/3", steps button "≡ 5 ⌄" (opens the step list).
+  Row 2: current step + time while working; final answer when done (2 lines + "Show more").
+  Row 3: reply box (round send); Allow/Always/Deny or ask_user chips sit left of it.
+  Heights: 158 empty, 170 one session, +28 chips, +54 opened (`agentsHeight()` main.js =
+  styles.css comment = tests/motion.py). Pictures: `design/agents-card-{sorbet,frost,champagne}.png`.
+- Approvals in the Agents tab: while you look at the tab and the approval's session is shown,
+  Allow/Deny are in its block (not the big card). Card now carries `key` (approvals.rs).
+- agents.rs: `answer` (Stop's `last_assistant_message`, else last text of `transcript_path`),
+  `tokens` (LAST usage in the transcript = how much the chat holds now; Codex `token_count`),
+  `context_max` (Codex), `plan_done/plan_total` (TodoWrite), up to 30 steps. Transcript: only
+  its last 512 KB, read at PostToolUse/Stop, outside the lock.
+- Approval cards give up after 5 min (was 590 s) → the question goes back to the agent's window.
+- `agent_setup.rs` (new): Settings → Agents → "AI agents" switch per agent (Claude Code / Codex
+  / Antigravity) removes/adds its hooks (+ MCP entry when off); off is remembered in Settings
+  `agent_hooks_off`, so starting Notchy doesn't add them back. "Ask me in the notch"
+  (`approvals_in_notch`, default on; off = approvals answered in the agent's own window).
+  `--unhook-all` (main.rs → antigravity_hooks::cli; `--agy-unhook` does the same) removes
+  ONLY Notchy's entries: Claude settings.json hooks + our status line, Codex hooks.json,
+  Antigravity hooks.json, MCP entries. Uninstaller (hooks.nsh) now runs `--unhook-all`.
+  Tests: install → uninstall = original JSON (Claude 3 cases, Codex 2), broken file untouched.
+- Closed notch: small agent mark LEFT of the pill while an agent works (buddy + pulsing dot,
+  "!" when it needs you). Demo `?demo=agents-pill`.
+- MCP tool `add_tasks(titles)` → Notchy's to-do list (Timer tab / Tasks widget), pop-up
+  "Claude added 2 to-dos". Tool list now: ask_user, post_status, read_messages, add_tasks.
+- Verified here: `cargo test --release` 61 pass; Windows clippy 0 warnings; themes.py +
+  motion.py pass; 32 demos × 3 themes no JS errors (new: agents-needs, agents-done,
+  agents-more, agents-steps, agents-pill); settings page no errors (`design/settings-agents.png`);
+  real `notchy --unhook-all` on Linux with a fake home: all 5 files cleaned, user entries kept.
+- Owner must test on Windows: (1) Agents tab with a real Claude Code session: title, tokens,
+  Plan, steps list, final answer after it finishes, Show more. (2) An approval while the Agents
+  tab is open → Allow in the block works. (3) Leave an approval 5 min → it goes back to the
+  terminal. (4) Settings → Agents → switch Claude Code off → `~/.claude/settings.json` has no
+  127.0.0.1:47821 entries; on → back; restart Notchy → stays as set. (5) Uninstall → agents'
+  files clean, Antigravity still runs commands. (6) Agent mark beside the closed pill.
+  (7) Ask Claude "add 'test the notch' to my to-dos with notchy add_tasks" (MCP added).
+
+## Reply from the notch: two-way Agents card (2026-12-21, branch `claude/agents-reply`, NOT merged)
+- Owner's goal: act from the notch (reply, answer questions, steer) without the terminal.
+- UI: reply box under the live card (text field + round Send, Enter sends, Esc leaves). Uses the
+  existing `startTyping`/`set_typing` trick, so the notch takes the keyboard only while you're in
+  the box. Ask cards: "CLAUDE ASKS · 1:37" + question + up to 4 answer chips. Held turns: countdown
+  in the box. Agents height 206 → 242 (SIZES + styles.css + tests/motion.py).
+- `reply.rs` (new): where a message goes: open `ask_user` question → its answer; held Stop → Claude/
+  Codex continue with it ({"decision":"block","reason":…}); busy → queued, handed over at Claude's
+  next PostToolUse (`additionalContext`), at Stop, or via `read_messages`; finished → "Too late".
+  Stop is held ONLY while you type in that session's box (up to 60 s) or if Settings → Agents →
+  "Wait for a reply" (Off default / 15 / 30 / 60 s). Leaving the box empty lets it stop at once.
+  Antigravity: its Stop can only say "stop" → box says "Reply in Antigravity".
+- `mcp.rs` (new): MCP server on the same port, `/mcp` (JSON POST; GET 405). Tools `ask_user`
+  (waits 110 s, then "no answer yet"), `post_status`, `read_messages`. Settings → Agents page:
+  "Add Notchy" for Claude Code (writes `~/.claude.json` mcpServers.notchy with "timeout": 300000)
+  and Codex (`[mcp_servers.notchy]` in `~/.codex/config.toml`, tool_timeout_sec 300), plus a
+  "Tell your agent" line with Copy. Uninstaller (`--agy-unhook`) removes both.
+- Hook time limits: Claude + Codex Stop 5 s → 90 s (`STOP_TIMEOUT`); existing installs are
+  upgraded (Claude: number only; Codex: our entry replaced → Codex asks to trust it once again).
+- Owner's bug fixes (agents.rs): prompt showed "<system-reminder>" → `clean_prompt` drops leading
+  <tag>…</tag> blocks (slash command → "/review"; nothing left → keeps the old prompt). Rows named
+  "Claude": folder from worktree paths (`.claude/worktrees/x`, `.claude-worktrees/repo/x`), other
+  payload fields; no folder → the row is named after the first words of the prompt. Last
+  SessionStart/UserPromptSubmit field names + cwd go to `%TEMP%\notchy-agents-debug.json`
+  (no prompt text): if a row still says just "Claude", ask the owner for that file.
+- Verified here: `cargo test --release` 57 pass (new: reply_* 7, mcp_* 5, agents prompt/folder,
+  hook upgrades); Windows `cargo check` + clippy 0 warnings; themes.py + motion.py pass; demos
+  `agents-reply`, `agents-held`, `agents`, `agents-empty` × 3 themes, no JS errors
+  (`design/agents-reply-*.png`, `design/agents-held.png`, `design/settings-agents.png`).
+  REAL Claude Code 2.1.353 against the real handler code (`mcp_serve_for_real`): `claude mcp list`
+  → "√ Connected"; post_status → "Shown."; ask_user answered after 70 s → "The user answered: Yes"
+  (needs the 300 s timeout: without it Claude cuts the call at 60 s, seen and fixed); Stop http
+  hook held, reply sent after 3 s → Claude continued with the text, the next stop went through.
+- NOT verified (owner's Windows PC): typing focus in the box and giving focus back; Codex (not
+  installed here: Stop block is confirmed in Codex's source, MCP over HTTP not run); Settings
+  buttons writing the real files; uninstaller removing them.
+- Next ideas: Codex PreToolUse/PostToolUse hooks (live steps + mid-task steering for Codex);
+  reply from the small "Finished" pill.
+- QUEUED owner requests: items 1, 2, 3 (mark), 5, 6, 7, 8 are BUILT (section above). Still open:
+  4. "Open" button: bring the agent's terminal / VS Code window forward. NOT built: finding the
+     right window on Windows (by process tree / cwd) can't be tested here and would often pick
+     the wrong window; needs a Windows session (EnumWindows + process parent chain of the hook's
+     curl/claude.exe) and the owner's PC to try.
+  - Codex context size: shown only when its rollout file has `model_context_window` (hover the
+    tokens). Not checked against a real Codex file here (Codex isn't installed).
 
 ## Merged to main (2026-12-21, second batch, owner said "approve all three")
 - browser-login (Claude/Codex Connect via `claude auth login` / `codex login` in the normal
@@ -8,7 +93,7 @@ _Last updated 2026-12-21 (owner approved: browser-login, pill-no-bolt, smoothnes
   tests, 25 demos × 3 themes no errors, Windows cargo check.
 - Owner to test on Windows: Reconnect → browser → Google → LIVE (Claude and Codex); no bolt in
   the small pill; Agents spinner smooth.
-- NEXT idea: reply from the notch in the Agents card (see earlier notes). Fresh session.
+- NEXT idea: reply from the notch in the Agents card: BUILT on `claude/agents-reply` (top).
 
 ## Browser sign-in for Claude + Codex (2026-12-20, branch `claude/browser-login`, NOT merged)
 - Owner's problem: Claude "Reconnect" opened Notchy's own window (typing email + code; Google

@@ -457,6 +457,18 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .side-pill svg { width: 13px; height: 13px; fill: var(--a1); }
 .side-pill.show { opacity: 1; translate: 0 0; scale: 1; }
 .compact[data-mode="counting"] .count-chip { display: flex; }
+/* Agent mark: same bubble on the LEFT (--x = half the pill width + 6 px, main.js). */
+.agent-pill {
+  position: absolute; top: var(--top, 8px); right: calc(50% + var(--x, 61px));
+  height: 24px; padding: 0 8px; border-radius: 12px; background: var(--bg);
+  display: flex; align-items: center; gap: 5px; pointer-events: none;
+  opacity: 0; translate: 24px 0; scale: 0.85;
+  transition: opacity 180ms ease-out, translate 320ms var(--soft), scale 320ms var(--soft), right 320ms cubic-bezier(.25, .8, .25, 1);
+}
+.agent-pill.show { opacity: 1; translate: 0 0; scale: 1; }
+.agent-pill .ag-buddy { width: 14px; height: 14px; }
+.agent-pill .ag-dot { --st: var(--a1); animation: ph-pulse 1.6s ease-in-out infinite; }
+.agent-pill .ag-ask { width: 12px; height: 12px; font-size: 8px; }
 
 /* ---------- Expanded: Timer tab ---------- */
 /* Timer on the left (fixed 214px), to-do list on the right. The left side is a small grid:
@@ -657,53 +669,109 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .us-none { font-size: 10.5px; color: var(--text-dim); }
 .us-hint { font-size: 9.5px; color: var(--t3); margin-top: 1px; }
 /* ---------- Agents tab (renderAgents in main.js) ----------
-   Design "B" (design/samples/agents-b.png): sessions on the left, the chosen one's live card
-   on the right. Colours only from tokens; Sorbet paints .ag-card pastel (themes/sorbet.css). */
-.view.agents { padding: 42px 14px 10px; display: grid; grid-template-columns: 138px 1fr; gap: 8px; }
-.view.agents.empty { grid-template-columns: 1fr; }
-.view.agents.empty .ag-list { display: none; }
-.ag-list { display: flex; flex-direction: column; gap: 6px; max-height: 152px; overflow-y: auto; scrollbar-width: none; }
-.ag-item {
+   Owner's reference layout: ONE wide block per session (chips on top pick one when there
+   are several). Colours only from tokens; Sorbet paints .ag-card pastel (themes/sorbet.css),
+   Frost/Champagne keep a dark panel from their own --card/--s* tokens.
+   Heights (must match agentsHeight() in main.js):
+   42 top + [22 chips + 6] + card (10 + 20 head + 6 + 34 body + 8 + 30 foot + 10 = 118,
+   body 88 when "Show more"/steps are open = 172) + 10 bottom. */
+.view.agents { padding: 42px 14px 10px; display: flex; flex-direction: column; gap: 6px; }
+.view.agents.empty .ag-card, .view.agents:not(.empty) .ag-empty-box { display: none; }
+.ag-empty { height: 104px; }
+.ag-chips { display: flex; gap: 5px; height: 22px; flex: none; overflow-x: auto; scrollbar-width: none; }
+.ag-chips:empty { display: none; }
+.ag-chip {
   --st: var(--t3);
-  flex: none; text-align: left; font: inherit; color: var(--t2); cursor: pointer;
-  padding: 7px 10px; border-radius: 12px; background: var(--s1); border: 1px solid var(--hair);
-  display: flex; flex-direction: column; gap: 2px; transition: background 0.15s;
+  flex: none; max-width: 150px; font: inherit; font-size: 10.5px; font-weight: 650; color: var(--t2); cursor: pointer;
+  padding: 0 9px; border-radius: 999px; background: var(--s1); border: 1px solid var(--hair);
+  display: flex; align-items: center; gap: 5px; transition: background 0.15s;
 }
-.ag-item:hover { background: var(--s2); }
-.ag-item.on { background: var(--s3); }
-.ag-item b { color: var(--t1); font-size: 12px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ag-item > span { font-size: 10.5px; display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; }
-.ag-item[data-state="working"], .ag-card[data-state="working"] { --st: var(--a1); }
-.ag-item[data-state="waiting"], .ag-card[data-state="waiting"] { --st: var(--warn); }
-.ag-item[data-state="waiting"] { border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.ag-chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-chip:hover { background: var(--s2); }
+.ag-chip.on { background: var(--s3); color: var(--t1); }
+:is(.ag-chip, .ag-card)[data-state="working"] { --st: var(--a1); }
+:is(.ag-chip, .ag-card)[data-state="waiting"] { --st: var(--warn); }
+.ag-chip[data-state="waiting"] { border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
 .ag-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--st, var(--t3)); flex: none; }
-.ag-item:is([data-state="working"], [data-state="waiting"]) .ag-dot { animation: ph-pulse 1.6s ease-in-out infinite; }
+:is(.ag-chip, .ag-card):is([data-state="working"], [data-state="waiting"]) .ag-dot { animation: ph-pulse 1.6s ease-in-out infinite; }
 
-.ag-detail { min-width: 0; }
 .ag-card {
-  height: 152px; box-sizing: border-box; padding: 11px 13px; border-radius: 16px;
+  --st: var(--t3);
+  flex: none; height: 118px; box-sizing: border-box; padding: 10px 12px; border-radius: 16px;
   background: var(--card); border: 1px solid var(--hair); color: var(--t1);
-  display: flex; flex-direction: column; gap: 8px; overflow: hidden;
+  display: flex; flex-direction: column; gap: 6px; overflow: hidden;
 }
-.ag-top { display: flex; align-items: flex-start; gap: 8px; }
-.ag-head { flex: 1; min-width: 0; }
-.ag-label { font-size: 9.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--t2); font-variant-numeric: tabular-nums; }
-.ag-prompt { font-size: 13px; line-height: 1.3; font-weight: 700; margin-top: 2px; overflow: hidden;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* long prompts: 2 lines then … */
-.ag-lines { flex: none; font-size: 10px; font-weight: 650; padding: 3px 8px; border-radius: 999px; background: var(--s2); font-variant-numeric: tabular-nums; }
-.ag-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px;
-  font: 11px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--t2); }
+.ag-card[data-open] { height: 172px; }
+/* Row 1: who + what (left), numbers (right, muted) */
+.ag-head { height: 20px; flex: none; display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 11.5px; }
+.ag-buddy { width: 16px; height: 16px; flex: none; }
+.ag-buddy svg { width: 100%; height: 100%; display: block; }
+.ag-who { flex: none; font-weight: 750; }
+.ag-title { flex: 1; min-width: 0; color: var(--a1); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-meta { flex: none; display: flex; align-items: center; gap: 9px; color: var(--t3); font-size: 10.5px;
+  font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ag-add { color: var(--a1); }
+.ag-del { color: var(--danger); }
+.ag-steps-btn { font: inherit; color: var(--t2); cursor: pointer; display: flex; align-items: center; gap: 4px;
+  height: 20px; padding: 0 7px; border-radius: 999px; background: var(--s1); border: 1px solid var(--hair); }
+.ag-steps-btn:hover, .ag-steps-btn.on { background: var(--s3); color: var(--t1); }
+.ag-steps-btn svg { width: 11px; height: 11px; }
+/* Row 2: current step (working) or final answer (done), 2 lines; 6 when opened */
+.ag-body { flex: 1; min-height: 0; font-size: 11.5px; line-height: 1.45; color: var(--t2); overflow: hidden; }
+.ag-card[data-open] .ag-body { overflow-y: auto; scrollbar-width: thin; }
+.ag-answer { flex: 1; min-width: 0; margin: 0; white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--t1); }
+.ag-card[data-open] .ag-answer { display: block; }
+.ag-card[data-open] .ag-body:has(.ag-more) { flex-direction: column; align-items: flex-start; gap: 2px; }
+.ag-card[data-open] .ag-answer { flex: none; }
+.ag-body:has(.ag-more) { display: flex; align-items: flex-end; gap: 10px; }
+.ag-more { flex: none; font: inherit; font-size: 10.5px; font-weight: 700; color: var(--a1); background: none; border: 0; padding: 0; cursor: pointer; }
+.ag-more:hover { text-decoration: underline; }
+.ag-now { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--t1); font-weight: 650; }
+.ag-now > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-card[data-state="waiting"] .ag-now { color: var(--warn); }
+.ag-elapsed { color: var(--t3); font-weight: 600; font-variant-numeric: tabular-nums; margin-left: auto; flex: none; }
+.ag-q { margin: 0; font-weight: 700; color: var(--t1); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ag-card[data-open] .ag-q { display: block; }
+.ag-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;
+  font: 10.5px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--t2); }
 .ag-steps li { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .ag-steps li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-steps li.now { color: var(--t1); font-weight: 700; }
-.ag-card[data-state="waiting"] li.now { color: var(--warn); }
 /* step icons: tick (done), spinner (working), ! (needs you) */
 .ag-ok { flex: none; width: 9px; height: 5px; margin: -3px 1px 0; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
 .ag-spin { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--s3); border-top-color: var(--t1); animation: ag-spin 0.9s linear infinite; }
 @keyframes ag-spin { to { transform: rotate(1turn); } }
 .ag-ask { flex: none; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center;
   font: 800 9px/1 var(--font-ui, sans-serif); background: var(--warn); color: var(--a-ink); }
-.ag-empty { height: 104px; }
+
+/* Row 3: buttons (approval / quick answers) + the reply box */
+.ag-foot { height: 30px; flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ag-btns { flex: 0 1 auto; display: flex; gap: 5px; min-width: 0; overflow: hidden; }
+.ag-btns:empty { display: none; }
+.ag-opt, .ag-dec { flex: 0 1 auto; font: inherit; font-size: 11px; font-weight: 650; color: var(--t1); cursor: pointer;
+  height: 28px; padding: 0 11px; border-radius: 999px; background: var(--s2); border: 1px solid var(--hair);
+  transition: background 0.15s, transform 0.15s var(--soft); max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-opt:hover, .ag-dec:hover { background: var(--s3); }
+.ag-opt:active, .ag-dec:active { transform: scale(0.96); }
+.ag-dec.allow { background: var(--a1); border-color: var(--a1); color: var(--a-ink); }
+.ag-dec.deny { color: var(--danger); }
+.ag-reply { flex: 1 1 150px; position: relative; display: flex; align-items: center; gap: 6px; min-width: 120px; }
+.ag-input { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; border: 1px solid var(--hair); outline: 0;
+  border-radius: 999px; background: var(--s1); color: var(--t1); font-family: inherit; font-size: 12px; font-weight: 500;
+  padding: 0 64px 0 12px; transition: background 0.15s, border-color 0.15s; }
+.ag-input::placeholder { color: var(--t3); }
+.ag-input:focus { background: var(--s2); border-color: var(--s4); }
+.ag-input:disabled { opacity: 0.6; cursor: default; }
+.ag-reply.live .ag-input:not(:focus) { border-color: color-mix(in srgb, var(--a1) 55%, transparent); }
+.ag-hint { position: absolute; right: 40px; font-size: 10px; font-weight: 650; color: var(--t3);
+  pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ag-reply.live .ag-hint { color: var(--a1); }
+.ag-send { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
+  background: var(--a1); color: var(--a-ink); transition: transform 0.15s var(--soft), opacity 0.15s; }
+.ag-send svg { width: 15px; height: 15px; }
+.ag-send:hover { transform: scale(1.06); }
+.ag-send:active { transform: scale(0.94); }
+.ag-send:disabled { opacity: 0.35; cursor: default; transform: none; }
 /* small dot on the tab icon while an agent works (like .needs on AI usage) */
 .tabs [data-tab="agents"].live::before {
   content: ""; position: absolute; top: 2px; right: 5px; width: 5px; height: 5px;

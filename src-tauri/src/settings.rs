@@ -54,6 +54,15 @@ pub struct Settings {
     /// Tabs the user turned off (ids like "phone", "usage"). Home can't be hidden.
     pub tabs_configured: bool,
     pub hidden_tabs: Vec<String>,
+    /// Agents tab: after an agent finishes, keep its turn open this many seconds so you
+    /// can reply from the notch (reply.rs). 0 = off (only while you're typing a reply).
+    pub agent_reply_wait: u32,
+    /// Settings → Agents → "AI agents" switches that are OFF ("claude", "codex",
+    /// "antigravity"): Notchy removed its hooks there and won't add them at start.
+    pub agent_hooks_off: Vec<String>,
+    /// "Ask me in the notch": approval cards in the notch. Off = every approval goes
+    /// straight back to the agent's own window (approvals.rs).
+    pub approvals_in_notch: bool,
 }
 
 impl Default for Settings {
@@ -83,6 +92,9 @@ impl Default for Settings {
             snow: true,
             companion: "pip".into(),
             shortcuts: crate::hotkeys::defaults(),
+            agent_reply_wait: 0,
+            agent_hooks_off: Vec::new(),
+            approvals_in_notch: true,
         }
     }
 }

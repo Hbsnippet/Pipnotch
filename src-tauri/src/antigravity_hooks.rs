@@ -30,18 +30,14 @@ use crate::claude_hooks::{load_json, save_json};
 
 /// Our entry's name in hooks.json.
 const KEY: &str = "notchy";
-/// The approval wait. Notchy itself gives up after 590 s (approvals::WAIT_LIMIT).
+/// The approval wait. Notchy itself gives up after 300 s (approvals::WAIT_LIMIT).
 const PRETOOL_TIMEOUT: u64 = 600;
 const STOP_TIMEOUT: u64 = 5;
 
 /// Run at app start (on its own thread). Only if Antigravity is installed: any of its data
 /// folders exists (app 2.0, IDE, CLI). We don't create .gemini on PCs without it.
 pub fn install() {
-    let gemini = crate::usage::home_dir().join(".gemini");
-    let found = ["antigravity", "antigravity-ide", "antigravity-cli"]
-        .iter()
-        .any(|d| gemini.join(d).is_dir());
-    if !found {
+    if !present() {
         return;
     }
     let Some(exe) = exe_for_command() else { return };
@@ -51,6 +47,17 @@ pub fn install() {
         Ok(false) => {}
         Err(e) => eprintln!("notchy: couldn't add Antigravity hooks ({}): {e}", file.display()),
     }
+}
+
+/// Antigravity is on this PC: any of its data folders exists (app 2.0, IDE, CLI).
+pub fn present() -> bool {
+    let gemini = crate::usage::home_dir().join(".gemini");
+    ["antigravity", "antigravity-ide", "antigravity-cli"].iter().any(|d| gemini.join(d).is_dir())
+}
+
+/// Settings switch / `--unhook-all`: remove our entry from hooks.json.
+pub fn uninstall() -> Result<bool, String> {
+    uninstall_from(&hooks_file())
 }
 
 fn hooks_file() -> PathBuf {
@@ -143,8 +150,9 @@ pub fn cli(args: &[String]) -> Option<i32> {
             let _ = std::io::stdout().flush();
             Some(0) // ALWAYS 0: a non-zero exit would block the tool (see top of file)
         }
-        Some("--agy-unhook") => {
-            let _ = uninstall_from(&hooks_file());
+        // Older uninstallers ran this; it now does the same as --unhook-all.
+        Some("--agy-unhook") | Some("--unhook-all") => {
+            crate::agent_setup::unhook_all();
             Some(0)
         }
         _ => None,

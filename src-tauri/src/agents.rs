@@ -10,7 +10,7 @@
 //! dropped the next time any event arrives (the notch also hides stale "done" rows).
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -21,8 +21,11 @@ use tauri::{AppHandle, Emitter};
 const DONE_TTL_MS: u64 = 10 * 60 * 1000;
 /// A "working" session that went silent for an hour probably crashed.
 const LOST_TTL_MS: u64 = 60 * 60 * 1000;
-/// How many finished steps to remember per turn (the notch has room for about 3).
-const MAX_STEPS: usize = 3;
+/// How many finished steps to remember per turn (the "≡ 5" steps list shows them all;
+/// the count on the button is `steps.len()` + the current one).
+const MAX_STEPS: usize = 30;
+/// How much of the end of a transcript file we read for the answer / token count.
+const TAIL_BYTES: u64 = 512 * 1024;
 /// Never keep more than this many sessions (oldest go first).
 const MAX_SESSIONS: usize = 12;
 
@@ -52,6 +55,36 @@ pub struct Session {
     /// Lines added / removed by file edits in this session.
     pub added: u32,
     pub removed: u32,
+    /// Two-way (reply.rs): messages you typed in the notch that the agent hasn't got yet.
+    /// They go out at its next step (Claude, PostToolUse), when it stops, or when it calls
+    /// Notchy's `read_messages` tool.
+    pub queued: Vec<String>,
+    /// While the agent's finished turn is held open for your reply: until when (unix ms).
+    /// 0 = not held (a reply can't reach it, it's back at its own prompt).
+    pub hold_until: u64,
+    /// A question the agent asked with Notchy's `ask_user` tool (mcp.rs), waiting for you.
+    pub ask: Option<Ask>,
+    /// The agent's final answer of the last finished turn (Stop's `last_assistant_message`,
+    /// else the last text in its transcript), shortened. "" while working / unknown.
+    pub answer: String,
+    /// How much the conversation holds right now, in tokens (the transcript's LAST usage:
+    /// input + cache + output). 0 = unknown. Not a running total.
+    pub tokens: u64,
+    /// The model's context size when the transcript says it (Codex), else 0.
+    pub context_max: u64,
+    /// Plan progress from the agent's to-do list (Claude's TodoWrite): done / all. 0/0 = none.
+    pub plan_done: u32,
+    pub plan_total: u32,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Ask {
+    pub id: u64,
+    pub question: String,
+    /// Up to 4 quick answers shown as buttons (may be empty: type the answer).
+    pub options: Vec<String>,
+    /// When we stop waiting (unix ms), for the countdown.
+    pub until: u64,
 }
 
 #[derive(Default)]
@@ -61,7 +94,7 @@ pub struct Agents {
 
 /// Move the current step into the "done" list (if it was a real tool step) and show `next`.
 /// The same step twice in a row (PreToolUse then its PermissionRequest) is kept once.
-fn new_step(s: &mut Session, next: String) {
+pub(crate) fn new_step(s: &mut Session, next: String) {
     if s.step == next {
         return;
     }
@@ -75,6 +108,9 @@ fn new_step(s: &mut Session, next: String) {
 }
 
 static AGENTS: Mutex<Option<Agents>> = Mutex::new(None);
+/// Set once at start (approvals::start), so reply.rs / mcp.rs can send the new list to the
+/// notch without carrying an AppHandle around (and tests can run without one).
+pub static APP: OnceLock<AppHandle> = OnceLock::new();
 
 pub fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
@@ -83,13 +119,45 @@ pub fn now_ms() -> u64 {
 /// Change the map, then send the new list to the notch.
 /// `event`: a Claude hook name ("PreToolUse", ...) or our own ("PermissionDone").
 pub fn update(app: &AppHandle, key: &str, agent: &str, event: &str, input: &Value) {
+    // Token count + final answer come from the agent's own transcript file (read outside
+    // the lock: only its last 512 KB, and only after a tool step or at the end of a turn).
+    let tail = match event {
+        "PostToolUse" | "Stop" => input["transcript_path"].as_str().and_then(read_tail),
+        _ => None,
+    };
     let list = {
         let mut guard = AGENTS.lock().unwrap();
         let agents = guard.get_or_insert_with(Agents::default);
         agents.apply(key, agent, event, input, now_ms());
+        if let (Some(t), Some(s)) = (tail, agents.map.get_mut(key)) {
+            apply_transcript(s, &transcript_info(&t), event == "Stop");
+        }
         agents.list()
     };
     let _ = app.emit("agents", list);
+}
+
+/// Change one session (made if missing) with `f`, then send the new list to the notch.
+/// Used by reply.rs / mcp.rs. Returns what `f` returns.
+pub fn edit<R>(key: &str, agent: &str, f: impl FnOnce(&mut Session) -> R) -> R {
+    let (r, list) = {
+        let mut guard = AGENTS.lock().unwrap();
+        let agents = guard.get_or_insert_with(Agents::default);
+        agents.apply(key, agent, "Touch", &Value::Null, now_ms());
+        let r = f(agents.map.get_mut(key).unwrap());
+        (r, agents.list())
+    };
+    if let Some(app) = APP.get() {
+        let _ = app.emit("agents", list);
+    }
+    r
+}
+
+/// Look at the sessions without changing them (reply.rs picks the one an MCP call is for).
+pub fn with_list<R>(f: impl FnOnce(&[Session]) -> R) -> R {
+    let guard = AGENTS.lock().unwrap();
+    let list = guard.as_ref().map(|a| a.list()).unwrap_or_default();
+    f(&list)
 }
 
 /// The notch asks once at start (and after a reload) for the current list.
@@ -120,6 +188,14 @@ impl Agents {
                 updated: now,
                 added: 0,
                 removed: 0,
+                queued: Vec::new(),
+                hold_until: 0,
+                ask: None,
+                answer: String::new(),
+                tokens: 0,
+                context_max: 0,
+                plan_done: 0,
+                plan_total: 0,
             });
         }
         let s = self.map.get_mut(key).unwrap();
@@ -145,14 +221,23 @@ impl Agents {
                 }
             }
             "UserPromptSubmit" => {
-                s.prompt = short(input["prompt"].as_str().unwrap_or(""), 80);
+                // Some clients put hidden <system-reminder>…</system-reminder> blocks in
+                // front of your text: never show those. Nothing real left = keep the old one.
+                let p = clean_prompt(input["prompt"].as_str().unwrap_or(""));
+                if !p.is_empty() {
+                    s.prompt = short(&p, 80);
+                }
                 s.state = "idle".into(); // force a fresh turn timer
                 start_turn(s);
                 s.step = "Thinking…".into();
                 s.steps.clear();
+                s.answer.clear();
             }
             "PreToolUse" => {
                 start_turn(s);
+                if let Some((done, all)) = plan_progress(input) {
+                    (s.plan_done, s.plan_total) = (done, all);
+                }
                 new_step(s, step_text(input));
             }
             "PostToolUse" => {
@@ -190,6 +275,10 @@ impl Agents {
                     s.state = "done".into();
                     s.step = "Finished".into();
                 }
+                // Codex and newer Claude Code send the final answer with Stop.
+                if let Some(text) = input["last_assistant_message"].as_str().filter(|t| !t.trim().is_empty()) {
+                    s.answer = answer_text(text);
+                }
             }
             _ => {}
         }
@@ -215,18 +304,149 @@ impl Agents {
     }
 }
 
+/// What we learn from the end of a transcript: the last token usage and the last text the
+/// agent wrote.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct TranscriptInfo {
+    pub tokens: u64,
+    pub context_max: u64,
+    pub last_text: String,
+}
+
+/// Put what the transcript says into the session. The answer is only taken at Stop, and
+/// only if Stop didn't bring one itself (`last_assistant_message` is the better source).
+fn apply_transcript(s: &mut Session, t: &TranscriptInfo, stop: bool) {
+    if t.tokens > 0 {
+        s.tokens = t.tokens;
+    }
+    if t.context_max > 0 {
+        s.context_max = t.context_max;
+    }
+    if stop && s.answer.is_empty() && !t.last_text.trim().is_empty() {
+        s.answer = answer_text(&t.last_text);
+    }
+}
+
+/// The last `TAIL_BYTES` of a file as text (cut lines at the start are skipped later).
+fn read_tail(path: &str) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(TAIL_BYTES))).ok()?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf).ok()?;
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// Walk the transcript lines from the end (JSONL, one event per line).
+/// Claude Code: {"type":"assistant","message":{"content":[{"type":"text","text":…}],
+///   "usage":{"input_tokens","cache_creation_input_tokens","cache_read_input_tokens","output_tokens"}}}
+/// Codex: {"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":
+///   {"total_tokens"},"model_context_window"}}} and {"payload":{"type":"agent_message","message":…}}.
+/// Lines that don't parse (the cut first line, other events) are skipped.
+pub(crate) fn transcript_info(tail: &str) -> TranscriptInfo {
+    let mut out = TranscriptInfo::default();
+    for line in tail.lines().rev() {
+        if out.tokens > 0 && !out.last_text.is_empty() {
+            break;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        let msg = &v["message"];
+        if v["type"] == "assistant" && !v["isSidechain"].as_bool().unwrap_or(false) {
+            let u = &msg["usage"];
+            if out.tokens == 0 && u.is_object() {
+                out.tokens = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]
+                    .iter().map(|k| u[k].as_u64().unwrap_or(0)).sum();
+            }
+            if out.last_text.is_empty() {
+                let text: Vec<&str> = msg["content"].as_array().into_iter().flatten()
+                    .filter(|c| c["type"] == "text").filter_map(|c| c["text"].as_str()).collect();
+                out.last_text = text.join("\n");
+            }
+        }
+        let p = &v["payload"];
+        if p["type"] == "token_count" && out.tokens == 0 {
+            let info = &p["info"];
+            let last = &info["last_token_usage"];
+            out.tokens = last["total_tokens"].as_u64()
+                .unwrap_or_else(|| last["input_tokens"].as_u64().unwrap_or(0) + last["output_tokens"].as_u64().unwrap_or(0));
+            out.context_max = info["model_context_window"].as_u64().unwrap_or(0);
+        }
+        if p["type"] == "agent_message" && out.last_text.is_empty() {
+            out.last_text = p["message"].as_str().unwrap_or("").to_string();
+        }
+    }
+    out
+}
+
+/// The final answer for the card: markdown marks dropped, blank lines squeezed, at most
+/// 600 characters (the card shows 2 lines, "Show more" up to about 8).
+fn answer_text(text: &str) -> String {
+    let clean: Vec<String> = text.lines()
+        .map(|l| l.trim().trim_start_matches(['#', '>']).trim().replace("**", "").replace('`', ""))
+        .filter(|l| !l.is_empty()).collect();
+    let all = clean.join("\n");
+    if all.chars().count() > 600 { all.chars().take(599).collect::<String>() + "…" } else { all }
+}
+
+/// Claude's TodoWrite: (finished, all) items in its to-do list.
+fn plan_progress(input: &Value) -> Option<(u32, u32)> {
+    if input["tool_name"] != "TodoWrite" {
+        return None;
+    }
+    let todos = input["tool_input"]["todos"].as_array()?;
+    let done = todos.iter().filter(|t| t["status"] == "completed").count();
+    Some((done as u32, todos.len() as u32))
+}
+
 /// Session key for an agent that sends no session id (Antigravity): one per folder.
 pub fn folder_key(agent: &str, input: &Value) -> String {
     format!("{agent}:{}", input["cwd"].as_str().unwrap_or(""))
 }
 
 /// "C:\\code\\api-server" -> "api-server". Home folder and the desktop app's throwaway
-/// "scratch-…" folders -> "" (the notch shows just the agent's name then).
-fn folder_name(input: &Value) -> String {
-    let cwd = input["cwd"].as_str().unwrap_or("");
-    let name = cwd.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or("");
+/// "scratch-…" folders -> "" (the notch then names the row after your prompt, main.js).
+/// Worktrees the desktop app makes ("…\\api-server\\.claude\\worktrees\\brave-otter" or
+/// "…\\.claude-worktrees\\api-server\\brave-otter") -> the project, "api-server".
+/// Some clients send the folder elsewhere, so also try `workspace.current_dir` /
+/// `workspace_roots[0]` (Antigravity's) when `cwd` is missing.
+pub(crate) fn folder_name(input: &Value) -> String {
+    let cwd = ["cwd", "current_dir"].iter().find_map(|k| input[k].as_str().filter(|c| !c.is_empty()))
+        .or_else(|| input["workspace"]["current_dir"].as_str())
+        .or_else(|| input["workspace_roots"][0].as_str())
+        .unwrap_or("");
+    let parts: Vec<&str> = cwd.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    let name = match parts.iter().rposition(|p| *p == "worktrees" || *p == ".claude-worktrees") {
+        Some(i) if parts[i] == ".claude-worktrees" => parts.get(i + 1).copied(),
+        Some(i) if i >= 2 && parts[i - 1] == ".claude" => Some(parts[i - 2]),
+        _ => parts.last().copied(),
+    }
+    .unwrap_or("");
     let is_home = !cwd.is_empty() && std::path::Path::new(cwd) == crate::usage::home_dir();
     if name.starts_with("scratch-") || is_home { String::new() } else { name.to_string() }
+}
+
+/// Your words without the hidden blocks some clients put in front: drops leading
+/// `<tag …>…</tag>` blocks (e.g. <system-reminder>, <ide_selection>). A slash command
+/// (<command-name>/review</command-name>) is shown as "/review". An unclosed tag at the
+/// start = nothing real left ("").
+pub(crate) fn clean_prompt(text: &str) -> String {
+    let mut rest = text.trim_start();
+    let mut command = "";
+    while rest.starts_with('<') {
+        let name: String = rest[1..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
+        if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            break; // "<3 this" or "< 5": real text
+        }
+        let close = format!("</{name}>");
+        let Some(end) = rest.find(&close) else { return command.to_string() };
+        if name == "command-name" {
+            let inner = &rest[..end];
+            command = inner.rsplit('>').next().unwrap_or("").trim();
+        }
+        rest = rest[end + close.len()..].trim_start();
+    }
+    if rest.is_empty() { command.to_string() } else { rest.to_string() }
 }
 
 /// One short line for the current step, e.g. "Edit hover.rs" (same wording as the
@@ -236,7 +456,7 @@ fn step_text(input: &Value) -> String {
 }
 
 /// First line, at most `max` characters ("…" when cut).
-fn short(text: &str, max: usize) -> String {
+pub(crate) fn short(text: &str, max: usize) -> String {
     let line = text.trim().lines().next().unwrap_or("").trim();
     if line.chars().count() > max {
         line.chars().take(max - 1).collect::<String>() + "…"
@@ -364,9 +584,76 @@ mod tests {
         }
         let s = one(&a);
         assert_eq!(s.step, "Read e.js");
-        assert_eq!(s.steps, vec!["Read b.js", "Read c.js", "Read d.js"]);
+        assert_eq!(s.steps, vec!["Read a.js", "Read b.js", "Read c.js", "Read d.js"]);
         // A new prompt starts a fresh list.
         a.apply(k, "Claude", "UserPromptSubmit", &json!({ "prompt": "again" }), 9000);
         assert!(one(&a).steps.is_empty());
+    }
+
+    #[test]
+    fn agents_prompt_without_hidden_tags() {
+        let wrapped = "<system-reminder>\nYou are in the desktop app.\n</system-reminder>\n<ide_selection a=\"1\">x</ide_selection>  fix the login bug\nmore";
+        assert_eq!(short(&clean_prompt(wrapped), 80), "fix the login bug");
+        assert_eq!(clean_prompt("<system-reminder>only this</system-reminder>"), "");
+        assert_eq!(clean_prompt("<system-reminder>never closed"), "");
+        assert_eq!(clean_prompt("<command-name>/review</command-name>\n<command-message>review</command-message>"), "/review");
+        assert_eq!(clean_prompt("<3 this app"), "<3 this app"); // not a tag
+        // Nothing real left: the card keeps the previous prompt, never shows a tag.
+        let mut a = Agents::default();
+        a.apply("Claude:t", "Claude", "UserPromptSubmit", &json!({ "prompt": "first" }), 1);
+        a.apply("Claude:t", "Claude", "UserPromptSubmit", &json!({ "prompt": "<system-reminder>x</system-reminder>" }), 2);
+        assert_eq!(one(&a).prompt, "first");
+    }
+
+    #[test]
+    fn agents_transcript_tokens_and_answer() {
+        // Claude: cut first line, an older turn, the last assistant line wins.
+        let tail = [
+            "t\":1}",
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"old"}],"usage":{"input_tokens":1}}}"#,
+            r#"{"type":"user","message":{"content":"x"}}"#,
+            r###"{"type":"assistant","message":{"content":[{"type":"text","text":"## Done\nThe **battery** shows `min`."}],"usage":{"input_tokens":200,"cache_creation_input_tokens":1000,"cache_read_input_tokens":60000,"output_tokens":0}}}"###,
+        ].join("\n");
+        let t = transcript_info(&tail);
+        assert_eq!(t.tokens, 61200);
+        assert_eq!(answer_text(&t.last_text), "Done\nThe battery shows min.");
+        // Codex rollout file.
+        let codex = [
+            r#"{"type":"event_msg","payload":{"type":"agent_message","message":"All tests pass."}}"#,
+            r#"{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"total_tokens":42000},"model_context_window":272000}}}"#,
+        ].join("\n");
+        let c = transcript_info(&codex);
+        assert_eq!((c.tokens, c.context_max, c.last_text.as_str()), (42000, 272000, "All tests pass."));
+        // Stop's own answer beats the transcript; a new prompt clears it.
+        let mut a = Agents::default();
+        a.apply("Claude:x", "Claude", "UserPromptSubmit", &json!({ "prompt": "go" }), 1);
+        a.apply("Claude:x", "Claude", "Stop", &json!({ "last_assistant_message": "Fixed it." }), 2);
+        let s = a.map.get_mut("Claude:x").unwrap();
+        apply_transcript(s, &t, true);
+        assert_eq!((s.answer.as_str(), s.tokens), ("Fixed it.", 61200));
+        a.apply("Claude:x", "Claude", "UserPromptSubmit", &json!({ "prompt": "more" }), 3);
+        assert_eq!(one(&a).answer, "");
+    }
+
+    #[test]
+    fn agents_plan_from_todowrite() {
+        let mut a = Agents::default();
+        let todos = json!({ "tool_name": "TodoWrite", "tool_input": { "todos": [
+            { "content": "a", "status": "completed" }, { "content": "b", "status": "in_progress" },
+            { "content": "c", "status": "pending" }] } });
+        a.apply("Claude:p", "Claude", "PreToolUse", &todos, 1);
+        assert_eq!((one(&a).plan_done, one(&a).plan_total), (1, 3));
+    }
+
+    #[test]
+    fn agents_folder_fallbacks() {
+        let f = |v: Value| folder_name(&v);
+        assert_eq!(f(json!({ "cwd": "C:\\code\\api-server\\" })), "api-server");
+        assert_eq!(f(json!({ "cwd": "C:\\code\\api-server\\.claude\\worktrees\\brave-otter" })), "api-server");
+        assert_eq!(f(json!({ "cwd": "/home/me/.claude-worktrees/web/zen-lake" })), "web");
+        assert_eq!(f(json!({ "cwd": "C:\\Users\\me\\scratch-1234" })), "");
+        assert_eq!(f(json!({ "workspace": { "current_dir": "/x/notchy" } })), "notchy");
+        assert_eq!(f(json!({ "cwd": "" , "workspace_roots": ["/y/site"] })), "site");
+        assert_eq!(f(json!({})), "");
     }
 }

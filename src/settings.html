@@ -26,6 +26,7 @@
         <button data-page="media"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Media</button>
         <button data-page="home"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Home</button>
         <button data-page="tabs"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Tabs &amp; tools</button>
+        <button data-page="agents"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 10l3 2-3 2M12 15h5"/></svg>Agents</button>
         <button data-page="shortcuts"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Shortcuts</button>
         <button data-page="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>About</button>
       </nav>
@@ -107,6 +108,29 @@
           <h3>Convert tab</h3>
           <div class="row static"><span><b>Tools shown in the notch</b><small>Pick 4. The others are under "More".</small></span><span class="pick-count" id="pick-count"></span></div>
           <div class="tool-picks" id="tool-picks"></div>
+        </div>
+      </section>
+
+      <!-- ===== Agents (reply from the notch: src-tauri/src/reply.rs + mcp.rs) ===== -->
+      <section class="page" data-page="agents">
+        <h1><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 10l3 2-3 2M12 15h5"/></svg>Agents</h1>
+        <div class="card">
+          <h3>AI agents</h3>
+          <p class="note">Notchy hooks into these agents so they show up live and can ask you in the notch. Turn one off to take Notchy back out of its files (only Notchy's own entries; yours stay). Start a new agent session after a change.</p>
+          <div id="hook-rows"></div>
+          <label class="row"><span><b>Ask me in the notch</b><small>Approval cards (Allow / Deny) in the notch. Off: the agent asks in its own window.</small></span><input type="checkbox" data-key="approvals_in_notch" /></label>
+        </div>
+        <div class="card">
+          <h3>Reply from the notch</h3>
+          <p class="note">Type in the box under an agent's card. While it works, your message reaches it at its next step. When it finishes while you're typing, it waits up to a minute for your Send, then keeps going with your words. Works with Claude Code and Codex (Antigravity can't take replies).</p>
+          <label class="row"><span><b>Wait for a reply</b><small>Keep every finished turn open a little, so you can reply without typing first. The terminal waits too.</small></span>
+            <select data-key="agent_reply_wait" data-number>
+              <option value="0">Off</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option>
+            </select></label>
+          <h3>Questions in the notch</h3>
+          <p class="note">Add Notchy's tools to your agent so it can ask you questions with buttons (ask_user), read what you typed (read_messages) and show its status. Only on this PC. Start a new agent session after adding.</p>
+          <div id="mcp-rows"></div>
+          <div class="row static"><span><b>Tell your agent</b><small id="mcp-paste"></small></span><button class="ghost" id="mcp-copy">Copy</button></div>
         </div>
       </section>
 

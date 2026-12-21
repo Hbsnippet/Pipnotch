@@ -57,7 +57,7 @@ const DEFAULT_SETTINGS = {
   notch_tools: DEFAULT_NOTCH_TOOLS, home_widgets: DEFAULT_HOME_WIDGETS, hidden_tabs: ["phone", "tools", "capture"],
   live_activities: true, lyrics: true, cover_search: false,
   show_wifi: true, show_bluetooth: true, show_recent: true, radio_controls: true,
-  theme: "sorbet", snow: true, companion: "pip", tabs_configured: true,
+  theme: "sorbet", snow: true, companion: "pip", tabs_configured: true, agent_reply_wait: 0,
   shortcuts: { home: "Ctrl+Alt+N", clip: "Ctrl+Alt+V", usage: "Ctrl+Alt+L", timer: "Ctrl+Alt+T",
     media: "Ctrl+Alt+M", tools: "Ctrl+Alt+C", playpause: "Ctrl+Alt+P", snip: "Ctrl+Alt+S" },
 };

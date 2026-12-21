@@ -30,7 +30,7 @@ const SIZES = {
   clip: [530, 244], quick: [460, 232], capture: [460, 164],
   phone: [460, 196],
   usage: [460, 200],
-  agents: [460, 158], // 206 tall while sessions exist (list + live card), see render()
+  agents: [530, 158], // wide block per session; height from agentsHeight() (170/198, +54 open), see render()
   counting: [170, 24],
   approval: [480, 124],
 };
@@ -126,7 +126,10 @@ function stayOpen() {
   return state.staged.length > 0 || state.busy || Date.now() < state.doneUntil;
 }
 function mode() {
-  if (state.approvals.length) return "approval";
+  // While you look at the Agents tab, an approval for the session shown there is answered
+  // in its block (Allow/Deny in the bottom row) instead of the big approval card.
+  const looking = (state.hovering && !state.dismissed) || state.typing;
+  if (state.approvals.length && !(looking && state.tab === "agents" && agentApproval(agentSelected()))) return "approval";
   if ((state.hovering && !state.dismissed) || state.dragging || state.shotBusy || state.typing || stayOpen() || hotkeyOpen()) {
     return state.tab === "media" ? "expanded" : state.tab;
   }
@@ -208,8 +211,8 @@ function render() {
   const setup = usageSetup();
   SIZES.usage[1] = setup ? (setup.length > 1 ? 200 : 158)
     : found ? Math.min(200, 64 + 46 * found) : 200;
-  // Agents tab: list + live card need a fixed 206 px; the empty message fits in 158.
-  SIZES.agents[1] = agentRows().length ? 206 : 158;
+  // Agents tab: one block (+ chips row with several sessions, taller while opened).
+  SIZES.agents[1] = agentsHeight();
   // Media tab grows a little when the song has lyrics (two lines under the player).
   const hasLyrics = !!(lyr.lines?.length && state.settings.lyrics !== false && music()?.duration_ms > 0);
   SIZES.playing[0] = hasLyrics ? LYRIC_WIDTH : 200;
@@ -1195,6 +1198,16 @@ $(".task-add").addEventListener("submit", (e) => {
   $(".task-input").value = "";
   saveTasks();
 });
+// A coding agent added to-dos with Notchy's MCP tool add_tasks (mcp.rs): newest on top,
+// with a short "Claude added 2 to-dos" pop-up.
+listen("add-tasks", ({ titles, agent }) => {
+  if (!titles?.length) return;
+  titles.slice().reverse().forEach((text, i) => tasks.unshift({ id: Date.now() + i, text, done: false }));
+  tasks = tasks.slice(0, 50);
+  saveTasks();
+  state.alert = { text: `${agent || "Agent"} added ${titles.length} to-do${titles.length > 1 ? "s" : ""}`, until: Date.now() + 4000, icon: "✓" };
+  render();
+});
 $(".task-list").addEventListener("click", (e) => {
   const row = e.target.closest(".task");
   if (!row) return;
@@ -1616,7 +1629,11 @@ function escapeHtml(s) {
 // `agents` event whenever a hook arrives; nothing here polls. The only timer is a 1 s
 // tick for the "elapsed" clocks, and it runs only while the tab is open AND an agent
 // is working, so idle CPU stays ~0.
-const agents = { list: [], tick: 0, key: "", sel: "" }; // sel = session shown in the big card
+const agents = { list: [], tick: 0, key: "", sel: "", drafts: {}, shown: "", hint: null, open: {} };
+// open = per session: "steps" (step list) or "more" (whole answer) while opened.
+// sel = session shown in the big card. drafts = what you typed per session (the box is shared).
+// shown = the session the reply box is showing now. hint = short note after Send {text, until}.
+const replyBox = { form: $(".ag-reply"), input: $(".ag-input"), hint: $(".ag-hint"), send: $(".ag-send") }; // reply box (below)
 const AGENT_DONE_TTL = 10 * 60 * 1000; // same as DONE_TTL_MS in agents.rs
 // Rows worth showing: Rust drops old sessions only when the next event comes, so hide
 // "done"/"idle" ones older than 10 min here too.
@@ -1635,71 +1652,260 @@ function agentElapsed(a) {
 }
 const AGENT_LABEL = { working: "Working", waiting: "Needs you", done: "Done", idle: "Ready" };
 
+// "0:42" left until `until` (unix ms), "" when over.
+function agentLeft(until) {
+  const s = Math.ceil((until - Date.now()) / 1000);
+  return s > 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "";
+}
+const agentHeld = (a) => a && a.hold_until > Date.now();
+
+// Which session the big block shows: the one you clicked, else the first that needs you,
+// else the first working one, else the newest.
+function agentSelected(rows = agentRows()) {
+  return rows.find((a) => a.key === agents.sel)
+    || rows.find((a) => a.state === "waiting") || rows.find((a) => a.state === "working") || rows[0];
+}
+// An approval card (approvals.rs) for the session the Agents block shows: its
+// Allow/Always/Deny then sit in the block's bottom row instead of taking over the notch.
+function agentApproval(a) {
+  return a ? state.approvals.find((c) => c.key && c.key === a.key) : null;
+}
+// Agents tab height (styles.css explains the numbers): 158 empty; 170 one session, +28 for
+// the chips row with several; +54 while "Show more" or the steps list is open.
+function agentsHeight() {
+  const rows = agentRows();
+  if (!rows.length) return 158;
+  const sel = agentSelected(rows);
+  return 170 + (rows.length > 1 ? 28 : 0) + (agents.open[sel.key] ? 54 : 0);
+}
+// 61234 -> "61.2K", 1.5e6 -> "1.5M"
+function agentTokens(n) {
+  return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n);
+}
+// How many steps the "≡ 5" button counts: finished ones + the current real step.
+function agentStepCount(a) {
+  return (a.steps || []).length + (["Ready", "Thinking…", "Finished"].includes(a.step) ? 0 : 1);
+}
+
 function renderAgents(m) {
   const showing = m === "agents";
   const rows = agentRows();
   const live = rows.some((a) => a.state === "working" || a.state === "waiting");
   // Small dot on the tab icon while something runs, so you notice from other tabs.
   $(".tabs [data-tab='agents']").classList.toggle("live", live);
-  // The elapsed ticker: on only while it's needed.
-  if (showing && live && !agents.tick) agents.tick = setInterval(render, 1000);
-  if ((!showing || !live) && agents.tick) { clearInterval(agents.tick); agents.tick = 0; }
+  // The 1 s ticker (elapsed clocks, reply countdowns): on only while it's needed.
+  const ticking = live || rows.some(agentHeld) || (agents.hint && agents.hint.until > Date.now());
+  if (showing && ticking && !agents.tick) agents.tick = setInterval(render, 1000);
+  if ((!showing || !ticking) && agents.tick) { clearInterval(agents.tick); agents.tick = 0; }
+  renderAgentMark(m, rows);
   if (!showing) return;
-  // Which session the right card shows: the one you clicked, else the first that needs you,
-  // else the first working one, else the newest.
-  const sel = rows.find((a) => a.key === agents.sel)
-    || rows.find((a) => a.state === "waiting") || rows.find((a) => a.state === "working") || rows[0];
+  const a = agentSelected(rows);
+  const appr = agentApproval(a);
   // Rebuild only when something visible changed (render() runs on every hover/tick). The
   // running time is NOT in the key: rebuilding every second restarted the spinner and the
   // pulsing dots (a visible hitch), so the 1 s tick only rewrites the time text below.
-  const key = JSON.stringify([sel?.key, rows.map((a) => [a.key, a.state, a.step, a.steps, a.prompt, a.folder,
-    a.added, a.removed, a.until])]);
+  const key = JSON.stringify([a?.key, a && agents.open[a.key], appr?.id, rows.map((r) => [r.key, r.state, r.step,
+    r.steps, r.prompt, r.folder, r.added, r.removed, r.until, r.ask?.id, agentHeld(r), r.answer, r.tokens,
+    r.plan_done, r.plan_total])]);
+  renderReplyBox(a);
   if (key === agents.key) {
     const el = $(".ag-elapsed");
-    if (el && sel && sel.state !== "idle") el.textContent = agentElapsed(sel);
+    if (el && a) el.textContent = a.ask ? agentLeft(a.ask.until) : agentElapsed(a);
     return;
   }
   agents.key = key;
   const view = $(".view.agents");
   view.classList.toggle("empty", !rows.length);
   if (!rows.length) {
-    $(".ag-list").innerHTML = "";
-    $(".ag-detail").innerHTML = `<div class="us-empty ag-empty">${buddySvg("none", "us-ghost")}<div>
+    $(".ag-chips").innerHTML = "";
+    $(".ag-empty-box").innerHTML = `<div class="us-empty ag-empty">${buddySvg("none", "us-ghost")}<div>
       <div class="us-name">No agents running</div>
       <div class="us-sub">Start Claude Code, Codex or Antigravity: each session shows up here live.</div></div></div>`;
     return;
   }
-  // Left: one small card per session (click to show it on the right).
-  $(".ag-list").innerHTML = rows.map((a) => `<button class="ag-item${a === sel ? " on" : ""}"
-      data-key="${escapeHtml(a.key)}" data-state="${a.state}" title="${escapeHtml(a.agent + " · " + (a.prompt || a.folder))}">
-      <b>${escapeHtml(a.folder || a.agent)}</b>
-      <span><span class="ag-dot"></span>${escapeHtml(a.agent)} · ${(AGENT_LABEL[a.state] || "").toLowerCase()}</span>
-    </button>`).join("");
-  // Right: the live card. Earlier steps are ticked off, the current one spins (or asks).
-  const a = sel;
-  const lines = a.added || a.removed ? `<span class="ag-lines">+${a.added} −${a.removed}</span>` : "";
-  const time = a.state === "idle" ? "" : ` · <span class="ag-elapsed">${agentElapsed(a)}</span>`;
+  // Several sessions: small chips to pick one (needs-you first, Rust sorts them).
+  $(".ag-chips").innerHTML = rows.length < 2 ? "" : rows.map((r) => `<button class="ag-chip${r === a ? " on" : ""}"
+      data-key="${escapeHtml(r.key)}" data-state="${r.state}" title="${escapeHtml(r.agent + " · " + (r.prompt || r.folder) + " · " + AGENT_LABEL[r.state])}">
+      <span class="ag-dot"></span><span>${escapeHtml(agentName(r))}</span></button>`).join("");
+
+  const card = $(".ag-card");
+  const open = agents.open[a.key] || "";
+  card.dataset.state = appr || a.ask ? "waiting" : a.state;
+  card.toggleAttribute("data-open", !!open);
+  card.toggleAttribute("data-held", agentHeld(a));
+  // Row 1: buddy + agent + state dot + your prompt (accent); muted numbers on the right.
+  const count = agentStepCount(a);
+  const tokTip = a.context_max ? `${Math.round((100 * a.tokens) / a.context_max)}% of the ${agentTokens(a.context_max)} context`
+    : "How much the conversation holds now";
+  const meta = [
+    a.added || a.removed ? `<span title="Lines added / removed"><span class="ag-add">+${a.added}</span> <span class="ag-del">−${a.removed}</span></span>` : "",
+    a.tokens ? `<span title="${tokTip}">${agentTokens(a.tokens)} tokens</span>` : "",
+    a.plan_total ? `<span title="To-do list: done / all">Plan ${a.plan_done}/${a.plan_total}</span>` : "",
+    count ? `<button class="ag-steps-btn${open === "steps" ? " on" : ""}" data-open="steps" title="Steps in this turn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>${count}<span aria-hidden="true">${open === "steps" ? "⌃" : "⌄"}</span></button>` : "",
+  ].join("");
+  const title = a.prompt || a.folder || a.agent;
+  $(".ag-head").innerHTML = `${buddySvg(a.agent.toLowerCase(), "ag-buddy")}
+    <span class="ag-who">${escapeHtml(a.agent)}</span><span class="ag-dot" title="${AGENT_LABEL[a.state] || ""}"></span>
+    <span class="ag-title" title="${escapeHtml(title + (a.folder ? " · " + a.folder : ""))}">${escapeHtml(title)}</span>
+    <span class="ag-meta">${meta}</span>`;
+
+  // Row 2: steps list (opened) / question / current step (working) / final answer (done).
   const nowIcon = { working: `<span class="ag-spin"></span>`, waiting: `<span class="ag-ask">!</span>`,
     done: `<span class="ag-ok"></span>`, idle: `<span class="ag-dot"></span>` }[a.state] || "";
-  const nowText = a.state === "waiting" ? `Needs you: ${a.step}` : a.step;
-  $(".ag-detail").innerHTML = `<div class="ag-card" data-state="${a.state}">
-      <div class="ag-top">
-        <div class="ag-head">
-          <div class="ag-label">${escapeHtml(a.agent)}${time}</div>
-          <div class="ag-prompt">${escapeHtml(a.prompt ? `“${a.prompt}”` : a.folder || a.agent)}</div>
-        </div>${lines}
-      </div>
-      <ul class="ag-steps">
-        ${(a.steps || []).map((t) => `<li><span class="ag-ok"></span><span>${escapeHtml(t)}</span></li>`).join("")}
-        <li class="now">${nowIcon}<span>${escapeHtml(nowText)}</span></li>
-      </ul>
-    </div>`;
+  const time = a.state === "idle" ? "" : `<span class="ag-elapsed">${a.ask ? agentLeft(a.ask.until) : agentElapsed(a)}</span>`;
+  let body;
+  if (open === "steps") {
+    body = `<ul class="ag-steps">${(a.steps || []).map((t) => `<li><span class="ag-ok"></span><span>${escapeHtml(t)}</span></li>`).join("")}
+      ${count > (a.steps || []).length ? `<li class="now">${nowIcon}<span>${escapeHtml(a.step)}</span></li>` : ""}</ul>`;
+  } else if (a.ask) {
+    body = `<p class="ag-q">${escapeHtml(a.ask.question)}</p>`;
+  } else if (appr) {
+    body = `<div class="ag-now"><span class="ag-ask">!</span><span>Allow: ${escapeHtml(appr.summary)}</span>${time}</div>`;
+  } else if (a.state === "done" && a.answer) {
+    // "Show more" only when the answer won't fit in 2 lines (rough: ~95 characters a line).
+    const long = a.answer.length > 170 || a.answer.split("\n").length > 2;
+    body = `<p class="ag-answer">${escapeHtml(a.answer)}</p>${long ? `<button class="ag-more" data-open="more">${open ? "Show less" : "Show more"}</button>` : ""}`;
+  } else {
+    const nowText = a.state === "waiting" ? `Needs you: ${a.step}` : a.step;
+    body = `<div class="ag-now">${nowIcon}<span>${escapeHtml(nowText)}</span>${time}</div>`;
+  }
+  $(".ag-body").innerHTML = body;
+
+  // Row 3 (left of the reply box): Allow/Always/Deny for an approval, or quick answers.
+  $(".ag-btns").innerHTML = appr
+    ? `<button class="ag-dec deny" data-dec="deny" data-id="${appr.id}">Deny</button>
+       ${appr.can_always ? `<button class="ag-dec" data-dec="always" data-id="${appr.id}">Always</button>` : ""}
+       <button class="ag-dec allow" data-dec="allow" data-id="${appr.id}">Allow</button>`
+    : a.ask ? a.ask.options.map((o) => `<button class="ag-opt" data-id="${a.ask.id}" title="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join("")
+    : "";
 }
-// Click a session on the left to show it in the big card.
-$(".ag-list").addEventListener("click", (e) => {
-  const item = e.target.closest(".ag-item");
+// Closed notch: the busy agent's buddy beside the pill (pulsing dot = working, "!" = needs
+// you). Only rebuilt when the agent or its state changes; hidden while the notch is open.
+function renderAgentMark(m, rows) {
+  const busy = rows.find((a) => a.state === "waiting") || rows.find((a) => a.state === "working");
+  const small = SIZES[m][1] < 60 && !["alert", "charge"].includes(m);
+  const el = $(".agent-pill");
+  el.classList.toggle("show", !!busy && small);
+  if (!busy || !small) return;
+  el.style.setProperty("--x", SIZES[m][0] / 2 + 6 + "px");
+  const k = busy.agent + busy.state;
+  if (el.dataset.k === k) return;
+  el.dataset.k = k;
+  el.innerHTML = buddySvg(busy.agent.toLowerCase(), "ag-buddy")
+    + (busy.state === "waiting" ? `<span class="ag-ask">!</span>` : `<span class="ag-dot"></span>`);
+}
+// Click a chip to show that session in the big block.
+$(".ag-chips").addEventListener("click", (e) => {
+  const item = e.target.closest(".ag-chip");
   if (!item) return;
   agents.sel = item.dataset.key;
+  render();
+});
+// "≡ 5 ⌄" (steps list) and "Show more": open/close, one at a time per session.
+$(".ag-card").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-open]");
+  if (!b || b === e.currentTarget) return;
+  const k = agentSelected()?.key;
+  if (!k) return;
+  agents.open[k] = agents.open[k] === b.dataset.open ? "" : b.dataset.open;
+  render();
+});
+
+// Row name: the folder, else the first words of your prompt (desktop-app chats have no
+// project folder), else just the agent.
+function agentName(a) {
+  if (a.folder) return a.folder;
+  const words = (a.prompt || "").split(/\s+/).filter(Boolean).slice(0, 4).join(" ");
+  return words || a.agent;
+}
+
+// ---------- Reply from the notch (src-tauri/src/reply.rs) ----------
+// One box under the card, for the chosen session. Where your text goes:
+// - it asked you (ask_user card): your answer;
+// - its finished turn is held open (countdown): it keeps going with your text;
+// - it's working: queued, it gets it at its next step (or when it stops);
+// - it already finished: too late (box off), unless Settings → Agents → "Wait for a reply".
+// Typing makes the notch take the keyboard only while the box is used (startTyping), and
+// tells Rust you're drafting, so a turn ending right then waits up to 60 s for your Send.
+function replyMode(a) {
+  if (!a) return "off";
+  if (a.agent === "Antigravity") return "agy";
+  if (a.ask) return "ask";
+  if (agentHeld(a)) return "held";
+  if (a.state === "working" || a.state === "waiting") return "busy";
+  return "late";
+}
+function renderReplyBox(a) {
+  const { form, input, hint, send } = replyBox;
+  const key = a?.key || "";
+  if (key !== agents.shown) {
+    // Other session chosen: keep each one's draft.
+    if (agents.shown) agents.drafts[agents.shown] = input.value;
+    input.value = agents.drafts[key] || "";
+    agents.shown = key;
+  }
+  const mode = replyMode(a);
+  const who = a?.agent || "the agent";
+  input.placeholder = {
+    ask: "Type your answer…", held: `Reply to keep ${who} going…`, busy: `Message ${who}…`,
+    agy: "Reply in Antigravity", late: `${who} finished · reply in its window`, off: "",
+  }[mode];
+  const off = mode === "agy" || mode === "late" || mode === "off";
+  input.disabled = off && !input.value;
+  send.disabled = off || !input.value.trim();
+  form.classList.toggle("live", mode === "held" || mode === "ask");
+  const note = agents.hint && agents.hint.until > Date.now() ? agents.hint.text : "";
+  hint.textContent = note
+    || (mode === "held" ? agentLeft(a.hold_until)
+    : mode === "busy" && a.queued?.length ? `${a.queued.length} to send`
+    : "");
+}
+function replyFlash(text) {
+  agents.hint = { text, until: Date.now() + 2500 };
+  render();
+}
+replyBox.input.addEventListener("pointerdown", () => {
+  startTyping(replyBox.input);
+  if (agents.shown) invoke("agent_drafting", { key: agents.shown, on: true });
+});
+replyBox.input.addEventListener("input", () => {
+  agents.drafts[agents.shown] = replyBox.input.value;
+  replyBox.send.disabled = !replyBox.input.value.trim() || ["agy", "late", "off"].includes(replyMode(agents.list.find((a) => a.key === agents.shown)));
+});
+replyBox.input.addEventListener("keydown", (e) => { if (e.key === "Escape") replyBox.input.blur(); });
+replyBox.input.addEventListener("blur", () => {
+  stopTyping();
+  // Left empty = not replying: a turn held for you can stop now. With text we keep the
+  // hold (you may come back to press Send); it still ends by itself after 60 s.
+  if (agents.shown && !replyBox.input.value.trim()) invoke("agent_drafting", { key: agents.shown, on: false });
+});
+// Pressing Send must not take the focus away first (that would end a held turn).
+replyBox.send.addEventListener("pointerdown", (e) => e.preventDefault());
+replyBox.form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const key = agents.shown, text = replyBox.input.value.trim();
+  if (!key || !text) return;
+  const sent = tauri ? await invoke("agent_send", { key, text }) : "queued";
+  if (sent === "late") { replyFlash("Too late"); return; }
+  replyBox.input.value = "";
+  agents.drafts[key] = "";
+  invoke("agent_drafting", { key, on: false });
+  replyFlash({ sent: "Sent", answered: "Answered", queued: "Next step" }[sent] || "Sent");
+});
+// Quick answers on an ask_user card, and Allow/Always/Deny for an approval.
+$(".ag-btns").addEventListener("click", (e) => {
+  const b = e.target.closest(".ag-opt");
+  if (b) {
+    invoke("agent_answer", { id: Number(b.dataset.id), text: b.textContent });
+    replyFlash("Answered");
+    return;
+  }
+  const d = e.target.closest(".ag-dec");
+  if (!d) return;
+  const id = Number(d.dataset.id);
+  state.approvals = state.approvals.filter((c) => c.id !== id);
+  invoke("resolve_approval", { id, decision: d.dataset.dec });
   render();
 });
 
@@ -1802,17 +2008,49 @@ if (!tauri && demo) {
         meters: [{ label: "5h", kind: "time", tokens: 0 }, { label: "week", pct: 40, real: false, tokens: 6.5e5 }] },
     ] };
   }
-  if (demo === "agents") {
+  // Agents demos: agents (working, 3 sessions), agents-needs (approval in the block),
+  // agents-done (final answer, 1 session), agents-more (answer opened), agents-steps
+  // (step list opened), agents-reply (ask_user question), agents-held (reply to a held turn).
+  if (demo.startsWith("agents") && demo !== "agents-empty") {
     const t = Date.now();
-    agents.list = [
-      { key: "Claude:1", agent: "Claude", folder: "notchy", prompt: "Show minutes left on the battery widget", step: "Edit hover.rs",
-        steps: ["Read main.js", "Read system.rs"],
-        state: "working", since: t - 754000, until: 0, updated: t, added: 128, removed: 14 },
-      { key: "Codex:2", agent: "Codex", folder: "api-server", prompt: "", step: "Run: cargo test --workspace", steps: ["Edit lib.rs"],
-        state: "waiting", since: t - 95000, until: 0, updated: t, added: 0, removed: 0 },
-      { key: "Claude:3", agent: "Claude", folder: "website", prompt: "Fix the pricing page layout", step: "Finished", steps: ["Read pricing.html", "Edit pricing.css"],
-        state: "done", since: t - 400000, until: t - 120000, updated: t - 120000, added: 42, removed: 9 },
-    ];
+    const base = { steps: [], until: 0, updated: t, added: 0, removed: 0, queued: [], hold_until: 0, ask: null,
+      answer: "", tokens: 0, context_max: 0, plan_done: 0, plan_total: 0 };
+    const answer = "The battery widget now shows minutes left beside the level, and its tests pass.\n" +
+      "I also moved the time maths into system.rs so the tray tooltip can use it.\n" +
+      "Nothing else changed; run cargo test to see the 3 new tests.";
+    const claude = { ...base, key: "Claude:1", agent: "Claude", folder: "notchy", prompt: "Show minutes left on the battery widget",
+      step: "Edit hover.rs", steps: ["Read main.js", "Read system.rs", "Edit system.rs", "Run: cargo test"],
+      state: "working", since: t - 754000, added: 12, removed: 3, tokens: 61200, plan_done: 2, plan_total: 3 };
+    const codex = { ...base, key: "Codex:2", agent: "Codex", folder: "api-server", prompt: "Make the login tests pass",
+      step: "Run: cargo test --workspace", steps: ["Edit auth.rs"], state: "waiting", since: t - 95000,
+      tokens: 42000, context_max: 272000, added: 18, removed: 4 };
+    const site = { ...base, key: "Claude:3", agent: "Claude", folder: "website", prompt: "Fix the pricing page layout",
+      step: "Finished", steps: ["Read pricing.html", "Edit pricing.css"], state: "done", since: t - 400000,
+      until: t - 120000, updated: t - 120000, added: 42, removed: 9, tokens: 23800, answer: "The pricing cards now wrap on small screens." };
+    if (demo === "agents") { agents.list = [claude, codex, site]; agents.sel = "Claude:1"; }
+    if (demo === "agents-pill") { agents.list = [claude]; state.hovering = false; }
+    if (demo === "agents-needs") {
+      agents.list = [codex, claude];
+      state.approvals = [{ id: 7, key: "Codex:2", agent: "Codex", project: "api-server", tool: "Bash",
+        summary: "Run: cargo test --workspace", can_always: true }];
+    }
+    if (["agents-done", "agents-more", "agents-steps"].includes(demo)) {
+      agents.list = [{ ...claude, state: "done", step: "Finished", steps: [...claude.steps, "Edit hover.rs"], until: t - 5000,
+        plan_done: 3, answer }];
+      if (demo !== "agents-done") agents.open["Claude:1"] = demo === "agents-more" ? "more" : "steps";
+    }
+    if (demo === "agents-reply" || demo === "agents-held") {
+      agents.list = [
+        { ...claude, state: "waiting", step: "Thinking…", since: t - 312000,
+          ask: { id: 1, question: "Should the reply box also show on the small pill when a turn finishes?",
+            options: ["Yes, show it", "No, tab only", "Ask me later"], until: t + 97000 } },
+        { ...codex, step: "Finished", steps: ["Edit auth.rs", "Run: cargo test"], state: "done", until: t - 3000,
+          hold_until: t + 42000, answer: "All 14 login tests pass now. The expired-token case returns 401." },
+        { ...site, key: "Claude:3", folder: "", prompt: "Summarise yesterday's meeting notes", step: "Read notes.md",
+          state: "working", since: t - 41000, until: 0, queued: ["Keep it under 10 lines"], answer: "" },
+      ];
+      if (demo === "agents-held") { agents.sel = "Codex:2"; agents.drafts["Codex:2"] = "Now add a test for the expired token"; }
+    }
   }
   if (demo === "counting" || demo === "counting-both") {
     clocks.timer = { running: true, setMs: 1500000, leftMs: 0, endAt: Date.now() + 754000 };

@@ -129,5 +129,7 @@
   background: var(--card-system); box-shadow: none;
 }
 
-/* Agents live card: "needs you" text stays ink on pastel (warn yellow is unreadable there). */
-[data-theme="sorbet"] .ag-card[data-state="waiting"] li.now { color: var(--ink); }
+/* Agents card: "needs you" text and the red "−3" stay ink on pastel (warn yellow / danger
+   are unreadable there); the title uses the ink accent (--a1 inside the card). */
+[data-theme="sorbet"] .ag-card[data-state="waiting"] .ag-now,
+[data-theme="sorbet"] .ag-card :is(.ag-del, .ag-dec.deny) { color: var(--ink-2); }
