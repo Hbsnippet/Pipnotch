@@ -1,11 +1,13 @@
 //! "Connect Claude": a one-time sign-in when the automatic ways don't work
 //! (the desktop app keeps its cookie file locked, or the login expired).
 //!
-//! 1. BEST: Claude Code is installed → run its own `claude auth login` (cli_login.rs).
+//! 1. BEST: Claude Code is on this PC (even off PATH, cli_login::find) → run its own
+//!    `claude auth login` (cli_login.rs).
 //!    That opens your NORMAL browser (Google sign-in works there), Claude Code saves
 //!    `.credentials.json`, and claude_login.rs (source 2) reads it. Nothing to type.
-//! 2. FALLBACK (no Claude Code): the small in-app window below. Email + code works;
-//!    Google refuses sign-in inside app windows (Google's rule, not ours).
+//! 2. No Claude Code: the usage tab says so and offers "Get Claude Code" (browser) or,
+//!    by hand, the small in-app window below. Email + code works there; Google refuses
+//!    sign-in inside app windows (Google's rule, not ours).
 //!
 //! In the fallback, clicking "Connect Claude" opens a small window at claude.ai.
 //! You sign in once; we read the `sessionKey` cookie straight from that window (Tauri's
@@ -15,37 +17,47 @@
 
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
-/// Open the sign-in window (or focus it if already open) and watch for the login.
+/// "Connect" for Claude. If Claude Code is anywhere on this PC (cli_login::find also looks
+/// outside PATH), run its own `claude auth login` → your normal browser.
+/// Returns "browser", or "nocli" when Claude Code isn't found: the usage tab then explains
+/// that live limits come from Claude Code's login and offers "Get Claude Code" or the
+/// email sign-in window (`claude_connect_window`). We no longer open that window on our
+/// own: people expected their browser, and Google sign-in can't work in it.
 ///
-/// MUST be `async`: on Windows, building a window inside a sync command deadlocks
-/// (Tauri/WebView2) and leaves a frozen white window.
-/// Returns "browser" (Claude Code's sign-in opened in your browser) or "window" (the
-/// in-app fallback window), so the button can say where to look.
+/// MUST be `async`: commands that start windows/processes must not block the UI thread.
 #[tauri::command]
 pub async fn claude_connect(app: AppHandle) -> Result<String, String> {
-    if crate::cli_login::installed("claude") {
-        connect_with_claude_code(app)?;
-        return Ok("browser".into());
+    match crate::cli_login::find("claude") {
+        Some(exe) => {
+            connect_with_claude_code(app, &exe)?;
+            Ok("browser".into())
+        }
+        None => Ok("nocli".into()),
     }
-    open_window(app);
+}
+
+/// The in-app email sign-in window (picked by hand on the "Claude Code not found" message).
+/// MUST be `async`: on Windows, building a window inside a sync command deadlocks
+/// (Tauri/WebView2) and leaves a frozen white window.
+#[tauri::command]
+pub async fn claude_connect_window(app: AppHandle) -> Result<String, String> {
+    open_window(app)?;
     Ok("window".into())
 }
 
-/// Runs `claude auth login` in a console. We watch Claude Code's login file
-/// (CLAUDE_CONFIG_DIR or ~/.claude, `.credentials.json`) and fetch the limits when it changes.
-fn connect_with_claude_code(app: AppHandle) -> Result<(), String> {
-    use crate::cli_login;
+/// Runs `claude auth login --claudeai` (subscription login, skips the "which account
+/// type" question) in a console. We watch Claude Code's login file (CLAUDE_CONFIG_DIR or
+/// ~/.claude, `.credentials.json`) and fetch the limits when it changes.
+fn connect_with_claude_code(app: AppHandle, exe: &std::path::Path) -> Result<(), String> {
     let dir = crate::usage::claude_dir(&crate::usage::home_dir());
     let creds = dir.join(".credentials.json");
-    let before = cli_login::changed_at(&creds);
-    cli_login::start_in_console("Connect Claude", "claude auth login")?;
-    cli_login::watch(app, "claude", creds, before, move || {
+    crate::claude_desktop::note(&format!("connect: running {} auth login", exe.display()));
+    crate::cli_login::start(app, "claude", "Connect Claude", exe, "auth login --claudeai", creds, move || {
         // Ask right away (clear the 2/10-minute wait).
         crate::claude_login::force_soon();
         let got = crate::claude_login::refresh(&dir, crate::usage::now());
         matches!(got, crate::claude_login::Login::Ok | crate::claude_login::Login::Desktop)
-    });
-    Ok(())
+    })
 }
 
 /// Where the fallback window goes: centred left-right, but BELOW the notch's area
@@ -62,11 +74,12 @@ fn window_spot(screen_w: f64, screen_h: f64) -> (f64, f64, f64, f64) {
     (x, y, w, h)
 }
 
-/// The in-app sign-in window (only when Claude Code isn't installed).
-fn open_window(app: AppHandle) {
+/// The in-app sign-in window (only when Claude Code isn't installed, picked by hand).
+/// Err = the window couldn't be made (e.g. WebView2 broken): the usage tab shows it.
+fn open_window(app: AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("claude-login") {
         crate::guard::bring_to_front(&w);
-        return;
+        return Ok(());
     }
     let screen = app
         .primary_monitor()
@@ -104,7 +117,7 @@ fn open_window(app: AppHandle) {
         Ok(w) => w,
         Err(e) => {
             crate::claude_desktop::note(&format!("connect: can't open window ({e})"));
-            return;
+            return Err(format!("Couldn't open the sign-in window ({e})"));
         }
     };
     crate::guard::bring_to_front(&win);
@@ -150,6 +163,7 @@ fn open_window(app: AppHandle) {
         }
         let _ = win.close();
     });
+    Ok(())
 }
 
 /// A small line at the bottom of claude.ai's login page. Email sign-in sends a link AND a

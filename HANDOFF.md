@@ -35,6 +35,61 @@ Goal: Codex shows live status even if the user never approves hooks in a termina
   post steps both ways (hook steps + post_status lines on the same card): fine, watch for noise.
 
 
+_Last updated 2026-12-21 (branch `claude/login-fix`, based on main; NOT merged)_
+
+## Claude "Connect" didn't open the browser on Windows 10 (2026-12-21, branch `claude/login-fix`, NOT merged)
+Root causes (cli_login.rs / claude_connect.rs):
+1. Notchy only looked for `claude` on ITS OWN PATH (`where claude`). The Claude row only shows when
+   `~/.claude/projects` exists, so Claude Code WAS used on that PC, just not findable: native
+   installer's `~/.local/bin` added to PATH after Notchy started, npm `%APPDATA%\npm`, or only the copy
+   inside VS Code/Cursor or the Claude app. → Notchy thought "not installed" and opened its in-app
+   claude.ai window instead of the browser (and Google sign-in can't work there).
+2. If that window failed to build (WebView2 trouble), the error was only logged: button said
+   "Sign in there…" and nothing appeared. No end state for a failed/closed console either.
+Fix:
+- `cli_login::find(exe)`: own PATH → registry user+system PATH (`reg query`, %VARS% expanded) →
+  `~/.local/bin`, `%APPDATA%\npm`, WinGet Links, pnpm, `~/.claude/local`, scoop, bun, `~/.npm-global/bin`
+  → (claude only) newest `~/.vscode|.vscode-insiders|.cursor|.windsurf/extensions/anthropic.claude-code-*/
+  resources/native-binary/claude.exe`. `.exe` before `.cmd`. `on_path` = old `where` check.
+- `cli_login::start`: runs `"<full path>" auth login --claudeai` (Claude; checked `claude auth login
+  --help` on 2.1.353) / `login` (Codex) in a NEW visible console (CREATE_NEW_CONSOLE, `cmd /s /c`
+  raw line, PATH = ours + registry + tool folder so npm shims find node). On failure the console
+  stays open (pause) and exits 1. Watch thread ends in `account-connected` OR `account-connect-failed`
+  {who, text} (console closed early / failed / 10 min timeout).
+- Desktop-app-only users (owner + friend: Claude/Codex from the Microsoft Store, NO CLI). Docs
+  (code.claude.com/docs/en/setup): "the Desktop app also writes to ~/.claude/", so the usage numbers
+  already show with no login. Live % needs a login:
+  1. `find` also looks for the Code tab's own claude.exe in `%APPDATA%\Claude\claude-code\<ver>\` and
+     `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude-code\<ver>\`. GUESSED path, not
+     documented. If it's there, Connect = browser sign-in as above.
+  2. Otherwise `claude_connect`/`codex_connect` return "nocli" (no console). The tab shows "Sign in to the
+     Claude app first" + **Open Claude app** (`cli_login::app_login` → PowerShell `Get-StartApps` app id →
+     `explorer shell:AppsFolder\<id>`; not found → claude.ai in the browser) + **Email sign-in** (old in-app
+     window, `claude_connect_window`, now returns errors). Codex: **Open Codex app** (else chatgpt.com/codex).
+     Then it re-checks the login every 3 s for 5 min (claude_desktop.rs cookie / ~/.codex/auth.json).
+  3. login "locked" (the Claude app keeps its cookie file locked while running): "Quit the Claude app
+     once, then Check again" + **Check again** (`app_login` open=false).
+  NOT verified: whether the Codex Store app writes ~/.codex/auth.json (the openai docs host was blocked
+  here). If it does, Codex is live with no click at all.
+- Usage tab keeps the state per account (`usage.conn`): Waiting… / Get… / Open window / Try again,
+  failure also as a notch alert. Demo `?demo=usage-nocli`, picture `design/usage-nocli.png`.
+- Note: if Claude Code's browser doesn't open, its console shows a link; signing in there shows a code
+  to PASTE into the black window (that's Claude Code's own manual flow).
+Checks here: cargo test --lib 83 pass (new `cli_login_*`), Windows cargo check+clippy clean, Linux
+clippy no new warnings, themes.py + motion.py pass, usage/usage-empty/usage-new/usage-setup/
+usage-connect/usage-nocli + Settings × 3 themes: no JS errors. NOT tested here: real Windows run.
+Owner test (Windows):
+- PC WITH Claude Code (best: one where `claude` works only in a new terminal, or installed after Notchy
+  started): AI usage tab → Connect → black "Connect Claude" window + browser open → sign in →
+  notch says "Claude connected · live limits on". Close the black window early → row says
+  "…closed before you finished" + Try again.
+- PC with ONLY the Claude Store app (owner/friend): AI usage → Connect → either the browser sign-in
+  (if Notchy found the app's own claude.exe) or "Sign in to the Claude app first" + Open Claude app →
+  app opens → if signed in, within ~5 s "Claude connected". If it says "Quit the Claude app once":
+  tray → Quit Claude → Check again → connected → reopen Claude. Same with Codex (Open Codex app).
+  Please send back: which of these happened, and the path of any claude.exe under
+  %LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude (so we can confirm the guess).
+
 ## Codex one-click approve (2026-12-21, branch `claude/codex-connect`, NOT merged)
 Problem: Codex skips Notchy's hooks until approved once in Codex's own review screen.
 Research (openai/codex source): that screen is in the Codex TERMINAL app (tui

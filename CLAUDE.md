@@ -73,8 +73,10 @@ black pill is drawn and clickable.
   Test: `cargo test --release pdf` (set `NOTCHY_TEST_OUT=dir` to keep the files).
 
 - `cli_login.rs`: "Connect" buttons (usage tab) run the tool's own login (`claude auth login` /
-  `codex login`) in a console → normal browser; watches the login file, emits `account-connected`.
-  `claude_connect.rs` falls back to an in-app claude.ai window only without Claude Code.
+  `codex login`) in a console → normal browser; `find` looks beyond PATH (registry PATH, ~/.local/bin,
+  npm, editor extensions, the Claude app's own copy); emits `account-connected` / `account-connect-failed`.
+  Not found → "nocli": tab offers Open Claude/Codex app (`app_login`: opens the desktop app, polls its
+  login 5 min) / Email sign-in (`claude_connect_window`, in-app window, claude_connect.rs).
 - `clip.rs`: clipboard history thread (text, memory only) + `write_text`/`write_image` (arboard).
 - `shot.rs`: screenshots (GDI full screen → Pictures\Screenshots, or Windows snip overlay).
 - `phone.rs` + `phone.html`: LAN server on `0.0.0.0:47822` (random secret in the URL), QR code;
@@ -116,7 +118,7 @@ black pill is drawn and clickable.
 - Linux run (headless): needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`,
   then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
   `curl http://127.0.0.1:47821/health`.
-- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|alert-long|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|counting-both|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|agents|agents-empty|agents-needs|agents-done|agents-more|agents-steps|agents-reply|agents-held|agents-pill|approval-agy|approval-edits|agents-wake|agents-chip|agents-question|agents-question-ro`
+- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|alert-long|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|counting-both|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|usage-nocli|agents|agents-empty|agents-needs|agents-done|agents-more|agents-steps|agents-reply|agents-held|agents-pill|approval-agy|approval-edits|agents-wake|agents-chip|agents-question|agents-question-ro`
   in Playwright/Chromium and screenshot it. Add `&theme=frost|champagne|sorbet` (default sorbet) for a theme.
 - Colours: only from variables. `src/theme.css` = shared defaults/helpers + bundled fonts; one file
   per theme in `src/themes/` (sorbet = default, frost, champagne), list in `src/themes/index.js`,

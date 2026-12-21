@@ -1338,7 +1338,10 @@ renderTasks();
 // week_tokens, week_cost, last_active }] }. We ask when the tab is showing
 // and the numbers are more than a minute old.
 // `again`: fresh Claude limits arrived while a read was still running; read once more after it.
-const usage = { data: null, at: 0, loading: false, again: false, drawnAt: -1, drewAt: 0 };
+const usage = { data: null, at: 0, loading: false, again: false, drawnAt: -1, drewAt: 0,
+  // Per account ("claude"/"codex"): what the last Connect click is doing, so a redraw
+  // keeps it. {kind: "wait"|"nocli"|"window"|"failed", text}. Cleared when the sign-in works.
+  conn: {} };
 setInterval(() => lastMode === "usage" && render(), 30000); // keep "resets in" fresh
 
 function loadUsage() {
@@ -1424,12 +1427,23 @@ listen("claude-limits", () => {
 // say so in the notch, so you know it worked without opening the tab.
 // Payload {who: "claude"|"codex", ok: true when the live limits came through}.
 listen("account-connected", (p) => {
+  if (p && p.who) delete usage.conn[p.who];
   usage.at = 0;
   loadUsage();
   const name = p && p.who === "codex" ? "Codex" : "Claude";
   state.alert = p && p.ok
     ? { text: `${name} connected · live limits on`, until: Date.now() + 4000, icon: "✓" }
     : { text: `${name} signed in · couldn't read limits yet`, until: Date.now() + 4000, icon: "!" };
+  render();
+});
+
+// A sign-in did NOT work (console closed, failed or timed out; cli_login.rs). Show why on
+// the account's row with a "Try again" button, and briefly in the notch.
+listen("account-connect-failed", (p) => {
+  if (!p || !p.who) return;
+  usage.conn[p.who] = { kind: "failed", text: p.text || "Sign-in didn't finish" };
+  usage.drawnAt = -1;
+  state.alert = { text: p.text || "Sign-in didn't finish", until: Date.now() + 5000, icon: "!" };
   render();
 });
 
@@ -1476,6 +1490,7 @@ function usageNeedsDot() {
 // What the status line under an account says on the setup screen.
 function connText(t, st, d) {
   if (st === "live") return "Connected · live %";
+  if (usage.conn[t.id]) return usage.conn[t.id].text;
   if (st === "checking") return "Checking automatically…";
   if (st === "offline") return "Couldn't reach OpenAI · will retry";
   if (t.id === "claude") return { locked: "Couldn't read the Claude app login", expired: "Login expired",
@@ -1484,6 +1499,25 @@ function connText(t, st, d) {
 }
 function connButton(t, st, d) {
   if (st !== "connect") return "";
+  // After a click: waiting, "tool not found" (Get it / email window) or "Try again".
+  const c = usage.conn[t.id];
+  const name = t.id === "claude" ? "Claude Code" : "Codex";
+  if (c && c.kind === "wait") return `<button class="us-link" disabled title="${escapeHtml(c.text)}">Waiting…</button>`;
+  if (c && c.kind === "nocli") {
+    // No command-line tool (usual for Microsoft Store installs): Notchy reads the DESKTOP
+    // app's own login instead. "locked" = the Claude app holds its login file while it
+    // runs: quitting it once lets Notchy read it (then it stays remembered).
+    const appName = t.id === "claude" ? "Claude" : "Codex";
+    if (t.id === "claude" && d.login === "locked")
+      return `<button class="us-link" data-app="claude" data-open="0" title="Quit the Claude app (tray icon → Quit), then click. You can reopen it right after.">Check again</button>`;
+    // Claude only: Notchy's own small email sign-in window as a 2nd way.
+    const email = t.id === "claude"
+      ? `<button class="us-link alt" data-email title="Sign in with email + code in a small Notchy window (Google won't work there)">Email sign-in</button>` : "";
+    return `<button class="us-link" data-app="${t.id}" data-open="1" title="Opens the ${appName} app: sign in there, Notchy picks it up">Open ${appName} app</button>${email}`;
+  }
+  // Email window open: clicking again brings it back (or reopens it if you closed it).
+  if (c && c.kind === "window") return `<button class="us-link alt" data-email title="${escapeHtml(c.text)}">Open window</button>`;
+  if (c && c.kind === "failed") return `<button class="us-link" data-connect="${t.id}" title="${escapeHtml(c.text)}">Try again</button>`;
   const again = (t.id === "claude" && d.login === "expired") || (t.id === "codex" && d.codex_login === "expired");
   // Claude: Claude Code's browser sign-in when installed, else a small sign-in window.
   const tip = t.id === "claude" ? "Opens your browser to sign in to Claude" : "Opens your browser to sign in to Codex";
@@ -1498,22 +1532,59 @@ $(".view.usage").addEventListener("click", async (e) => {
     render();
     return;
   }
+  // "Open Claude app" / "Open Codex app" / "Check again": Rust opens the desktop app
+  // (or only re-checks) and polls its login for 5 min → account-connected / -failed.
+  const a = e.target.closest("[data-app]");
+  if (a) {
+    const who = a.dataset.app, open = a.dataset.open === "1";
+    const name = who === "claude" ? "Claude" : "Codex";
+    try {
+      const how = await invoke("app_login", { who, open });
+      showConn(who, "wait", how === "browser"
+        ? `${name} app not found: sign in on the website that opened`
+        : open ? `Sign in to the ${name} app, then come back` : `Reading the ${name} app login…`);
+    } catch (err) {
+      showConn(who, "failed", String(err));
+    }
+    return;
+  }
+  // Claude without Claude Code: Notchy's small email sign-in window (picked by hand).
+  if (e.target.closest("[data-email]")) {
+    try {
+      await invoke("claude_connect_window");
+      showConn("claude", "window", "Sign in in the Notchy window: email, then type the code");
+    } catch (err) {
+      showConn("claude", "failed", String(err));
+    }
+    return;
+  }
   const b = e.target.closest("[data-connect]");
   if (!b) return;
   const who = b.dataset.connect;
   b.disabled = true;
   b.textContent = "Opening…";
   try {
-    // "browser" = the tool's own login opened your normal browser; "window" = Notchy's
-    // in-app Claude window (Claude Code not installed).
+    // "browser" = the tool's own login started (console + your normal browser);
+    // "nocli" = no command-line tool (even outside PATH): use the desktop app's login.
     const where = await invoke(who === "claude" ? "claude_connect" : "codex_connect");
-    b.textContent = where === "window" ? "Sign in there…" : "Sign in in browser…";
+    if (where === "nocli") {
+      const locked = who === "claude" && usage.data && usage.data.login === "locked";
+      showConn(who, "nocli", locked ? "Quit the Claude app once, then Check again"
+        : `Sign in to the ${who === "claude" ? "Claude" : "Codex"} app first`);
+    } else {
+      showConn(who, "wait", "Finish in your browser (the black window has the link too)");
+    }
   } catch (err) {
-    // e.g. Codex command-line tool not installed: say so right there.
-    b.textContent = "Not installed";
-    b.title = String(err);
+    // The console couldn't even start: say why, with Try again.
+    showConn(who, "failed", String(err));
   }
 });
+// Remember what Connect is doing for this account and redraw the tab.
+function showConn(who, kind, text) {
+  usage.conn[who] = { kind, text };
+  usage.drawnAt = -1;
+  render();
+}
 
 // First start: ask from the beginning. Read once a few seconds after launch (after the
 // automatic login checks), so the tab dot + a one-time hint can appear without opening it.
@@ -2327,6 +2398,16 @@ if (!tauri && demo) {
       { id: "claude", name: "Claude Code", found: true, meters: [] },
       { id: "codex", name: "Codex", found: demo === "usage-setup", meters: [] },
     ] };
+  }
+  // Connect clicked but Claude Code isn't on this PC / Codex sign-in failed.
+  if (demo === "usage-nocli") {
+    localStorage.removeItem(SETUP_SKIP);
+    usage.data = { login: "none", codex_login: "none", now: Math.floor(Date.now() / 1000), tools: [
+      { id: "claude", name: "Claude Code", found: true, meters: [] },
+      { id: "codex", name: "Codex", found: true, meters: [] },
+    ] };
+    usage.conn = { claude: { kind: "nocli", text: "Sign in to the Claude app first" },
+      codex: { kind: "failed", text: "The Codex sign-in window closed before you finished" } };
   }
   // The notch pill right after a browser sign-in worked (cli_login.rs → account-connected).
   if (demo === "usage-connected") {

@@ -109,13 +109,27 @@ fn own_exe(dir: &Path) -> PathBuf {
     dir.join(format!("codex-{}.exe", target()))
 }
 
-/// The Codex terminal app to open: on PATH first, else Notchy's downloaded copy.
+/// The Codex terminal app to open: on PATH first, else anywhere cli_login::find looks
+/// (npm folder, registry PATH…), else Notchy's downloaded copy.
 fn find_cli(app: &tauri::AppHandle) -> Option<Launch> {
-    if crate::cli_login::installed("codex") {
+    if crate::cli_login::on_path("codex") {
         return Some(Launch::Path);
     }
+    if let Some(exe) = crate::cli_login::find("codex") {
+        // Only a real .exe can be started directly (Launch::Exe); an off-PATH npm
+        // codex.cmd falls through to the downloaded copy.
+        if exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
+            return Some(Launch::Exe(exe));
+        }
+    }
+    downloaded(app).map(Launch::Exe)
+}
+
+/// Notchy's own downloaded Codex CLI ("Approve in Codex" → Download), if it's there.
+/// Also used by the usage tab's Connect Codex when Codex isn't installed elsewhere.
+pub fn downloaded(app: &tauri::AppHandle) -> Option<PathBuf> {
     let exe = own_exe(&own_dir(app).ok()?);
-    exe.is_file().then_some(Launch::Exe(exe))
+    exe.is_file().then_some(exe)
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]

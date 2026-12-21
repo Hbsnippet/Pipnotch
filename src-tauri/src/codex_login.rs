@@ -109,21 +109,20 @@ fn ask(home: &Path) -> Result<(Vec<Window>, Option<String>), &'static str> {
 /// Same flow as Claude's button (cli_login.rs): we watch auth.json, fetch the live %,
 /// and the notch says "Codex connected · live limits on".
 /// `async` because commands that start windows/processes must not block the UI thread.
-/// Returns "browser" (sign-in opened in your browser), like `claude_connect`.
+/// Returns "browser" (sign-in opened in your browser), or "nocli" when the Codex CLI isn't
+/// found anywhere (cli_login::find also looks outside PATH), like `claude_connect`.
 #[tauri::command]
 pub async fn codex_connect(app: tauri::AppHandle) -> Result<String, String> {
     use crate::cli_login;
-    if !cli_login::installed("codex") {
-        return Err("Codex isn't installed on this PC (npm i -g @openai/codex)".into());
-    }
+    let Some(exe) = cli_login::find("codex").or_else(|| crate::codex_setup::downloaded(&app)) else {
+        return Ok("nocli".into());
+    };
     let auth = codex_home(&crate::usage::home_dir()).join("auth.json");
-    let before = cli_login::changed_at(&auth);
-    cli_login::start_in_console("Connect Codex", "codex login")?;
-    cli_login::watch(app, "codex", auth, before, || {
+    cli_login::start(app, "codex", "Connect Codex", &exe, "login", auth, || {
         force_soon();
         refresh(&crate::usage::home_dir(), crate::usage::now());
         status() == "live"
-    });
+    })?;
     Ok("browser".into())
 }
 
