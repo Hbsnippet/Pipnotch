@@ -1,6 +1,97 @@
 # Handoff
 
-_Last updated 2026-12-21 (owner said "merge agents-desktop to main": merged)_
+_Last updated 2026-12-21 (branch `claude/ask-question`: questions, stuck mark, alert pill, reply box; NOT merged)_
+
+## Round 2 on the same branch (parent relayed more owner bugs, 2026-12-21)
+Done (each its own commit):
+1. Stuck "!" mark: `Session.wait_until` = when "needs you" expires (310 s = approval give-up);
+   past it with no news main.js shows it as working (one setTimeout, no ticking). A LATE
+   `permission_prompt` Notification no longer re-marks. A pending approval card is dropped when
+   Claude reports PostToolUse for the SAME tool+input (answered in its window) or on
+   UserPromptSubmit/SessionEnd (approvals.rs `drop_finished`). Hovering the mark (now part of the
+   hover zone, +54 px left) opens that session's card. Tests: `agents_needs_you_clears`,
+   `approvals_answered_elsewhere_drops_only_that_card`, tests/agents.py.
+2. Cherry-picked 35bfc4d (Codex live status hooks) from claude/agents-desktop.
+3. Alert pill: one line always; project name shrinks with "…", the message stays
+   ("Claude · notchy · asks a question", "wants to run a command"; `alertWords` in main.js).
+   Demo `?demo=alert-long`, pictures `design/alert-long-*.png`.
+4. Reply box only when a reply really reaches the agent (`REPLY_LIVE`: question, wake, held);
+   otherwise hidden and the card drops its bottom row (`agentFootless`, 118→82 card, tab −36).
+   No more silent "2 to send". (Rust queue kept: MCP read_messages still uses it.)
+NOT done yet (next session):
+- B. Approval card redesign (reference design/research/agents-card-reference.png on branch
+  claude/agents-ref + competitors-2026-12.md): agent mark + project, "wants to run `dir`" in a
+  code chip, big rounded Deny / Allow (main) / Always-or-All-edits (secondary), "terminal" as a
+  small text link. Tokens only, 3 themes.
+- Codex desktop app showing nothing. Research (openai/codex source, codex-rs): hooks.json IS read
+  by the app-server too (same code as CLI); `[features] hooks` is on by default; commands run via
+  the session shell (PowerShell: `powershell -NoProfile -Command`, or cmd /c), stdin = JSON, so
+  curl.exe should work. MAIN SUSPECT: trust. Untrusted or changed hooks are SKIPPED SILENTLY.
+  Trust lives in `%USERPROFILE%\.codex\config.toml` as
+  `[hooks.state."C:\Users\<you>\.codex\hooks.json:stop:0:0"]` with `trusted_hash = "..."`.
+  The 4 new /codex/event hooks (35bfc4d) need trusting once too. Notchy only ADDS Codex hooks,
+  never edits them, so it doesn't break trust itself. Owner check below. Idea for next session:
+  Settings → Agents shows "Codex hooks: not trusted yet" by reading those keys; maybe a
+  `notchy.exe --codex-hook <event>` command later (would need trusting again, so not now).
+- Owner checks (Windows): see the message to the parent (Q1–Q4 + R1–R4 below).
+  R1. Make Claude ask for permission, answer in Claude's window → the "!" by the pill goes away
+      (at once, or at most ~5 min if Claude sends nothing).
+  R2. Alert pill stays one line with a long folder name.
+  R3. While Claude works, no reply box; after it finishes (Code tab) the box shows and works.
+  R4. Codex: open %USERPROFILE%\.codex\hooks.json → entries with 127.0.0.1:47821/codex/... ;
+      open %USERPROFILE%\.codex\config.toml → `[hooks.state."...hooks.json:stop:0:0"]` with
+      `trusted_hash`. Missing = never trusted: run `codex` once in a terminal and approve the hooks
+      in its review screen, then try the app again.
+
+## Claude's own questions in the notch (2026-12-21, branch `claude/ask-question`, NOT merged)
+Owner's bug (Claude desktop Code tab, local): Claude's built-in AskUserQuestion showed only a
+"!" + "AskUserQuestion"; typing "blue" said "2 to send" (queued); the notch stayed open.
+- How it answers (docs + tried with real Claude Code 2.1.353 here): the PermissionRequest hook
+  replies allow + `updatedInput` = Claude's own input + `"answers": {question text: label}`.
+  Multi-select = labels joined ", ". Any other text = typed "other" answer. Claude shows its own
+  dialog AT THE SAME TIME; answering there sends PostToolUse(AskUserQuestion) while our hook is
+  still held → `question::done` lets it go and the question leaves the notch.
+- New `src-tauri/src/question.rs` (Quiz on the session, waits ≤5 min like approvals, command
+  `agent_quiz`). PreToolUse already shows it read-only; the PermissionRequest makes it clickable.
+  No click in 5 min, or Settings "Ask me in the notch" off → read-only: "Answer in Claude's
+  window". Cleared on PostToolUse(AskUserQuestion) / Stop / new prompt / SessionEnd / ✕.
+- Card (main.js `quizBody`/`quizButtons`/`quizAnswer`, styles.css `.ag-opts`): tag "Color · 1 of 3",
+  question, one button per option (row under it, card 152 tall, tab +34), multi-select = toggle +
+  Next/Send, ‹ back. Reply box = "Something else…": typed text answers that page (never queued).
+  All answers go to Claude together after the last page. Rust fallback: `reply::send` answers a
+  one-question quiz too.
+- Not pinned: no big approval card, notch closes on mouse-out like other states; the pill shows
+  the "!" agent mark. Likely cause of "stuck open": the reply box kept the keyboard after Send.
+  Now the box lets go after answering, and a window blur (click into another app) ends typing.
+- Checks here: cargo test 72 pass (new question_* tests); Windows clippy clean; themes.py,
+  motion.py pass; tests/agents.py extended (click flow, multi, back, typed answer → agent_quiz
+  not agent_send, not pinned + "!" mark, read-only); 37 demos × 3 themes no JS errors.
+  Real end-to-end: Notchy debug build (xvfb) + real Claude Code in tmux: answered via Notchy →
+  Claude said "blue-ish teal"; answered in Claude's window → Notchy released it, nothing queued.
+  Demos `?demo=agents-question` / `agents-question-ro`; pictures `design/agents-question-*.png`.
+- Owner tests on Windows (Claude desktop → Code tab, local session):
+  Q1. "Ask me 3 questions with AskUserQuestion (one multi-select)" → notch shows question +
+      buttons, "1 of 3"; click through → Claude gets all answers.
+  Q2. Same, type "blue" in the box → counts as the answer (not "2 to send").
+  Q3. Move the mouse away while it waits → notch closes, small "!" by the pill.
+  Q4. Answer in the Claude window instead → the question leaves the notch.
+  Unknown: whether the desktop app's own dialog also closes when the notch answers (the
+  terminal's did). Tell me if it stays.
+
+## Codex live status (2026-12-21, branch `claude/agents-desktop`, NOT merged yet)
+- Owner's test: Codex desktop app working ("Approve for me" on) → Agents tab "No agents
+  running". Cause: Notchy only had Codex PermissionRequest + Stop hooks, so a working Codex sent
+  nothing (and with Approve-for-me it never asks).
+- Fix: codex_hooks.rs adds SessionStart, UserPromptSubmit, PreToolUse, PostToolUse → curl →
+  `/codex/event` (approvals.rs, answered at once, never decides). `summarize` knows Codex shell
+  tool names (shell / exec_command / local_shell, command as a list). Tests: 69 pass, clippy 0.
+- Owner must: restart Notchy (writes the new hooks), then in Codex TRUST the changed hooks once
+  (Codex won't run new/changed hooks until trusted; if the app never asks, run `codex` once in a
+  terminal → hooks review). Only LOCAL Codex chats can be seen: a chat running in Codex's cloud
+  environment ("Edit environment" button in the owner's screenshot) runs on OpenAI's machines,
+  where no hook on the PC can see it.
+- Not verified: Codex isn't installed here; exact Codex hook field names for prompt/tool come
+  from its source (same as Claude's).
 
 ## Merged to main (2026-12-21, "merge agents-desktop to main")
 - claude/agents-desktop (section below): reply after a finished Claude turn (wake hook), ✕ +

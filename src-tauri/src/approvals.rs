@@ -72,6 +72,8 @@ pub struct ApprovalCard {
 /// sends no session id) and the channel that wakes the waiting HTTP request.
 struct Waiting {
     session: Option<String>,
+    /// tool_name + tool_input of the request, to spot it finishing elsewhere (PostToolUse).
+    call: Value,
     tx: Sender<Decision>,
 }
 
@@ -91,8 +93,19 @@ impl Approvals {
     /// e.g. you pressed Esc in the terminal. Answer them "no decision" (as the timeout
     /// would); each waiting `ask` then removes its card and emits "approval-closed".
     fn drop_session(&self, session: &str) {
+        self.drop_where(|w| w.session.as_deref() == Some(session));
+    }
+
+    /// Claude ran the very tool a card is waiting for (PostToolUse with the same name and
+    /// input): you answered it in Claude's own window, so the card goes away. Other cards of
+    /// the session stay (Claude can run tools side by side).
+    fn drop_finished(&self, session: &str, call: &Value) {
+        self.drop_where(|w| w.session.as_deref() == Some(session) && &w.call == call);
+    }
+
+    fn drop_where(&self, gone: impl Fn(&Waiting) -> bool) {
         self.waiting.lock().unwrap().retain(|_, w| {
-            if w.session.as_deref() == Some(session) {
+            if gone(w) {
                 let _ = w.tx.send(Decision::Terminal);
                 false
             } else {
@@ -104,6 +117,11 @@ impl Approvals {
 
 /// "Claude:abc123": agent + the hook JSON's `session_id` (Claude Code and Codex send it).
 /// The agent is part of it so two different agents can never clash.
+/// What identifies one tool call in a hook's JSON: its name and input.
+fn tool_call(input: &Value) -> Value {
+    json!([input["tool_name"], input["tool_input"]])
+}
+
 fn session_key(agent: &str, input: &Value) -> Option<String> {
     input["session_id"].as_str().filter(|s| !s.is_empty()).map(|s| format!("{agent}:{s}"))
 }
@@ -163,6 +181,14 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
         // permission (PreToolUse comes through here too). Empty body = "no opinion". The one
         // exception: after a tool (PostToolUse), hand over what you typed in the notch while
         // it worked, as extra context (reply.rs). Still instant.
+        // Codex's live Agents feed (codex_hooks.rs). Instant, empty answer = no opinion.
+        (true, "/codex/event") => {
+            let event = input["hook_event_name"].as_str().unwrap_or("");
+            if let Some(key) = session_key("Codex", &input) {
+                crate::agents::update(&app, &key, "Codex", event, &input);
+            }
+            None
+        }
         (true, "/event") => {
             let event = input["hook_event_name"].as_str().unwrap_or("");
             if matches!(event, "SessionStart" | "UserPromptSubmit") {
@@ -171,6 +197,11 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
             match session_key("Claude", &input) {
                 Some(key) => {
                     crate::agents::update(&app, &key, "Claude", event, &input);
+                    match event {
+                        "PostToolUse" => app.state::<Approvals>().drop_finished(&key, &tool_call(&input)),
+                        "UserPromptSubmit" | "SessionEnd" => app.state::<Approvals>().drop_session(&key),
+                        _ => {}
+                    }
                     if event == "PostToolUse" { crate::reply::on_post_tool(&key) } else { None }
                 }
                 None => None,
@@ -316,6 +347,25 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     if let Some(k) = &key {
         crate::agents::update(app, k, agent, "PermissionRequest", input);
     }
+    // Claude's own multiple-choice question: the options become buttons in the Agents card
+    // and a click answers it (question.rs). Claude's window shows it too; answer either.
+    // No big approval card and nothing pinned: the notch closes as usual meanwhile.
+    if let (true, Some(k)) = (tool == "AskUserQuestion" && agent == "Claude", &key) {
+        let first = input["tool_input"]["questions"][0]["question"].as_str().unwrap_or("");
+        let _ = app.emit("claude-alert", json!({
+            "kind": "waiting",
+            "project": project_name(input, agent),
+            "message": format!("Asks: {}", crate::agents::short(first, 60)),
+        }));
+        let live = app.state::<crate::settings::SettingsState>().0.lock().unwrap().approvals_in_notch;
+        let updated = crate::question::ask(k, &input["tool_input"], WAIT_LIMIT, live)?;
+        return Some(json!({
+            "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": { "behavior": "allow", "updatedInput": updated },
+            }
+        }));
+    }
     if needs_own_dialog(tool) {
         // Empty reply = "no decision": the Claude app shows its own dialog as usual.
         let _ = app.emit("claude-alert", json!({
@@ -330,7 +380,7 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     let suggestions = input["permission_suggestions"].as_array().cloned().unwrap_or_default();
     let decision = ask(app, agent, project_name(input, agent),
         input["tool_name"].as_str().unwrap_or("Tool"), summarize(input), !suggestions.is_empty(),
-        agent == "Claude" && EDIT_TOOLS.contains(&tool), key.clone());
+        agent == "Claude" && EDIT_TOOLS.contains(&tool), key.clone(), tool_call(input));
     // Answered in the notch: the agent carries on (Terminal = still waiting there).
     if let (Some(k), true) = (&key, decision != Decision::Terminal) {
         crate::agents::update(app, k, agent, "PermissionDone", input);
@@ -374,7 +424,7 @@ fn edits_answer(agent: &str) -> Value {
 /// `session`: see `session_key`; a newer card from the same session replaces older ones.
 #[allow(clippy::too_many_arguments)] // all plain card fields; a struct would only rename them
 fn ask(app: &AppHandle, agent: &str, project: String, tool: &str, summary: String,
-       can_always: bool, can_edits: bool, session: Option<String>) -> Decision {
+       can_always: bool, can_edits: bool, session: Option<String>, call: Value) -> Decision {
     // Settings → Agents → "Ask me in the notch" off: answer in the agent's own window.
     if !app.state::<crate::settings::SettingsState>().0.lock().unwrap().approvals_in_notch {
         return Decision::Terminal;
@@ -400,7 +450,7 @@ fn ask(app: &AppHandle, agent: &str, project: String, tool: &str, summary: Strin
     if let Some(key) = &session {
         approvals.drop_session(key);
     }
-    approvals.waiting.lock().unwrap().insert(id, Waiting { session, tx });
+    approvals.waiting.lock().unwrap().insert(id, Waiting { session, call, tx });
     let _ = app.emit("approval", &card);
 
     let decision = rx.recv_timeout(WAIT_LIMIT).unwrap_or(Decision::Terminal);
@@ -432,7 +482,7 @@ fn agy_pretool(app: &AppHandle, input: &Value) -> Value {
     step["cwd"] = cwd["cwd"].clone();
     crate::agents::update(app, &key, "Antigravity", "PermissionRequest", &step);
     // No session id from Antigravity, so its cards only close by click or timeout.
-    let decision = ask(app, "Antigravity", project, "run_command", summary, false, false, None);
+    let decision = ask(app, "Antigravity", project, "run_command", summary, false, false, None, Value::Null);
     if decision != Decision::Terminal {
         crate::agents::update(app, &key, "Antigravity", "PermissionDone", &cwd);
     }
@@ -496,6 +546,11 @@ pub(crate) fn summarize(input: &Value) -> String {
     };
     let line = match tool {
         "Bash" | "PowerShell" => format!("Run: {}", s("command")),
+        // Codex's own shell tool names; its command may be a list ["bash", "-lc", "cargo test"].
+        "shell" | "exec_command" | "local_shell" | "container.exec" => format!("Run: {}", match &ti["command"] {
+            Value::Array(a) => a.iter().rev().find_map(Value::as_str).unwrap_or("").to_string(),
+            _ => [s("command"), s("cmd")].into_iter().find(|c| !c.is_empty()).unwrap_or_default(),
+        }),
         // Codex file edits: tool_input.command is the whole patch; show the first file.
         "apply_patch" => patch_file(&s("command")),
         "Write" => format!("Create {}", file("file_path")),
@@ -557,7 +612,7 @@ mod tests {
         let a = Approvals::default();
         let card = |session: Option<&str>| {
             let (tx, rx) = channel();
-            (Waiting { session: session.map(String::from), tx }, rx)
+            (Waiting { session: session.map(String::from), call: json!(["Bash", {"command": "ls"}]), tx }, rx)
         };
         let (w1, rx1) = card(Some("Claude:s1"));
         let (w2, rx2) = card(Some("Codex:s1")); // same id, other agent: kept
@@ -572,6 +627,25 @@ mod tests {
     }
 
     #[test]
+    fn approvals_answered_elsewhere_drops_only_that_card() {
+        // Permission pending → you answer in Claude's window → PostToolUse for that same call.
+        let a = Approvals::default();
+        let ls = json!({ "tool_name": "Bash", "tool_input": { "command": "ls" } });
+        let rm = json!({ "tool_name": "Bash", "tool_input": { "command": "rm x" } });
+        let (tx1, rx1) = channel();
+        let (tx2, rx2) = channel();
+        a.waiting.lock().unwrap().extend([
+            (1, Waiting { session: Some("Claude:s".into()), call: tool_call(&ls), tx: tx1 }),
+            (2, Waiting { session: Some("Claude:s".into()), call: tool_call(&rm), tx: tx2 }),
+        ]);
+        a.drop_finished("Claude:s", &tool_call(&ls));
+        assert_eq!(rx1.try_recv(), Ok(Decision::Terminal));
+        assert!(rx2.try_recv().is_err()); // a different call of the same session stays
+        a.drop_finished("Claude:other", &tool_call(&rm));
+        assert_eq!(a.pending(), 1);
+    }
+
+    #[test]
     fn approvals_all_edits_only_edit_tools() {
         let v = edits_answer("Claude");
         assert_eq!(v["behavior"], "allow");
@@ -583,5 +657,13 @@ mod tests {
         assert!(!tools.contains(&"Bash"));
         assert_eq!(edits_answer("Codex"), json!({ "behavior": "allow" }));
         assert_eq!(serde_json::from_str::<Decision>("\"edits\"").unwrap(), Decision::Edits);
+    }
+
+    #[test]
+    fn approvals_codex_shell_summary() {
+        let run = |ti: Value| summarize(&json!({ "tool_name": "shell", "tool_input": ti }));
+        assert_eq!(run(json!({ "command": ["bash", "-lc", "cargo test"] })), "Run: cargo test");
+        assert_eq!(run(json!({ "cmd": "npm run build" })), "Run: npm run build");
+        assert_eq!(summarize(&json!({ "tool_name": "exec_command", "tool_input": { "command": "dir" } })), "Run: dir");
     }
 }

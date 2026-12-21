@@ -228,16 +228,18 @@ function render() {
     invoke("set_level_watch", { on: wantLevel });
   }
   if (m !== lastMode) $(".action-note").textContent = "";
-  if (m !== lastMode || SIZES[m].join() !== lastRect) {
+  // The agent mark beside the small pill is part of the hover zone (hover it = open its card).
+  const markW = agentMarkShown(m) ? AGENT_MARK_W : 0;
+  if (m !== lastMode || SIZES[m].join() + markW !== lastRect) {
     lastMode = m;
-    lastRect = SIZES[m].join();
+    lastRect = SIZES[m].join() + markW;
     const [w, h] = SIZES[m];
     // An open notch's hover zone also covers the TOP px gap above it, so a flick to the
     // very top edge keeps it open. Small pills get NO top gap, so the notch doesn't pop
     // open just from the mouse passing near the top of the screen.
     const small = h < 60;
     sizeNotch(m, w, h, small);
-    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: small ? TOP : 0, w, h: small ? h : h + TOP } });
+    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2 - markW, y: small ? TOP : 0, w: w + markW, h: small ? h : h + TOP } });
   }
   // Only tell Rust when it actually changes (not on every tab switch).
   if (pinned !== lastPinned) {
@@ -261,7 +263,9 @@ function render() {
   if (SIZES[m][1] < 100) $(".ctx").classList.remove("show"); // no room for the menu
   if (state.alert) {
     const icon = state.alert.icon || "✳";
-    $(".alert-text").innerHTML = `<b>${icon}</b>${escapeHtml(state.alert.text)}`;
+    // lead (project) shrinks first, so "asks a question" stays readable (styles.css).
+    const lead = state.alert.lead ? `<span class="al-lead">${escapeHtml(state.alert.lead)}</span><span class="al-sep">·</span>` : "";
+    $(".alert-text").innerHTML = `<b>${icon}</b>${lead}<span class="al-msg">${escapeHtml(state.alert.text)}</span>`;
   }
 }
 
@@ -744,11 +748,22 @@ document.querySelectorAll("[data-decision]").forEach((btn) =>
   })
 );
 
+// Claude's own notification texts are long ("Claude needs your permission to use
+// AskUserQuestion"): say it short, the pill already names the agent. Anything else as is
+// (CSS cuts it to one line with "…" anyway).
+function alertWords(msg) {
+  const m = String(msg || "");
+  const tool = /needs your permission to use\s+(.+)$/i.exec(m)?.[1]?.trim();
+  if (tool) return tool === "AskUserQuestion" ? "asks a question" : tool === "Bash" ? "wants to run a command" : `wants to use ${tool}`;
+  if (/waiting for your input|needs your (attention|input)/i.test(m)) return "waiting for you";
+  if (/^has a question/i.test(m)) return "asks a question";
+  return m;
+}
 // "Claude finished" / "Claude needs you" pops up for a few seconds.
 listen("claude-alert", (a) => {
   if (!state.settings.claude_alerts) return;
-  const text = a.kind === "done" ? `${a.project} · Finished` : `${a.project} · ${a.message}`;
-  state.alert = { text, until: Date.now() + 5000 };
+  const text = a.kind === "done" ? "Finished" : alertWords(a.message);
+  state.alert = { lead: a.project, text, until: Date.now() + 5000 };
   if (a.kind === "done") companion.hop();
   render();
 });
@@ -1258,6 +1273,11 @@ function stopTyping() {
   invoke("set_typing", { on: false });
   render();
 }
+// You clicked into another app while a box had the keyboard: end typing, so the notch
+// doesn't stay stuck open (owner's bug: it stayed open while Claude's question waited).
+window.addEventListener("blur", () => {
+  if (state.typing && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+});
 for (const input of document.querySelectorAll(".task-input, .clip-bar input")) {
   input.addEventListener("pointerdown", () => startTyping(input));
   input.addEventListener("blur", stopTyping);
@@ -1704,7 +1724,9 @@ function escapeHtml(s) {
 // `agents` event whenever a hook arrives; nothing here polls. The only timer is a 1 s
 // tick for the "elapsed" clocks, and it runs only while the tab is open AND an agent
 // is working, so idle CPU stays ~0.
-const agents = { list: [], tick: 0, key: "", sel: "", peek: "", drafts: {}, shown: "", hint: null, open: {}, later: 0, laterAt: 0 };
+const agents = { list: [], tick: 0, key: "", sel: "", peek: "", drafts: {}, shown: "", hint: null, open: {}, later: 0, laterAt: 0,
+  quiz: { id: 0, page: 0, answers: {}, picks: [] } };
+// quiz = your answers so far to the open AskUserQuestion of the shown session (see renderQuiz).
 // open = per session: "steps" (step list) or "more" (whole answer) while opened.
 // sel = session shown in the big card. drafts = what you typed per session (the box is shared).
 // shown = the session the reply box is showing now. hint = short note after Send {text, until}.
@@ -1720,7 +1742,10 @@ const agentChipOnly = (a) => { const f = agentFinishedAt(a); return !!f && Date.
 // "done"/"idle" ones older than 10 min here too.
 function agentRows() {
   const now = Date.now();
-  return agents.list.filter((a) => a.state === "working" || a.state === "waiting" || now - a.updated < AGENT_DONE_TTL);
+  return agents.list.filter((a) => a.state === "working" || a.state === "waiting" || now - a.updated < AGENT_DONE_TTL)
+    // "Needs you" past its give-up time with no news (answered somewhere we never heard
+    // about): show it as working, so no "!" gets stuck by the pill (agents.rs wait_until).
+    .map((a) => a.state === "waiting" && a.wait_until && a.wait_until < now && !a.ask ? { ...a, state: "working" } : a);
 }
 listen("agents", (list) => { agents.list = list || []; render(); });
 invoke("agents_list").then((list) => { if (list) { agents.list = list; render(); } });
@@ -1761,12 +1786,28 @@ function agentsHeight() {
   if (!rows.length) return 158;
   const sel = agentSelected(rows);
   if (!sel) return 186;
-  return 170 + (rows.length > 1 ? 28 : 0) + (agents.open[sel.key] ? 54 : 0);
+  // No buttons and no reply box: the bottom row goes (30 + 6 gap).
+  const base = 170 + (rows.length > 1 ? 28 : 0) - (agentFootless(sel) ? 36 : 0);
+  // An open question adds the options row (28 + 6 gap); it replaces "Show more"/steps.
+  if (sel.quiz) return base + 34;
+  return base + (agents.open[sel.key] ? 54 : 0);
+}
+// The reply box shows ONLY when what you type really reaches the agent (owner: a box that
+// quietly queued "2 to send" looked broken): a question it asked you, a finished Claude turn
+// whose wake hook waits, or a turn held open for your reply.
+const REPLY_LIVE = ["ask", "quiz", "wake", "held"];
+// Nothing for the bottom row: no Allow/Deny, no quick answers, no reply box.
+function agentFootless(a) {
+  // (kept for the 2.5 s "Answered"/"Sent" note right after you used the box)
+  const note = agents.hint && agents.hint.until > Date.now() && agents.shown === a.key;
+  return !agentApproval(a) && !a.ask && !note && !REPLY_LIVE.includes(replyMode(a));
 }
 // One timer for the next moment a finished session shrinks to a chip (2 min) or goes away
 // (10 min), so the tab changes on time without a ticking clock. Only while the tab shows.
 function agentsLater(showing, rows) {
   let next = 0;
+  // Always (the "!" mark shows while the notch is closed): the moment a "needs you" expires.
+  for (const a of rows) if (a.state === "waiting" && a.wait_until > Date.now() && (!next || a.wait_until < next)) next = a.wait_until;
   if (showing) for (const a of rows) {
     const f = agentFinishedAt(a);
     if (!f) continue;
@@ -1806,11 +1847,11 @@ function renderAgents(m) {
   // pulsing dots (a visible hitch), so the 1 s tick only rewrites the time text below.
   const key = JSON.stringify([a?.key, a && agents.open[a.key], appr?.id, rows.map((r) => [r.key, r.state, r.step,
     r.steps, r.prompt, r.folder, r.added, r.removed, r.until, r.ask?.id, agentHeld(r), r.answer, r.tokens,
-    r.plan_done, r.plan_total, agentChipOnly(r), r.wake_until > 0])]);
+    r.plan_done, r.plan_total, agentChipOnly(r), r.wake_until > 0, r.quiz?.id, r.quiz?.live]), agents.quiz]);
   renderReplyBox(a);
   if (key === agents.key) {
     const el = $(".ag-elapsed");
-    if (el && a) el.textContent = a.ask ? agentLeft(a.ask.until) : agentElapsed(a);
+    if (el && a) el.textContent = agentClock(a);
     return;
   }
   agents.key = key;
@@ -1831,9 +1872,10 @@ function renderAgents(m) {
   }
 
   const card = $(".ag-card");
-  const open = agents.open[a.key] || "";
-  card.dataset.state = appr || a.ask ? "waiting" : a.state;
+  const open = a.quiz ? "" : agents.open[a.key] || "";
+  card.dataset.state = appr || a.ask || a.quiz ? "waiting" : a.state;
   card.toggleAttribute("data-open", !!open);
+  card.toggleAttribute("data-quiz", !!a.quiz);
   card.toggleAttribute("data-held", agentHeld(a));
   // Row 1: buddy + agent + state dot + your prompt (accent); muted numbers on the right.
   const count = agentStepCount(a);
@@ -1843,7 +1885,7 @@ function renderAgents(m) {
     a.added || a.removed ? `<span title="Lines added / removed"><span class="ag-add">+${a.added}</span> <span class="ag-del">−${a.removed}</span></span>` : "",
     a.tokens ? `<span title="${tokTip}">${agentTokens(a.tokens)} tokens</span>` : "",
     a.plan_total ? `<span title="To-do list: done / all">Plan ${a.plan_done}/${a.plan_total}</span>` : "",
-    count ? `<button class="ag-steps-btn${open === "steps" ? " on" : ""}" data-open="steps" title="Steps in this turn">
+    count && !a.quiz ? `<button class="ag-steps-btn${open === "steps" ? " on" : ""}" data-open="steps" title="Steps in this turn">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>${count}<span aria-hidden="true">${open === "steps" ? "⌃" : "⌄"}</span></button>` : "",
   ].join("");
   const title = a.prompt || a.folder || a.agent;
@@ -1856,11 +1898,13 @@ function renderAgents(m) {
   // Row 2: steps list (opened) / question / current step (working) / final answer (done).
   const nowIcon = { working: `<span class="ag-spin"></span>`, waiting: `<span class="ag-ask">!</span>`,
     done: `<span class="ag-ok"></span>`, idle: `<span class="ag-dot"></span>` }[a.state] || "";
-  const time = a.state === "idle" ? "" : `<span class="ag-elapsed">${a.ask ? agentLeft(a.ask.until) : agentElapsed(a)}</span>`;
+  const time = a.state === "idle" ? "" : `<span class="ag-elapsed">${agentClock(a)}</span>`;
   let body;
   if (open === "steps") {
     body = `<ul class="ag-steps">${(a.steps || []).map((t) => `<li><span class="ag-ok"></span><span>${escapeHtml(t)}</span></li>`).join("")}
       ${count > (a.steps || []).length ? `<li class="now">${nowIcon}<span>${escapeHtml(a.step)}</span></li>` : ""}</ul>`;
+  } else if (a.quiz) {
+    body = quizBody(a.quiz);
   } else if (a.ask) {
     body = `<p class="ag-q">${escapeHtml(a.ask.question)}</p>`;
   } else if (appr) {
@@ -1883,14 +1927,87 @@ function renderAgents(m) {
        <button class="ag-dec allow" data-dec="allow" data-id="${appr.id}">Allow</button>`
     : a.ask ? a.ask.options.map((o) => `<button class="ag-opt" data-id="${a.ask.id}" title="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join("")
     : "";
+  $(".ag-opts").innerHTML = a.quiz ? quizButtons(a.quiz) : "";
 }
+// Countdown while it waits for your answer (ask_user / a live question), else elapsed time.
+function agentClock(a) {
+  if (a.ask) return agentLeft(a.ask.until);
+  if (a.quiz?.live) return agentLeft(a.quiz.until);
+  return agentElapsed(a);
+}
+
+// ---------- Claude's own questions (AskUserQuestion, src-tauri/src/question.rs) ----------
+// 1–4 questions, shown one at a time ("Color · 1 of 3"). Click an option = that page's
+// answer (multi-select: toggle, then Next). Typing in the reply box = a free "other" answer.
+// After the last page all answers go to Claude at once (`agent_quiz`). Read-only (live false:
+// the notch stopped waiting, or "Ask me in the notch" is off): answer in Claude's window.
+function quizState(quiz) {
+  if (agents.quiz.id !== quiz.id) agents.quiz = { id: quiz.id, page: 0, answers: {}, picks: [] };
+  const page = Math.min(agents.quiz.page, quiz.items.length - 1);
+  return { q: quiz.items[page], page, st: agents.quiz };
+}
+function quizBody(quiz) {
+  const { q, page } = quizState(quiz);
+  const n = quiz.items.length;
+  const tag = [q.header, n > 1 ? `${page + 1} of ${n}` : "", q.multi ? "pick any" : ""].filter(Boolean).join(" · ");
+  const back = page > 0 && quiz.live ? `<button class="ag-qback" data-qback title="Back">‹</button>` : "";
+  return `<p class="ag-q">${back}${tag ? `<span class="ag-qtag">${escapeHtml(tag)}</span>` : ""}${escapeHtml(q.question)}</p>`;
+}
+function quizButtons(quiz) {
+  const { q, st } = quizState(quiz);
+  const picked = q.multi ? st.picks : [st.answers[q.question]];
+  const btns = q.options.map((o, i) => `<button class="ag-opt${picked.includes(o.label) ? " on" : ""}" data-qi="${i}"
+      ${quiz.live ? "" : "disabled"} title="${escapeHtml(o.description || o.label)}">${escapeHtml(o.label)}</button>`).join("");
+  const last = st.page >= quiz.items.length - 1;
+  const next = q.multi && quiz.live
+    ? `<button class="ag-dec allow ag-qnext" data-qnext ${st.picks.length ? "" : "disabled"}>${last ? "Send" : "Next"}</button>` : "";
+  return btns + next;
+}
+// One page answered: next page, or send everything after the last one.
+function quizAnswer(quiz, text) {
+  const { q, st } = quizState(quiz);
+  st.answers[q.question] = text;
+  st.picks = [];
+  if (st.page < quiz.items.length - 1) {
+    st.page++;
+    const nq = quiz.items[st.page];
+    if (nq.multi && st.answers[nq.question]) st.picks = st.answers[nq.question].split(", ");
+    render();
+    return;
+  }
+  if (tauri) invoke("agent_quiz", { id: quiz.id, answers: st.answers });
+  replyFlash("Answered");
+}
+$(".ag-opts").addEventListener("click", (e) => {
+  const a = agentSelected();
+  const quiz = a?.quiz;
+  if (!quiz?.live) return;
+  const { q, st } = quizState(quiz);
+  if (e.target.closest("[data-qnext]")) { if (st.picks.length) quizAnswer(quiz, st.picks.join(", ")); return; }
+  const b = e.target.closest("[data-qi]");
+  if (!b) return;
+  const label = q.options[Number(b.dataset.qi)].label;
+  if (!q.multi) { quizAnswer(quiz, label); return; }
+  // Multi-select: keep Claude's option order, joined ", " (what Claude expects).
+  const on = new Set(st.picks);
+  on.has(label) ? on.delete(label) : on.add(label);
+  st.picks = q.options.map((o) => o.label).filter((l) => on.has(l));
+  render();
+});
 // Closed notch: the busy agent's buddy beside the pill (pulsing dot = working, "!" = needs
 // you). Only rebuilt when the agent or its state changes; hidden while the notch is open.
+const markBusy = (rows = agentRows()) => rows.find((a) => a.state === "waiting") || rows.find((a) => a.state === "working");
+const markSmall = (m) => SIZES[m][1] < 60 && !["alert", "charge"].includes(m);
+function agentMarkShown(m) { return markSmall(m) && !!markBusy(); }
+// Width the mark adds to the hover zone, on the pill's left: its own 24 px bubble
+// (8 + 14 buddy + 5 + 12 badge + 8 ≈ 47) + the 6 px gap.
+const AGENT_MARK_W = 54;
 function renderAgentMark(m, rows) {
-  const busy = rows.find((a) => a.state === "waiting") || rows.find((a) => a.state === "working");
-  const small = SIZES[m][1] < 60 && !["alert", "charge"].includes(m);
+  const busy = markBusy(rows);
+  const small = markSmall(m);
   const el = $(".agent-pill");
   el.classList.toggle("show", !!busy && small);
+  el.dataset.key = busy?.key || "";
   if (!busy || !small) return;
   el.style.setProperty("--x", SIZES[m][0] / 2 + 6 + "px");
   const k = busy.agent + busy.state;
@@ -1899,6 +2016,14 @@ function renderAgentMark(m, rows) {
   el.innerHTML = buddySvg(agentBuddy(busy), "ag-buddy")
     + (busy.state === "waiting" ? `<span class="ag-ask">!</span>` : `<span class="ag-dot"></span>`);
 }
+// Hover (or click) the mark: the notch opens on the Agents tab with that session's card.
+$(".agent-pill").addEventListener("pointerenter", (e) => {
+  const key = e.currentTarget.dataset.key;
+  if (!key) return;
+  state.tab = "agents";
+  agents.sel = key;
+  render();
+});
 const X_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
 // ✕ on a finished session (chip or block): forget it now (Rust drops it and ends any wait
 // for a reply; it comes back if the agent sends news). Shown locally at once.
@@ -1962,6 +2087,13 @@ $(".ag-card").addEventListener("click", (e) => {
     if (k && tauri) invoke("agent_reveal", { key: k, path: link.dataset.path }).catch(() => replyFlash("Can't open that file"));
     return;
   }
+  if (e.target.closest("[data-qback]")) {
+    agents.quiz.page = Math.max(0, agents.quiz.page - 1);
+    const a = agentSelected(), q = a?.quiz?.items[agents.quiz.page];
+    agents.quiz.picks = q?.multi && agents.quiz.answers[q.question] ? agents.quiz.answers[q.question].split(", ") : [];
+    render();
+    return;
+  }
   const b = e.target.closest("[data-open]");
   if (!b || b === e.currentTarget) return;
   const k = agentSelected()?.key;
@@ -1994,6 +2126,7 @@ function agentName(a) {
 function replyMode(a) {
   if (!a) return "off";
   if (a.agent === "Antigravity") return "agy";
+  if (a.quiz) return a.quiz.live ? "quiz" : "quizro";
   if (a.ask) return "ask";
   if (agentHeld(a)) return "held";
   if (a.state === "working" || a.state === "waiting") return "busy";
@@ -2012,19 +2145,20 @@ function renderReplyBox(a) {
   const mode = replyMode(a);
   const who = a?.agent || "the agent";
   input.placeholder = {
-    ask: "Type your answer…", held: `Reply to keep ${who} going…`, busy: `Message ${who}…`,
+    ask: "Type your answer…", quiz: "Something else… (type your own answer)", quizro: `Answer in ${who}'s window`,
+    held: `Reply to keep ${who} going…`, busy: `Message ${who}…`,
     wake: `Reply · ${who} starts again with it`,
     agy: "Reply in Antigravity", late: `${who} finished · reply in its window`, off: "",
   }[mode];
-  const off = mode === "agy" || mode === "late" || mode === "off";
-  input.disabled = off && !input.value;
-  send.disabled = off || !input.value.trim();
-  form.classList.toggle("live", mode === "held" || mode === "ask" || mode === "wake");
   const note = agents.hint && agents.hint.until > Date.now() ? agents.hint.text : "";
-  hint.textContent = note
-    || (mode === "held" ? agentLeft(a.hold_until)
-    : mode === "busy" && a.queued?.length ? `${a.queued.length} to send`
-    : "");
+  const live = REPLY_LIVE.includes(mode);
+  // Not live = no box at all (and the card loses its bottom row, see agentFootless).
+  form.hidden = !live && !note;
+  $(".ag-card").toggleAttribute("data-footless", !!a && agentFootless(a));
+  input.disabled = !live && !input.value;
+  send.disabled = !live || !input.value.trim();
+  form.classList.toggle("live", live);
+  hint.textContent = note || (mode === "held" ? agentLeft(a.hold_until) : "");
 }
 function replyFlash(text) {
   agents.hint = { text, until: Date.now() + 2500 };
@@ -2036,7 +2170,7 @@ replyBox.input.addEventListener("pointerdown", () => {
 });
 replyBox.input.addEventListener("input", () => {
   agents.drafts[agents.shown] = replyBox.input.value;
-  replyBox.send.disabled = !replyBox.input.value.trim() || ["agy", "late", "off"].includes(replyMode(agents.list.find((a) => a.key === agents.shown)));
+  replyBox.send.disabled = !replyBox.input.value.trim() || ["agy", "late", "off", "quizro"].includes(replyMode(agents.list.find((a) => a.key === agents.shown)));
 });
 replyBox.input.addEventListener("keydown", (e) => { if (e.key === "Escape") replyBox.input.blur(); });
 replyBox.input.addEventListener("blur", () => {
@@ -2051,11 +2185,22 @@ replyBox.form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const key = agents.shown, text = replyBox.input.value.trim();
   if (!key || !text) return;
+  // An open question: the text answers it (this page), it is not a queued message.
+  const quiz = agents.list.find((a) => a.key === key)?.quiz;
+  if (quiz?.live) {
+    replyBox.input.value = "";
+    agents.drafts[key] = "";
+    invoke("agent_drafting", { key, on: false });
+    replyBox.input.blur(); // give the keyboard back so the notch can close again
+    quizAnswer(quiz, text);
+    return;
+  }
   const sent = tauri ? await invoke("agent_send", { key, text }) : "queued";
   if (sent === "late") { replyFlash("Too late"); return; }
   replyBox.input.value = "";
   agents.drafts[key] = "";
   invoke("agent_drafting", { key, on: false });
+  if (sent === "answered") replyBox.input.blur(); // done here: let the notch close again
   replyFlash({ sent: "Sent", answered: "Answered", queued: "Next step", woken: "Sent · starting" }[sent] || "Sent");
 });
 // Quick answers on an ask_user card, and Allow/Always/Deny for an approval.
@@ -2228,6 +2373,23 @@ if (!tauri && demo) {
       if (demo === "agents-held") { agents.sel = "Codex:2"; agents.drafts["Codex:2"] = "Now add a test for the expired token"; }
     }
   }
+  // agents-question: Claude's own multiple-choice question (AskUserQuestion), 1 of 3, live.
+  // agents-question-ro: the same, read-only (answer in Claude's window).
+  if (demo === "agents-question" || demo === "agents-question-ro") {
+    const t = Date.now();
+    const opt = (label, description) => ({ label, description });
+    agents.list = [{ key: "Claude:q", agent: "Claude", folder: "", prompt: "Ask me three quick questions",
+      step: "Question: What's your favorite color?", steps: [], state: "waiting", since: t - 25000, until: 0, updated: t,
+      added: 0, removed: 0, queued: [], hold_until: 0, wake_until: 0, ask: null, answer: "", tokens: 18400, context_max: 0,
+      plan_done: 0, plan_total: 0,
+      quiz: { id: 5, live: demo === "agents-question", until: demo === "agents-question" ? t + 284000 : 0, items: [
+        { question: "What's your favorite color?", header: "Color", multi: false,
+          options: [opt("Blue", "Calm and cool"), opt("Red", "Bold and warm"), opt("Green", "Fresh"), opt("Purple", "Rich")] },
+        { question: "Which seasons do you enjoy?", header: "Seasons", multi: true,
+          options: [opt("Spring", ""), opt("Summer", ""), opt("Autumn", ""), opt("Winter", "")] },
+        { question: "Tea or coffee?", header: "Drink", multi: false, options: [opt("Tea", ""), opt("Coffee", "")] },
+      ] } }];
+  }
   if (demo === "counting" || demo === "counting-both") {
     clocks.timer = { running: true, setMs: 1500000, leftMs: 0, endAt: Date.now() + 754000 };
   }
@@ -2253,6 +2415,9 @@ if (!tauri && demo) {
     };
   }
   if (demo === "alert") state.alert = { text: "api-server · Finished", until: Date.now() + 9e9 };
+  // alert-long: a very long project + Claude's long wording → one line, ends in "…".
+  if (demo === "alert-long") state.alert = { until: Date.now() + 9e9, lead: "Claude · my-really-long-project-folder-name-2026",
+    text: alertWords("Claude needs your permission to use AskUserQuestion") };
   if (demo === "approval") {
     state.approvals.push({
       id: 1, project: "api-server", tool: "Bash",

@@ -200,6 +200,15 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   transform: scaleY(0.25); transition: background 0.6s;
 }
 .alert-text { display: none; font-weight: 500; }
+/* Always ONE line inside the pill: long project / tool names end in "…" (owner's bug: the
+   text wrapped and spilled out under the pill). */
+.compact[data-mode="alert"] { min-width: 0; padding: 0 14px; }
+.compact[data-mode="alert"] .alert-text { min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.compact[data-mode="alert"] .alert-text:has(.al-lead) { display: flex; align-items: center; }
+.al-lead { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.al-sep { flex: none; margin: 0 5px; }
+.al-msg { flex: 0 1 auto; min-width: 0; max-width: 75%; overflow: hidden; text-overflow: ellipsis; }
+.alert-text:has(.al-lead) .al-msg { flex: none; }
 
 .compact[data-mode="playing"] { justify-content: space-between; padding: 0 9px 0 5px; }
 .compact[data-mode="playing"] .mini-art,
@@ -482,7 +491,7 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
   opacity: 0; translate: 24px 0; scale: 0.85;
   transition: opacity 180ms ease-out, translate 320ms var(--soft), scale 320ms var(--soft), right 320ms cubic-bezier(.25, .8, .25, 1);
 }
-.agent-pill.show { opacity: 1; translate: 0 0; scale: 1; }
+.agent-pill.show { opacity: 1; translate: 0 0; scale: 1; pointer-events: auto; cursor: pointer; }
 .agent-pill .ag-buddy { width: 14px; height: 14px; }
 .agent-pill .ag-dot { --st: var(--a1); animation: ph-pulse 1.6s ease-in-out infinite; }
 .agent-pill .ag-ask { width: 12px; height: 12px; font-size: 8px; }
@@ -776,6 +785,29 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 @keyframes ag-spin { to { transform: rotate(1turn); } }
 .ag-ask { flex: none; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center;
   font: 800 9px/1 var(--font-ui, sans-serif); background: var(--warn); color: var(--a-ink); }
+
+/* Claude's own question (AskUserQuestion): the card grows by the options row (28 + 6 gap):
+   118 + 34 = 152; agentsHeight() in main.js adds the same 34. */
+.ag-card[data-quiz] { height: 152px; }
+/* No buttons and no reply box (agentFootless in main.js): the bottom row goes, 118 − 36 = 82. */
+.ag-card[data-footless] { height: 82px; }
+.ag-card[data-footless][data-quiz] { height: 116px; }
+.ag-card[data-footless][data-open] { height: 136px; }
+.ag-card[data-footless] .ag-foot { display: none; }
+.ag-reply[hidden] { display: none; }
+.ag-opts { height: 28px; flex: none; display: flex; gap: 5px; min-width: 0; overflow: hidden; }
+.ag-opts:empty { display: none; }
+.ag-opts .ag-opt { min-width: 44px; max-width: 150px; }
+.ag-opt.on { background: var(--a1); border-color: var(--a1); color: var(--a-ink); }
+.ag-opt:disabled { cursor: default; color: var(--t2); background: var(--s1); }
+.ag-opt:disabled:active { transform: none; }
+.ag-qnext { margin-left: auto; flex: none; }
+.ag-dec:disabled { opacity: 0.5; cursor: default; }
+.ag-qtag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; font-size: 10px; font-weight: 700;
+  line-height: 16px; vertical-align: 1px; color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.ag-qback { font: inherit; font-weight: 800; color: var(--t2); background: var(--s2); border: 0; border-radius: 50%;
+  width: 16px; height: 16px; padding: 0; margin-right: 5px; cursor: pointer; line-height: 16px; vertical-align: 1px; }
+.ag-qback:hover { background: var(--s3); color: var(--t1); }
 
 /* Row 3: buttons (approval / quick answers) + the reply box */
 .ag-foot { height: 30px; flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; }
