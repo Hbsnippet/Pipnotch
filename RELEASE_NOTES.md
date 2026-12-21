@@ -1,3 +1,15 @@
+# Notchy v0.1.3
+
+## Fixed
+- **Connect = browser sign-in on every PC** (Windows 10 too). If Claude's official sign-in tool isn't
+  on your PC, AI usage → Connect offers "Download" (Anthropic's own tool, checked against its official
+  checksum, ~322 MB, once). Then your browser opens to sign in, like it already did on Windows 11.
+  Codex works the same way.
+- No more endless "waiting for the Claude app": every attempt ends in "Connected ✓" or a clear message
+  with "Try again".
+
+---
+
 # Notchy v0.1.2
 
 ## New
