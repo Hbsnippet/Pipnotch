@@ -1,5 +1,5 @@
 """Agents tab: finished card (✕ dismiss, shrink to a chip after 2 min, reply-after-finish
-box) and the answer's simple markdown (agentMarkdown in main.js).
+box), Claude's own questions (AskUserQuestion) and the answer's simple markdown (agentMarkdown in main.js).
 
 Part 1: mocked Tauri (records invoke calls). Part 2: demos agents-wake / agents-chip in all
 3 themes, no JS errors. Run: python tests/agents.py  (screenshots → $NOTCHY_SHOTS, default /tmp)
@@ -122,16 +122,77 @@ with sync_playwright() as p:
     assert page.evaluate("agents.tick") == 0  # nothing ticking for a finished session
     page.wait_for_timeout(900)
     assert page.evaluate("agentsHeight()") == 186, page.evaluate("agentsHeight()")
+
+    # ---- Claude's own question (AskUserQuestion, question.rs) ----
+    page.evaluate("""() => { const t = Date.now(); calls.length = 0; agents.hint = null;
+      window.quizRow = (live) => ({ key: "Claude:q", agent: "Claude", folder: "", prompt: "ask me", step: "Question: color",
+        steps: [], state: "waiting", since: t - 5000, until: 0, updated: t, added: 0, removed: 0, queued: [],
+        hold_until: 0, wake_until: 0, ask: null, tokens: 0, context_max: 0, plan_done: 0, plan_total: 0, answer: "",
+        quiz: { id: live ? 9 : 10, live, until: live ? t + 200000 : 0, items: [
+          { question: "Favorite color?", header: "Color", multi: false,
+            options: [{ label: "Blue", description: "cool" }, { label: "Red", description: "" }] },
+          { question: "Fruits?", header: "Fruit", multi: true,
+            options: [{ label: "Apple", description: "" }, { label: "Mango", description: "" }, { label: "Kiwi", description: "" }] },
+          { question: "Name?", header: "", multi: false, options: [{ label: "A", description: "" }] } ] } });
+      events.agents([quizRow(true)]); }""")
+    page.wait_for_timeout(300)
+    assert page.locator(".ag-card[data-quiz]").count() == 1
+    assert page.evaluate("agentsHeight()") == 204  # 170 + options row 34
+    assert "1 of 3" in page.locator(".ag-qtag").inner_text()
+    assert page.locator(".ag-opts .ag-opt").all_inner_texts() == ["Blue", "Red"]
+    assert "Something else" in page.locator(".ag-input").get_attribute("placeholder")
+    page.locator(".ag-opts .ag-opt", has_text="Blue").click()           # page 1 → Blue
+    page.wait_for_timeout(100)
+    assert "2 of 3" in page.locator(".ag-qtag").inner_text()
+    assert page.locator(".ag-qnext").is_disabled()                       # multi: pick first
+    page.locator(".ag-opts .ag-opt", has_text="Kiwi").click()
+    page.locator(".ag-opts .ag-opt", has_text="Apple").click()
+    page.locator(".ag-qnext").click()                                    # → "Apple, Kiwi" (Claude's order)
+    page.wait_for_timeout(100)
+    assert "3 of 3" in page.locator(".ag-qtag").inner_text()
+    page.locator(".ag-qback").click()                                    # back keeps the picks
+    page.wait_for_timeout(100)
+    assert page.locator(".ag-opts .ag-opt.on").all_inner_texts() == ["Apple", "Kiwi"]
+    page.locator(".ag-qnext").click()
+    page.wait_for_timeout(100)
+    # page 3: typed text answers it (not queued), then the box lets go of the keyboard
+    page.locator(".ag-input").click()
+    page.locator(".ag-input").fill("blue")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(200)
+    sent = page.evaluate("calls.filter(c => c[0] === 'agent_quiz')")
+    assert sent == [["agent_quiz", {"id": 9, "answers": {"Favorite color?": "Blue", "Fruits?": "Apple, Kiwi", "Name?": "blue"}}]], sent
+    assert not page.evaluate("calls.some(c => c[0] === 'agent_send')")
+    assert page.evaluate("state.typing") is False
+    assert "Answered" in page.locator(".ag-hint").inner_text()
+    # the notch is NOT pinned open by a waiting question: mouse away → closes to the pill
+    # with the needs-you mark
+    page.evaluate("() => { state.hovering = false; render(); }")
+    page.wait_for_timeout(200)
+    assert page.evaluate("mode()") != "agents" and page.evaluate("lastPinned") is False
+    assert page.locator(".agent-pill.show .ag-ask").count() == 1
+    # read-only (notch stopped waiting): buttons off, box says answer in Claude's window
+    page.evaluate("() => { state.hovering = true; events.agents([quizRow(false)]); render(); }")
+    page.wait_for_timeout(200)
+    assert page.locator(".ag-opts .ag-opt:disabled").count() == 2
+    assert "Claude's window" in page.locator(".ag-input").get_attribute("placeholder")
+    assert page.locator(".ag-input").is_disabled()
+    page.locator(".ag-opts .ag-opt", has_text="Red").click(force=True)
+    assert page.evaluate("calls.filter(c => c[0] === 'agent_quiz').length") == 1
+    # answered in Claude's window → PostToolUse clears the quiz → card back to normal
+    page.evaluate("() => { const r = quizRow(true); r.quiz = null; r.state = 'working'; events.agents([r]); }")
+    page.wait_for_timeout(200)
+    assert page.locator(".ag-card[data-quiz]").count() == 0 and page.evaluate("agentsHeight()") == 170
     page.close()
 
     # ---- demos × themes ----
     for theme in ["sorbet", "frost", "champagne"]:
-        for demo in ["agents-wake", "agents-chip", "agents-done", "agents", "agents-held", "agents-empty"]:
+        for demo in ["agents-wake", "agents-chip", "agents-done", "agents", "agents-held", "agents-empty", "agents-question", "agents-question-ro"]:
             pg = b.new_page(viewport={"width": 700, "height": 300}, device_scale_factor=2)
             pg.on("pageerror", lambda e, d=demo: errors.append(f"{d}: {e}"))
             pg.goto(f"{url}?demo={demo}&theme={theme}")
             pg.wait_for_timeout(700)
-            if demo in ("agents-wake", "agents-chip"):
+            if demo in ("agents-wake", "agents-chip", "agents-question"):
                 pg.screenshot(path=str(shots / f"{demo}-{theme}.png"), clip={"x": 60, "y": 0, "width": 580, "height": 230})
             pg.close()
     b.close()

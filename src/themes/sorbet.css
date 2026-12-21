@@ -133,3 +133,5 @@
    are unreadable there); the title uses the ink accent (--a1 inside the card). */
 [data-theme="sorbet"] .ag-card[data-state="waiting"] .ag-now,
 [data-theme="sorbet"] .ag-card :is(.ag-del, .ag-dec.deny) { color: var(--ink-2); }
+/* Question tag ("Color · 1 of 3"): ink on a light warn tint, same reason. */
+[data-theme="sorbet"] .ag-card .ag-qtag { color: var(--ink-2); background: color-mix(in srgb, var(--warn) 55%, transparent); }

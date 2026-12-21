@@ -777,6 +777,23 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .ag-ask { flex: none; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center;
   font: 800 9px/1 var(--font-ui, sans-serif); background: var(--warn); color: var(--a-ink); }
 
+/* Claude's own question (AskUserQuestion): the card grows by the options row (28 + 6 gap):
+   118 + 34 = 152; agentsHeight() in main.js adds the same 34. */
+.ag-card[data-quiz] { height: 152px; }
+.ag-opts { height: 28px; flex: none; display: flex; gap: 5px; min-width: 0; overflow: hidden; }
+.ag-opts:empty { display: none; }
+.ag-opts .ag-opt { min-width: 44px; max-width: 150px; }
+.ag-opt.on { background: var(--a1); border-color: var(--a1); color: var(--a-ink); }
+.ag-opt:disabled { cursor: default; color: var(--t2); background: var(--s1); }
+.ag-opt:disabled:active { transform: none; }
+.ag-qnext { margin-left: auto; flex: none; }
+.ag-dec:disabled { opacity: 0.5; cursor: default; }
+.ag-qtag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; font-size: 10px; font-weight: 700;
+  line-height: 16px; vertical-align: 1px; color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.ag-qback { font: inherit; font-weight: 800; color: var(--t2); background: var(--s2); border: 0; border-radius: 50%;
+  width: 16px; height: 16px; padding: 0; margin-right: 5px; cursor: pointer; line-height: 16px; vertical-align: 1px; }
+.ag-qback:hover { background: var(--s3); color: var(--t1); }
+
 /* Row 3: buttons (approval / quick answers) + the reply box */
 .ag-foot { height: 30px; flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ag-btns { flex: 0 1 auto; display: flex; gap: 5px; min-width: 0; overflow: hidden; }

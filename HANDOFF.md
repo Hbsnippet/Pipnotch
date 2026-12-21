@@ -1,6 +1,41 @@
 # Handoff
 
-_Last updated 2026-12-21 (owner said "merge agents-desktop to main": merged)_
+_Last updated 2026-12-21 (branch `claude/ask-question`: Claude's own questions in the notch, NOT merged)_
+
+## Claude's own questions in the notch (2026-12-21, branch `claude/ask-question`, NOT merged)
+Owner's bug (Claude desktop Code tab, local): Claude's built-in AskUserQuestion showed only a
+"!" + "AskUserQuestion"; typing "blue" said "2 to send" (queued); the notch stayed open.
+- How it answers (docs + tried with real Claude Code 2.1.353 here): the PermissionRequest hook
+  replies allow + `updatedInput` = Claude's own input + `"answers": {question text: label}`.
+  Multi-select = labels joined ", ". Any other text = typed "other" answer. Claude shows its own
+  dialog AT THE SAME TIME; answering there sends PostToolUse(AskUserQuestion) while our hook is
+  still held → `question::done` lets it go and the question leaves the notch.
+- New `src-tauri/src/question.rs` (Quiz on the session, waits ≤5 min like approvals, command
+  `agent_quiz`). PreToolUse already shows it read-only; the PermissionRequest makes it clickable.
+  No click in 5 min, or Settings "Ask me in the notch" off → read-only: "Answer in Claude's
+  window". Cleared on PostToolUse(AskUserQuestion) / Stop / new prompt / SessionEnd / ✕.
+- Card (main.js `quizBody`/`quizButtons`/`quizAnswer`, styles.css `.ag-opts`): tag "Color · 1 of 3",
+  question, one button per option (row under it, card 152 tall, tab +34), multi-select = toggle +
+  Next/Send, ‹ back. Reply box = "Something else…": typed text answers that page (never queued).
+  All answers go to Claude together after the last page. Rust fallback: `reply::send` answers a
+  one-question quiz too.
+- Not pinned: no big approval card, notch closes on mouse-out like other states; the pill shows
+  the "!" agent mark. Likely cause of "stuck open": the reply box kept the keyboard after Send.
+  Now the box lets go after answering, and a window blur (click into another app) ends typing.
+- Checks here: cargo test 72 pass (new question_* tests); Windows clippy clean; themes.py,
+  motion.py pass; tests/agents.py extended (click flow, multi, back, typed answer → agent_quiz
+  not agent_send, not pinned + "!" mark, read-only); 37 demos × 3 themes no JS errors.
+  Real end-to-end: Notchy debug build (xvfb) + real Claude Code in tmux: answered via Notchy →
+  Claude said "blue-ish teal"; answered in Claude's window → Notchy released it, nothing queued.
+  Demos `?demo=agents-question` / `agents-question-ro`; pictures `design/agents-question-*.png`.
+- Owner tests on Windows (Claude desktop → Code tab, local session):
+  Q1. "Ask me 3 questions with AskUserQuestion (one multi-select)" → notch shows question +
+      buttons, "1 of 3"; click through → Claude gets all answers.
+  Q2. Same, type "blue" in the box → counts as the answer (not "2 to send").
+  Q3. Move the mouse away while it waits → notch closes, small "!" by the pill.
+  Q4. Answer in the Claude window instead → the question leaves the notch.
+  Unknown: whether the desktop app's own dialog also closes when the notch answers (the
+  terminal's did). Tell me if it stays.
 
 ## Merged to main (2026-12-21, "merge agents-desktop to main")
 - claude/agents-desktop (section below): reply after a finished Claude turn (wake hook), ✕ +
