@@ -886,6 +886,10 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
   background: var(--a1); color: var(--a-ink); }
 .us-link:hover { background: color-mix(in srgb, var(--a1) 84%, white); }
 .us-link:active { transform: scale(0.94); }
+/* 2nd choice next to a Connect-type button ("Email sign-in", "Open window"). */
+.us-link.alt { background: color-mix(in srgb, var(--fg) 10%, transparent); color: var(--t1); }
+.us-link.alt:hover { background: color-mix(in srgb, var(--fg) 16%, transparent); }
+.us-link + .us-link { margin-left: 4px; }
 
 /* ---------- Motion ---------- */
 /* Hidden views are only see-through (opacity 0), so their endless animations would keep
