@@ -10,6 +10,11 @@
 //!   post_status(text, folder?, done?)      → "what I'm doing" line on its card; done = the
 //!                                            card turns "Done" with `text` as the summary
 //!   read_messages(folder?)                 → what you typed in the notch while it worked
+//! Codex gets ONLY post_status + add_tasks (owner, v0.1.5): with ask_user it asked its
+//! questions in the notch and its own chat just said "Posting status update" while it waited.
+//! Codex asks in its own chat instead (like Claude) and puts that question in the done summary.
+//! Codex is recognised two ways (either is enough): the `?agent=codex` we write into its
+//! config.toml url, and its MCP clientInfo name ("codex-mcp-client", see `agent_name`).
 //! MCP calls carry no agent session id, so `folder` (its working folder's name) helps pick
 //! the right card when several sessions of the same agent run (reply::pick).
 //!
@@ -58,6 +63,19 @@ When you need a decision, a choice or any input from the user, call ask_user ins
 with a question: the user answers right there. Call read_messages now and then during long tasks: the user \
 may have sent you guidance.";
 
+/// The same for Codex: no ask_user / read_messages (see the top of this file).
+const CODEX_INSTRUCTIONS: &str = "Notchy shows your work on a card in a small bar at the top of the user's screen. \
+For every task: call post_status when you start, at each major step (a few words, e.g. \"Running the tests\"), \
+and once at the end with done: true and a one-line summary. Ask the user questions in your own chat as usual; \
+if you end your turn with a question, put that question in the done summary too.";
+
+/// Is this (agent name from `agent_name`) Codex? Codex gets the short tool list.
+fn is_codex(agent: &str) -> bool {
+    agent == "Codex"
+}
+/// Tools Codex must not see or call (asking/replying through the notch is Claude-only).
+const NOT_FOR_CODEX: [&str; 2] = ["ask_user", "read_messages"];
+
 /// MCP session id (our `Mcp-Session-Id` header) → which agent it is ("Claude", "Codex").
 static CLIENTS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -105,7 +123,7 @@ pub fn respond(mut req: tiny_http::Request) {
     let sid = req.headers().iter().find(|h| h.field.equiv("Mcp-Session-Id")).map(|h| h.value.to_string());
     let mut body = String::new();
     let _ = req.as_reader().take(1_000_000).read_to_string(&mut body);
-    let r = handle(&body, sid.as_deref());
+    let r = handle_for(&body, sid.as_deref(), url_agent(req.url()));
     let mut resp = Response::from_string(r.body).with_status_code(r.status);
     if r.status != 202 {
         resp.add_header(Header::from_bytes("Content-Type", "application/json").unwrap());
@@ -116,8 +134,21 @@ pub fn respond(mut req: tiny_http::Request) {
     let _ = req.respond(resp);
 }
 
+/// "/mcp?agent=codex" → Some("Codex") (the url we write into Codex's config.toml).
+pub(crate) fn url_agent(url: &str) -> Option<&'static str> {
+    let query = url.split_once('?')?.1;
+    query.split('&').any(|kv| kv.eq_ignore_ascii_case("agent=codex")).then_some("Codex")
+}
+
 /// One POST /mcp. `session` = the client's `Mcp-Session-Id` header, if any.
+#[cfg(test)]
 pub fn handle(body: &str, session: Option<&str>) -> Reply {
+    handle_for(body, session, None)
+}
+
+/// `forced` = the agent named in the url (`url_agent`); it wins over the session's name, so
+/// Codex keeps its short tool list even with a session id we no longer know (Notchy restarted).
+pub fn handle_for(body: &str, session: Option<&str>, forced: Option<&str>) -> Reply {
     let Ok(msg) = serde_json::from_str::<Value>(body) else {
         return rpc_reply(400, error(Value::Null, -32700, "Parse error"));
     };
@@ -130,6 +161,7 @@ pub fn handle(body: &str, session: Option<&str>) -> Reply {
     let agent = session
         .and_then(|s| CLIENTS.lock().unwrap().as_ref().and_then(|m| m.get(s).cloned()))
         .unwrap_or_else(|| "Claude".into());
+    let agent = forced.map(String::from).unwrap_or(agent);
     match method {
         "initialize" => {
             let asked = msg["params"]["protocolVersion"].as_str().unwrap_or(PROTOCOL);
@@ -142,19 +174,20 @@ pub fn handle(body: &str, session: Option<&str>) -> Reply {
                 if map.len() > 64 {
                     map.clear(); // old connections; they re-initialize if they come back
                 }
-                map.insert(sid.clone(), agent_name(client));
+                map.insert(sid.clone(), forced.map(String::from).unwrap_or_else(|| agent_name(client)));
             }
+            let codex = forced.is_some_and(is_codex) || is_codex(&agent_name(client));
             let mut r = rpc_reply(200, ok(id, json!({
                 "protocolVersion": version,
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": NAME, "title": "Notchy", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": INSTRUCTIONS,
+                "instructions": if codex { CODEX_INSTRUCTIONS } else { INSTRUCTIONS },
             })));
             r.session = Some(sid);
             r
         }
         "ping" => rpc_reply(200, ok(id, json!({}))),
-        "tools/list" => rpc_reply(200, ok(id, json!({ "tools": tools() }))),
+        "tools/list" => rpc_reply(200, ok(id, json!({ "tools": tools_for(&agent) }))),
         "tools/call" => {
             let name = msg["params"]["name"].as_str().unwrap_or("");
             let args = &msg["params"]["arguments"];
@@ -177,6 +210,16 @@ fn error(id: Value, code: i32, message: &str) -> Value {
 }
 fn text(t: impl Into<String>) -> Value {
     json!({ "content": [{ "type": "text", "text": t.into() }] })
+}
+
+/// The tool list this agent sees: everything, minus NOT_FOR_CODEX for Codex.
+fn tools_for(agent: &str) -> Value {
+    let all = tools();
+    if !is_codex(agent) {
+        return all;
+    }
+    Value::Array(all.as_array().into_iter().flatten()
+        .filter(|t| !NOT_FOR_CODEX.contains(&t["name"].as_str().unwrap_or(""))).cloned().collect())
 }
 
 fn tools() -> Value {
@@ -203,9 +246,9 @@ fn tools() -> Value {
             "name": "post_status",
             "title": "Show status",
             "annotations": safe.clone(),
-            "description": "Keep your card in the user's Notchy bar up to date. Call it when you start a task, at each major step (e.g. \"Running the tests\"), and once when the task is finished with done: true and a one-line summary. Returns right away.",
+            "description": "Keep your card in the user's Notchy bar up to date. Call it when you start a task, at each major step (e.g. \"Running the tests\"), and once when the task is finished with done: true and a one-line summary (your final answer). If you end your turn by asking the user something in your chat, put that question in the done text too, so the bar shows it. Returns right away.",
             "inputSchema": { "type": "object", "properties": {
-                "text": { "type": "string", "description": "One short line: the step you're on, or (with done) what you did." },
+                "text": { "type": "string", "description": "One short line: the step you're on, or (with done) what you did / the question you asked in your chat." },
                 "done": { "type": "boolean", "description": "true = the task is finished; text is the summary." },
                 "folder": folder,
             }, "required": ["text"] },
@@ -232,6 +275,11 @@ fn tools() -> Value {
 
 /// Run one tool. `wait` = how long ask_user waits (tests use a short one).
 pub(crate) fn call(agent: &str, name: &str, args: &Value, wait: Duration) -> Value {
+    // Codex never sees these (tools_for); a call anyway (old tool list) gets a plain no.
+    if is_codex(agent) && NOT_FOR_CODEX.contains(&name) {
+        return json!({ "content": [{ "type": "text", "text":
+            "Not available for Codex: ask the user in your own chat instead." }], "isError": true });
+    }
     let key = reply::pick(agent, args["folder"].as_str().unwrap_or(""));
     match name {
         "ask_user" => {
@@ -316,7 +364,8 @@ const MD_START: &str = "<!-- notchy:start -->";
 const MD_END: &str = "<!-- notchy:end -->";
 const MD_BLOCK: &str = "Notchy (a status bar on my screen) is connected as the `notchy` MCP server. \
 In every task, call notchy post_status when you start, at each major step, and once at the end with done: true \
-and a one-line summary. When you need a decision from me, use notchy ask_user.";
+and a one-line summary (if you end by asking me something, put that question in the summary). \
+Ask me questions in this chat as usual; use notchy post_status only for status.";
 
 /// The file Codex actually reads: the override file when it has text of its own.
 fn codex_md_file() -> PathBuf {
@@ -436,13 +485,13 @@ pub(crate) fn codex_edit(text: &str, on: bool) -> String {
         if !s.is_empty() {
             s.push_str("\n\n");
         }
-        // tool_timeout_sec: ask_user may wait ~2 minutes for you (Codex's default is 300 s
-        // anyway; written out so it's clear and stays enough).
+        // url ends in ?agent=codex: Notchy then hides ask_user / read_messages from Codex
+        // (`url_agent`). tool_timeout_sec: Codex's default anyway, kept as before.
         // default_tools_approval_mode = "approve": Notchy's own tools never need an
         // Allow/Deny (openai/codex config/src/mcp_types.rs, AppToolApproval::Approve). Without
         // it Codex asked "Codex wants to use post_status" in the notch itself (owner, v0.1.4).
         // Only for THIS server; the agent's shell commands / edits still ask as usual.
-        s.push_str(&format!("{CODEX_HEADER}\n# Added by Notchy (ask_user / read_messages in the notch)\nurl = \"{}\"\ntool_timeout_sec = 300\ndefault_tools_approval_mode = \"approve\"", url()));
+        s.push_str(&format!("{CODEX_HEADER}\n# Added by Notchy (status in the notch)\nurl = \"{}?agent=codex\"\ntool_timeout_sec = 300\ndefault_tools_approval_mode = \"approve\"", url()));
     }
     if !s.is_empty() {
         s.push('\n');
@@ -672,6 +721,7 @@ pub(crate) fn codex_mcp_on() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents;
     use std::io::{Read, Write};
     use std::net::TcpStream;
 
@@ -745,10 +795,13 @@ mod tests {
 
     /// POST like an MCP client does. Returns (status, Mcp-Session-Id, JSON body).
     fn post(port: u16, body: &Value, sid: Option<&str>) -> (u16, Option<String>, Value) {
+        post_to(port, "/mcp", body, sid)
+    }
+    fn post_to(port: u16, path: &str, body: &Value, sid: Option<&str>) -> (u16, Option<String>, Value) {
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         let b = body.to_string();
         let sid = sid.map(|v| format!("Mcp-Session-Id: {v}\r\n")).unwrap_or_default();
-        write!(s, "POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\n{sid}Content-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len()).unwrap();
+        write!(s, "POST {path} HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\n{sid}Content-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len()).unwrap();
         let mut out = String::new();
         s.read_to_string(&mut out).unwrap();
         let (head, body) = out.split_once("\r\n\r\n").unwrap();
@@ -890,12 +943,14 @@ mod tests {
         let added = codex_edit(original, true);
         assert!(codex_has(&added));
         assert!(added.starts_with(original.trim_end()));
-        assert!(added.contains("url = \"http://127.0.0.1:47821/mcp\""));
+        // ?agent=codex: Codex gets the short tool list (no ask_user / read_messages).
+        assert!(added.contains("url = \"http://127.0.0.1:47821/mcp?agent=codex\""));
         // Notchy's own tools are pre-approved (no "Codex wants to use post_status" card).
         assert!(added.contains("default_tools_approval_mode = \"approve\""));
         // An older Notchy's table (no approval line) is brought up to date.
         let old_table = format!("{original}\n{CODEX_HEADER}\nurl = \"{}\"\n", url());
         assert!(codex_edit(&old_table, true).contains("default_tools_approval_mode"));
+        assert!(codex_edit(&old_table, true).contains("/mcp?agent=codex\""), "v0.1.5 url brought up to date");
         assert_eq!(codex_edit(&added, true), added); // adding twice = same file
         // Our table in the middle of the file: only it goes.
         let middle = format!("{added}\n[profiles.fast]\nmodel = \"mini\"\n");
@@ -913,6 +968,52 @@ mod tests {
     fn mcp_codex_setup_for_real() {
         assert!(std::env::var_os("CODEX_HOME").is_some(), "set CODEX_HOME to a test folder");
         mcp_set("codex".into(), std::env::var_os("NOTCHY_OFF").is_none()).unwrap();
+    }
+
+    /// Owner, v0.1.5: Codex must ask in its own chat, never through the notch. Its tool list
+    /// has no ask_user / read_messages, whether we know it by the url flag or by its client
+    /// name; calls anyway are refused. Claude (and any other client) keeps every tool.
+    #[test]
+    fn mcp_codex_gets_no_ask_user() {
+        let port = serve();
+        let names = |v: &Value| -> Vec<String> {
+            v["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
+        };
+        let init = |client: &str| json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": client, "version": "1" } } });
+        let list = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" });
+        // (path, client name, is Codex)
+        for (path, client, codex) in [
+            ("/mcp?agent=codex", "codex-mcp-client", true),
+            ("/mcp?agent=codex", "something-else", true), // url flag alone is enough
+            ("/mcp", "codex-mcp-client", true),           // client name alone is enough
+            ("/mcp", "claude-code", false),
+            ("/mcp", "mcp-probe", false),
+        ] {
+            let (st, sid, v) = post_to(port, path, &init(client), None);
+            assert_eq!(st, 200, "{path} {client}");
+            let instr = v["result"]["instructions"].as_str().unwrap();
+            assert_eq!(instr.contains("ask_user"), !codex, "{path} {client}: instructions");
+            let (_, _, v) = post_to(port, path, &list, sid.as_deref());
+            let want: &[&str] = if codex { &["post_status", "add_tasks"] } else { &["ask_user", "post_status", "read_messages", "add_tasks"] };
+            assert_eq!(names(&v), want, "{path} {client}");
+        }
+        // A Codex session id we don't know (Notchy restarted): the url flag still holds.
+        let (_, _, v) = post_to(port, "/mcp?agent=codex", &list, Some("notchy-gone-1"));
+        assert_eq!(names(&v), ["post_status", "add_tasks"]);
+        // Old tool list in Codex's memory: ask_user / read_messages are refused, not shown.
+        for tool in NOT_FOR_CODEX {
+            let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": tool, "arguments": { "question": "Ship?" } } });
+            let (_, _, v) = post_to(port, "/mcp?agent=codex", &call, None);
+            assert_eq!(v["result"]["isError"], true, "{tool}");
+            assert!(v["result"]["content"][0]["text"].as_str().unwrap().contains("own chat"));
+        }
+        assert!(agents::with_list(|l| l.iter().all(|s| !(s.agent == "Codex" && s.ask.is_some()))), "no Codex question card");
+        assert_eq!(url_agent("/mcp?agent=CODEX&x=1"), Some("Codex"));
+        assert_eq!(url_agent("/mcp"), None);
+        // The tool description asks for the final answer / question in the done text.
+        let post = tools().as_array().unwrap().iter().find(|t| t["name"] == "post_status").cloned().unwrap();
+        assert!(post["description"].as_str().unwrap().contains("question"));
     }
 
     #[test]

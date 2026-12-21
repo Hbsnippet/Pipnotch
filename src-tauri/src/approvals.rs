@@ -165,7 +165,8 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
     let is_post = *req.method() == Method::Post;
 
     // MCP (mcp.rs): Notchy's own tools for agents (ask_user, post_status, read_messages).
-    if path == "/mcp" {
+    // "/mcp?agent=codex" too: Codex's url (mcp.rs url_agent = its short tool list).
+    if path == "/mcp" || path.starts_with("/mcp?") {
         crate::mcp::respond(req);
         return;
     }

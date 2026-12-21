@@ -213,6 +213,32 @@ with sync_playwright() as p:
     assert page.evaluate("agents.tick") == 0
     assert page.evaluate("agentStepCount(agents.list[0])") == 0
 
+    # ---- Codex (owner, v0.1.5): never a reply box or question chips, whatever its state.
+    # It asks in its own chat; the done card shows its summary (read-only). Allow/Deny stays.
+    for extra in ["{}", "{ state: 'working', step: 'Run: cargo test', until: 0 }",
+                  "{ hold_until: Date.now() + 30000 }", "{ wake_until: Date.now() + 500000 }",
+                  "{ state: 'waiting', ask: { id: 9, question: 'Ship it?', options: ['Yes', 'No'], until: Date.now() + 60000 } }"]:
+        page.evaluate("""(extra) => { const t = Date.now(); agents.hint = null; agents.peek = null; agents.sel = null;
+          events.agents([{ key: "Codex:r", agent: "Codex", folder: "app", prompt: "ask me something",
+            step: "Finished", steps: [], state: "done", since: t - 9000, until: t - 1000, updated: t - 1000,
+            added: 0, removed: 0, queued: [], hold_until: 0, wake_until: 0, ask: null, tokens: 0, context_max: 0,
+            plan_done: 0, plan_total: 0, answer: "Which database should I use: Postgres or SQLite?",
+            ...(new Function("return " + extra))() }]); }""", extra)
+        page.wait_for_timeout(200)
+        assert page.locator(".ag-reply").is_hidden(), extra
+        assert page.locator(".ag-card .ag-opt, .ag-card .ag-q, .ag-opts button").count() == 0, extra
+        assert page.evaluate("replyMode(agents.list[0])") == "off", extra
+        if extra == "{}":  # done: its question shows as the read-only Done answer
+            assert "Postgres or SQLite?" in page.locator(".ag-card").first.inner_text()
+    # Allow/Deny from Codex's hooks still shows
+    page.evaluate("""() => { const r = { ...agents.list[0], state: 'waiting', ask: null };
+      state.approvals = [{ id: 11, key: "Codex:r", agent: "Codex", project: "app", tool: "Bash",
+        summary: "Run: cargo test", can_always: false, can_edits: false }];
+      events.agents([r]); }""")
+    page.wait_for_timeout(200)
+    assert page.locator(".ag-card .ag-dec.allow").count() == 1 and page.locator(".ag-reply").is_hidden()
+    page.evaluate("() => { state.approvals = []; render(); }")
+
     # ---- two Claude + two Codex sessions at once (same event stream as the Rust test
     # agents_claude_and_codex_interleaved): own chips, own cards, no mixing, no stuck "!" ----
     page.evaluate("""() => { const t = Date.now(); agents.hint = null; agents.peek = null; agents.sel = null;

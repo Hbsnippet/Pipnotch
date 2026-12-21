@@ -101,7 +101,9 @@ black pill is drawn and clickable.
   `%APPDATA%\Claude\claude_desktop_config.json` (Settings → Agents → "Claude chat app"; agent "Claude chat").
 - `mcp.rs`: Notchy MCP server at `127.0.0.1:47821/mcp` (plain JSON POST): `ask_user`, `post_status`,
   `read_messages`. Settings → Agents adds/removes it in `~/.claude.json` (with "timeout": 300000,
-  Claude's default is 60 s) and `~/.codex/config.toml`; uninstaller removes it. `cargo test mcp`;
+  Claude's default is 60 s) and `~/.codex/config.toml` (url `/mcp?agent=codex`); uninstaller removes it.
+  **Codex gets only post_status + add_tasks** (`url_agent` / clientInfo name): it asks in its own chat;
+  Codex cards have no reply box (main.js `replyMode` "off") and its Stop is never held (reply.rs). `cargo test mcp`;
   real-client check: `cargo test --lib mcp_serve_for_real -- --ignored` + `claude mcp list`.
 - `agent_setup.rs`: Settings → Agents → "AI agents" switches (hooks + MCP per agent, `agent_hooks_off`),
   `--unhook-all` (uninstaller, hooks.nsh) removes only Notchy's entries. MCP also has `add_tasks`.
