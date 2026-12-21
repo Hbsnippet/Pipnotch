@@ -239,15 +239,22 @@ fn download(_dir: &Path) -> Result<PathBuf, String> {
     Err("Only on Windows.".into())
 }
 
+/// Size of the official Codex download, for the usage tab's Connect (claude_setup::cli_offer).
+pub fn latest_offer() -> Result<Offer, String> {
+    latest_asset().map(|a| Offer { version: a.version, size_mb: a.size.div_ceil(1_000_000) })
+}
+
+/// Download the official Codex into Notchy's own folder (usage tab's Connect, no Codex here).
+pub fn download_own(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    download(&own_dir(app)?)
+}
+
 /// Button "Approve in Codex": open Codex if we have it, else say how big the download is.
 #[tauri::command]
 pub async fn codex_trust_open(app: tauri::AppHandle) -> Result<Opened, String> {
     tauri::async_runtime::spawn_blocking(move || match find_cli(&app) {
         Some(how) => launch(how).map(|_| Opened { opened: true, download: None }),
-        None => latest_asset().map(|a| Opened {
-            opened: false,
-            download: Some(Offer { version: a.version, size_mb: a.size.div_ceil(1_000_000) }),
-        }),
+        None => latest_offer().map(|o| Opened { opened: false, download: Some(o) }),
     })
     .await
     .map_err(|e| e.to_string())?

@@ -5,8 +5,8 @@
 //!    `claude auth login` (cli_login.rs).
 //!    That opens your NORMAL browser (Google sign-in works there), Claude Code saves
 //!    `.credentials.json`, and claude_login.rs (source 2) reads it. Nothing to type.
-//! 2. No Claude Code: the usage tab says so and offers "Get Claude Code" (browser) or,
-//!    by hand, the small in-app window below. Email + code works there; Google refuses
+//! 2. No Claude Code: the usage tab offers Anthropic's official tool as a download
+//!    (claude_setup.rs) → same browser sign-in as 1. Or, by hand, the small in-app window below. Email + code works there; Google refuses
 //!    sign-in inside app windows (Google's rule, not ours).
 //!
 //! In the fallback, clicking "Connect Claude" opens a small window at claude.ai.
@@ -27,7 +27,9 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 /// MUST be `async`: commands that start windows/processes must not block the UI thread.
 #[tauri::command]
 pub async fn claude_connect(app: AppHandle) -> Result<String, String> {
-    match crate::cli_login::find("claude") {
+    // Found on the PC, else Notchy's own downloaded copy (claude_setup.rs), else "nocli":
+    // the tab then offers the official download.
+    match crate::cli_login::find("claude").or_else(|| crate::claude_setup::downloaded(&app)) {
         Some(exe) => {
             connect_with_claude_code(app, &exe)?;
             Ok("browser".into())
@@ -48,7 +50,7 @@ pub async fn claude_connect_window(app: AppHandle) -> Result<String, String> {
 /// Runs `claude auth login --claudeai` (subscription login, skips the "which account
 /// type" question) in a console. We watch Claude Code's login file (CLAUDE_CONFIG_DIR or
 /// ~/.claude, `.credentials.json`) and fetch the limits when it changes.
-fn connect_with_claude_code(app: AppHandle, exe: &std::path::Path) -> Result<(), String> {
+pub fn connect_with_claude_code(app: AppHandle, exe: &std::path::Path) -> Result<(), String> {
     let dir = crate::usage::claude_dir(&crate::usage::home_dir());
     let creds = dir.join(".credentials.json");
     crate::claude_desktop::note(&format!("connect: running {} auth login", exe.display()));
