@@ -196,7 +196,7 @@ function showHooks(rows) {
   // Browser preview: all three found, all on, Codex not trusted yet.
   rows = rows || lastHookRows || [["claude", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]].map(([id, name]) => ({ id, name, present: true, on: true,
     note: id === "codex" ? "Basic: live status ✓ (no terminal needed)" : null, warn: false, fix: id === "codex",
-    full: id === "codex" ? "Full: Allow/Deny + every step: needs a one-time approval in Codex (0 of 6 done)" : null }));
+    full: id === "codex" ? "Full: Allow/Deny + every step: needs a one-time approval in Codex (0 of 7 done)" : null }));
   lastHookRows = rows;
   if (rows.some((r) => r.id === "codex" && !r.fix)) codexFlow = null; // trusted now (or off): flow done
   document.getElementById("hook-rows").innerHTML = rows.map((r) => `<label class="row"><span><b>${r.name}</b>

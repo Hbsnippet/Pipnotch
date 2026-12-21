@@ -198,6 +198,55 @@ with sync_playwright() as p:
     assert page.locator(".ag-card[data-quiz]").count() == 0 and page.evaluate("agentsHeight()") == 134
     # working, nothing asked: no box that would only queue ("2 to send" looked broken)
     assert page.locator(".ag-reply").is_hidden()
+
+    # ---- Codex stopped in its own window (Interrupt hook / 60 s quiet check, agents.rs) ----
+    # Shown as ended: "Stopped", ✕ to drop it, no ticking "Thinking… 1:01" timer, no step count.
+    page.evaluate("""() => { const t = Date.now(); agents.hint = null; agents.peek = null;
+      events.agents([{ key: "Codex:s", agent: "Codex", folder: "app", prompt: "build it", step: "Stopped",
+        steps: [], state: "done", since: t - 61000, until: t - 1000, updated: t - 1000, added: 0, removed: 0,
+        queued: [], hold_until: 0, wake_until: 0, ask: null, tokens: 0, context_max: 0,
+        plan_done: 0, plan_total: 0, answer: "" }]); }""")
+    page.wait_for_timeout(300)
+    card = page.locator(".ag-card").first.inner_text()
+    assert "Stopped" in card and "Thinking" not in card, card
+    assert page.locator(".ag-card .ag-close").count() == 1
+    assert page.evaluate("agents.tick") == 0
+    assert page.evaluate("agentStepCount(agents.list[0])") == 0
+
+    # ---- two Claude + two Codex sessions at once (same event stream as the Rust test
+    # agents_claude_and_codex_interleaved): own chips, own cards, no mixing, no stuck "!" ----
+    page.evaluate("""() => { const t = Date.now(); agents.hint = null; agents.peek = null; agents.sel = null;
+      window.row = (key, agent, folder, prompt, step, st, extra = {}) => ({ key, agent, folder, prompt, step,
+        steps: [], state: st, since: t - 30000, until: st === "done" ? t - 1000 : 0, updated: t - 1000,
+        wait_until: st === "waiting" ? t + 300000 : 0, added: 0, removed: 0, queued: [], hold_until: 0,
+        wake_until: 0, ask: null, tokens: 0, context_max: 0, plan_done: 0, plan_total: 0, answer: "", ...extra });
+      window.four = (c1, x2) => events.agents([
+        row("Claude:c1", "Claude", "api", "claude one", ...c1),
+        row("Codex:x2", "Codex", "cli", "codex two", ...x2),
+        row("Claude:c2", "Claude", "docs", "claude two", "Thinking…", "working"),
+        row("Codex:x1", "Codex", "web", "codex one", "Run: npm run build", "working")]);
+      four(["Run: rm -rf target", "waiting"], ["Run: git push", "waiting"]); }""")
+    page.wait_for_timeout(300)
+    chips = page.evaluate("[...document.querySelectorAll('.ag-chip')].map(c => [c.dataset.key, c.dataset.state])")
+    assert sorted(chips) == sorted([["Claude:c1", "waiting"], ["Codex:x2", "waiting"], ["Claude:c2", "working"],
+                                    ["Codex:x1", "working"]]), chips
+    # a waiting one is shown first; clicking each chip shows only that session
+    assert page.evaluate("agentSelected().state") == "waiting"
+    for key, want, other in [("Codex:x1", "codex one", "claude"), ("Claude:c2", "claude two", "codex"),
+                             ("Codex:x2", "codex two", "claude"), ("Claude:c1", "claude one", "codex")]:
+        page.locator(f".ag-chip[data-key='{key}'] span:nth-child(2)").click()
+        page.wait_for_timeout(150)
+        card = page.locator(".ag-card").first.inner_text()
+        assert want in card and other not in card.lower(), (key, card)
+    # Claude allowed in the notch, Codex stopped in its own window: no "!" anywhere
+    page.evaluate("""() => { four(["Run: rm -rf target", "working"], ["Stopped", "done"]); state.hovering = false;
+      state.pinned = false; state.tab = "home"; render(); }""")
+    page.wait_for_timeout(300)
+    assert page.locator(".agent-pill.show .ag-ask").count() == 0
+    assert page.locator(".agent-pill.show .ag-dot").count() == 1
+    page.evaluate("() => { state.hovering = true; state.tab = 'agents'; render(); }")
+    page.wait_for_timeout(200)
+    assert page.evaluate("document.querySelector(\".ag-chip[data-key='Codex:x2']\").dataset.state") == "done"
     page.close()
 
     # ---- demos × themes ----

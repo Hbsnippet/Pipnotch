@@ -1,4 +1,7 @@
 {
+  "permissions": {
+    "allow": ["mcp__notchy"]
+  },
   "statusLine": {
     "type": "command",
     "command": "curl.exe -s -m 2 --data-binary \"@-\" http://127.0.0.1:47821/statusline"

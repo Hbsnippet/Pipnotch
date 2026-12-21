@@ -5,7 +5,7 @@
 // to Notchy, and prints Notchy's reply (stdout) back to Codex:
 //   PermissionRequest -> 127.0.0.1:47821/codex/permission  (waits for Allow/Deny in the notch)
 //   Stop              -> 127.0.0.1:47821/codex/stop        ("Codex · Finished" pop-up)
-//   SessionStart, UserPromptSubmit, PreToolUse, PostToolUse -> /codex/event (live Agents tab:
+//   SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Interrupt -> /codex/event (live Agents tab:
 //                        prompt, current step; answered at once, never blocks or decides)
 // File: %USERPROFILE%\.codex\hooks.json (or $CODEX_HOME\hooks.json).
 //
@@ -26,13 +26,17 @@ use crate::claude_hooks::{curl_command, has_our_hook, load_json, save_json};
 /// (event, Notchy path, timeout seconds). 600 s = how long an approval may wait.
 /// Without the four /codex/event ones the Agents tab only learned about Codex when it asked
 /// for permission or finished (nothing at all with "Approve for me" on).
-const HOOKS: [(&str, &str, u32); 6] = [
+/// Interrupt = you pressed Stop in Codex (Codex ≥ 0.170; older versions ignore the key).
+/// Without it a stopped Codex card kept saying "Thinking… 1:01" (owner, v0.1.4). A NEW hook,
+/// so Codex asks once to trust it ("6 of 7" in Settings until then).
+const HOOKS: [(&str, &str, u32); 7] = [
     ("PermissionRequest", "/codex/permission", 600),
     ("Stop", "/codex/stop", crate::claude_hooks::STOP_TIMEOUT), // may wait for your reply (reply.rs)
     ("SessionStart", "/codex/event", 5),
     ("UserPromptSubmit", "/codex/event", 5),
     ("PreToolUse", "/codex/event", 5),
     ("PostToolUse", "/codex/event", 5),
+    ("Interrupt", "/codex/event", 5),
 ];
 
 /// Run at app start (on its own thread). Only if Codex is installed (its folder exists):
@@ -330,19 +334,22 @@ mod tests {
         install_into(&f).unwrap();
         let hooks: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
         // Nothing approved yet.
-        assert_eq!(trust_from(&hooks, ""), Trust::Need(0, 6));
+        assert_eq!(trust_from(&hooks, ""), Trust::Need(0, 7));
         // Windows path, basic string with \\ (Notchy's Stop hook is group 1: the user's beep is 0).
         let keys = ["permission_request:0:0", "stop:1:0", "session_start:0:0", "user_prompt_submit:0:0", "pre_tool_use:0:0"];
         let mut toml = String::from("model = \"x\"\n[features]\nhooks = true\n");
         for k in keys {
             toml += &format!("\n[hooks.state.\"C:\\\\Users\\\\me\\\\.codex\\\\hooks.json:{k}\"]\ntrusted_hash = \"sha256:aa\"\n");
         }
-        assert_eq!(trust_from(&hooks, &toml), Trust::Need(5, 6));
+        assert_eq!(trust_from(&hooks, &toml), Trust::Need(5, 7));
         // The user's own hook at stop:0:0 doesn't count for us.
         let user_only = "[hooks.state.'/home/me/.codex/hooks.json:stop:0:0']\ntrusted_hash = \"sha256:bb\"\n";
-        assert_eq!(trust_from(&hooks, user_only), Trust::Need(0, 6));
-        // All six, the last one in the inline-table shape.
-        let all = format!("{toml}\n[hooks.state]\n\"/home/me/.codex/hooks.json:post_tool_use:0:0\" = {{ trusted_hash = \"sha256:cc\" }}\n");
+        assert_eq!(trust_from(&hooks, user_only), Trust::Need(0, 7));
+        // Six of seven: the new Interrupt hook (stopping Codex) still needs approving once.
+        let six = format!("{toml}\n[hooks.state]\n\"/home/me/.codex/hooks.json:post_tool_use:0:0\" = {{ trusted_hash = \"sha256:cc\" }}\n");
+        assert_eq!(trust_from(&hooks, &six), Trust::Need(6, 7));
+        // All seven, the last two in the inline-table shape.
+        let all = format!("{six}\"/home/me/.codex/hooks.json:interrupt:0:0\" = {{ trusted_hash = \"sha256:dd\" }}\n");
         assert_eq!(trust_from(&hooks, &all), Trust::Trusted);
         // One switched off in Codex's review screen.
         let off = all.replacen("trusted_hash = \"sha256:aa\"", "trusted_hash = \"sha256:aa\"\nenabled = false", 1);
