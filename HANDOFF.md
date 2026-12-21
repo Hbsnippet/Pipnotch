@@ -1,5 +1,25 @@
 # Handoff
 
+_Last updated 2026-12-21 (branch `claude/no-claude-download`, based on main; NOT merged)_
+
+## No more 322 MB Claude download (2026-12-21, branch `claude/no-claude-download`, NOT merged)
+Owner: downloading 322 MB just to sign in is too heavy. Replaced it:
+- `claude_setup.rs` deleted (with its tests). `cli_offer`/`cli_download` gone; Codex has its own
+  `codex_offer`/`codex_download` in codex_setup.rs (same official GitHub download, button shows size).
+- Claude, no CLI found ("nocli"): button **Sign in** → email-code window (`claude_connect_window`).
+  Row text: "Sign in with your email code (Google sign-in needs Claude Code)". Setup header line:
+  "Token numbers already work from this PC's logs · sign-in only adds live limits".
+- No silent fail / endless wait: window can't be made → Err shown; user closes window before signing in
+  or 1 h passes → `account-connect-failed` → "Try again" + reason; JS 20 s guard if opening hangs.
+- CLI found → browser flow unchanged. A claude.exe left by v0.1.3's download (`<app local data>\claude-cli`)
+  is still used if present (claude_connect.rs `old_download`).
+- Demos: `usage-nocli` = Sign in (picture design/usage-nocli.png updated); `usage-dl` = Codex downloading.
+Checks here: cargo test --lib 85 pass (2 claude_setup tests removed); Windows clippy 0 warnings;
+themes.py + motion.py pass; usage/-empty/-new/-nocli/-dl/-connect/-setup + Settings × 3 themes: 0 JS errors.
+NOT verified: real Windows 10/11 run of the email window.
+Owner test (PC with no Claude Code): AI usage → Claude Connect → "Sign in" → small window → email → type
+code → "Claude connected". Also: open it then close it → "Try again" + "window closed" text.
+
 _Last updated 2026-12-21 (branch `claude/connect-browser`, based on main; NOT merged)_
 
 ## Connect always ends in the browser, also with NO claude CLI (2026-12-21, branch `claude/connect-browser`, NOT merged)

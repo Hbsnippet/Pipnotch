@@ -12,7 +12,6 @@ mod codex_hooks;
 mod codex_setup;
 mod claude_desktop;
 mod claude_connect;
-mod claude_setup;
 mod cli_login;
 mod claude_login;
 mod codex_login;
@@ -126,8 +125,8 @@ pub fn run() {
             system::quit_app,
             claude_connect::claude_connect,
             claude_connect::claude_connect_window,
-            claude_setup::cli_offer,
-            claude_setup::cli_download,
+            codex_setup::codex_offer,
+            codex_setup::codex_download,
             codex_login::codex_connect,
             audio_level::set_level_watch,
             lyrics::lyrics_get,

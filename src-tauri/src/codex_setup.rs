@@ -239,14 +239,32 @@ fn download(_dir: &Path) -> Result<PathBuf, String> {
     Err("Only on Windows.".into())
 }
 
-/// Size of the official Codex download, for the usage tab's Connect (claude_setup::cli_offer).
+/// Size of the official Codex download (Settings button + usage tab's Connect).
 pub fn latest_offer() -> Result<Offer, String> {
     latest_asset().map(|a| Offer { version: a.version, size_mb: a.size.div_ceil(1_000_000) })
 }
 
-/// Download the official Codex into Notchy's own folder (usage tab's Connect, no Codex here).
-pub fn download_own(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    download(&own_dir(app)?)
+/// Usage tab, Connect Codex with no Codex on this PC: "How big is the download?" (button
+/// "Download · N MB"). Nothing is fetched yet.
+#[tauri::command]
+pub async fn codex_offer() -> Result<Offer, String> {
+    tauri::async_runtime::spawn_blocking(latest_offer).await.map_err(|e| e.to_string())?
+}
+
+/// Usage tab's "Download · N MB" (only after the size was shown): fetch the official Codex
+/// into Notchy's own folder, then its normal browser sign-in (`codex login`).
+/// Emits `cli-download` {who:"codex", pct:-1} while it downloads. Returns "browser".
+#[tauri::command]
+pub async fn codex_download(app: tauri::AppHandle) -> Result<String, String> {
+    use tauri::Emitter;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = app.emit("cli-download", serde_json::json!({ "who": "codex", "pct": -1 }));
+        let exe = download(&own_dir(&app)?)?;
+        crate::codex_login::connect_with(app, &exe)?;
+        Ok("browser".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Button "Approve in Codex": open Codex if we have it, else say how big the download is.
