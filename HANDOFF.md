@@ -1,8 +1,14 @@
 # Handoff
 
-_Last updated 2026-12-21 (branch `claude/agents-desktop`, NOT merged)_
+_Last updated 2026-12-21 (owner said "merge agents-desktop to main": merged)_
 
-## Agents for the desktop apps (2026-12-21, branch `claude/agents-desktop`, NOT merged)
+## Merged to main (2026-12-21, "merge agents-desktop to main")
+- claude/agents-desktop (section below): reply after a finished Claude turn (wake hook), ✕ +
+  chips, markdown answers, Claude chat app MCP bridge, "All edits". main had no new commits, so
+  the merged tree = the tested branch (68 Rust tests, Windows clippy 0, 35 demos × 3 themes).
+- Owner to test on Windows: tests A–F below. The installer build runs on this push to main.
+
+## Agents for the desktop apps (2026-12-21, branch `claude/agents-desktop`, merged)
 Owner's ask: Notchy must work great with the Claude DESKTOP app (Code tab + chat) and the Codex
 desktop app, not just terminals; the finished card felt "stuck".
 1. Reply after a Claude turn FINISHED (built, verified here with real Claude Code 2.1.353):
