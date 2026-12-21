@@ -1,3 +1,14 @@
+# Notchy v0.1.5
+
+## Fixed
+- Notchy no longer asks Allow/Deny for its own status tool; real commands and file edits still ask.
+- No more "app-generated request" cards from the Codex app's background work.
+- Pressing Stop in Codex marks its card "Stopped" (new Stop hook: Settings → Agents → Codex →
+  Approve in Codex once more).
+- Claude and Codex sessions running at the same time stay on separate cards.
+
+---
+
 # Notchy v0.1.4
 
 ## Changed

@@ -212,6 +212,11 @@ AUMID `OpenAI.Codex_…!App`), no public `codex` alias. So the button uses path 
   run a command → Allow/Deny in the notch.
 - Not done: the downloaded copy isn't removed by the uninstaller unless app data is deleted.
 
+## v0.1.5 (2026-12-21)
+- Merged claude/codex-polish (is_own_tool auto-allow, Codex ghost prompts hidden, Codex Interrupt hook
+  + 60 s safety net, interleaved Claude+Codex tests). Owner publishes v0.1.5 on github.com.
+- Open: port 47821 clash with a rival app; ghost prompt wording only known from one example.
+
 ## v0.1.4 (2026-12-21)
 - Merged claude/no-claude-download: the 322 MB Claude download is gone (owner: too heavy). No CLI →
   email-code sign-in window. Codex download kept. Owner publishes v0.1.4 on github.com.
