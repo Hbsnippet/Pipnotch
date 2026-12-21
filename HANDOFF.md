@@ -1,6 +1,47 @@
 # Handoff
 
-_Last updated 2026-12-21 (branch `claude/ask-question`: Claude's own questions in the notch, NOT merged)_
+_Last updated 2026-12-21 (branch `claude/ask-question`: questions, stuck mark, alert pill, reply box; NOT merged)_
+
+## Round 2 on the same branch (parent relayed more owner bugs, 2026-12-21)
+Done (each its own commit):
+1. Stuck "!" mark: `Session.wait_until` = when "needs you" expires (310 s = approval give-up);
+   past it with no news main.js shows it as working (one setTimeout, no ticking). A LATE
+   `permission_prompt` Notification no longer re-marks. A pending approval card is dropped when
+   Claude reports PostToolUse for the SAME tool+input (answered in its window) or on
+   UserPromptSubmit/SessionEnd (approvals.rs `drop_finished`). Hovering the mark (now part of the
+   hover zone, +54 px left) opens that session's card. Tests: `agents_needs_you_clears`,
+   `approvals_answered_elsewhere_drops_only_that_card`, tests/agents.py.
+2. Cherry-picked 35bfc4d (Codex live status hooks) from claude/agents-desktop.
+3. Alert pill: one line always; project name shrinks with "…", the message stays
+   ("Claude · notchy · asks a question", "wants to run a command"; `alertWords` in main.js).
+   Demo `?demo=alert-long`, pictures `design/alert-long-*.png`.
+4. Reply box only when a reply really reaches the agent (`REPLY_LIVE`: question, wake, held);
+   otherwise hidden and the card drops its bottom row (`agentFootless`, 118→82 card, tab −36).
+   No more silent "2 to send". (Rust queue kept: MCP read_messages still uses it.)
+NOT done yet (next session):
+- B. Approval card redesign (reference design/research/agents-card-reference.png on branch
+  claude/agents-ref + competitors-2026-12.md): agent mark + project, "wants to run `dir`" in a
+  code chip, big rounded Deny / Allow (main) / Always-or-All-edits (secondary), "terminal" as a
+  small text link. Tokens only, 3 themes.
+- Codex desktop app showing nothing. Research (openai/codex source, codex-rs): hooks.json IS read
+  by the app-server too (same code as CLI); `[features] hooks` is on by default; commands run via
+  the session shell (PowerShell: `powershell -NoProfile -Command`, or cmd /c), stdin = JSON, so
+  curl.exe should work. MAIN SUSPECT: trust. Untrusted or changed hooks are SKIPPED SILENTLY.
+  Trust lives in `%USERPROFILE%\.codex\config.toml` as
+  `[hooks.state."C:\Users\<you>\.codex\hooks.json:stop:0:0"]` with `trusted_hash = "..."`.
+  The 4 new /codex/event hooks (35bfc4d) need trusting once too. Notchy only ADDS Codex hooks,
+  never edits them, so it doesn't break trust itself. Owner check below. Idea for next session:
+  Settings → Agents shows "Codex hooks: not trusted yet" by reading those keys; maybe a
+  `notchy.exe --codex-hook <event>` command later (would need trusting again, so not now).
+- Owner checks (Windows): see the message to the parent (Q1–Q4 + R1–R4 below).
+  R1. Make Claude ask for permission, answer in Claude's window → the "!" by the pill goes away
+      (at once, or at most ~5 min if Claude sends nothing).
+  R2. Alert pill stays one line with a long folder name.
+  R3. While Claude works, no reply box; after it finishes (Code tab) the box shows and works.
+  R4. Codex: open %USERPROFILE%\.codex\hooks.json → entries with 127.0.0.1:47821/codex/... ;
+      open %USERPROFILE%\.codex\config.toml → `[hooks.state."...hooks.json:stop:0:0"]` with
+      `trusted_hash`. Missing = never trusted: run `codex` once in a terminal and approve the hooks
+      in its review screen, then try the app again.
 
 ## Claude's own questions in the notch (2026-12-21, branch `claude/ask-question`, NOT merged)
 Owner's bug (Claude desktop Code tab, local): Claude's built-in AskUserQuestion showed only a
