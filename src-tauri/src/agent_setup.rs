@@ -26,17 +26,20 @@ pub struct Row {
     /// whether it is a warning (the agent will skip our hooks until you act).
     pub note: Option<String>,
     pub warn: bool,
+    /// Show the "Approve in Codex" button (codex_setup.rs): hooks are there but not trusted.
+    pub fix: bool,
 }
 
 /// Codex skips hooks you haven't approved, silently: say plainly what to do.
-fn codex_note() -> (Option<String>, bool) {
+/// (note, warn, fix): fix = show the "Approve in Codex" button.
+fn codex_note() -> (Option<String>, bool, bool) {
     use crate::codex_hooks::Trust;
     match crate::codex_hooks::trust_status() {
-        Trust::Trusted => (Some("Hooks installed · trusted ✓".into()), false),
+        Trust::Trusted => (Some("Hooks installed · trusted ✓".into()), false, false),
         Trust::Need(n, t) => (Some(format!(
-            "Hooks need approving once ({n} of {t} done): open a terminal, run codex, approve Notchy's hooks. Until then Codex skips them.")), true),
-        Trust::Off => (Some("A Notchy hook is switched off in Codex's hooks review: run codex and turn it back on.".into()), true),
-        Trust::NoHooks => (Some("Hooks not added yet: switch off and on again, or restart Notchy.".into()), true),
+            "Codex needs you to approve Notchy once ({n} of {t} done). Until then it skips Notchy.")), true, true),
+        Trust::Off => (Some("A Notchy hook is off in Codex. Open Codex, type /hooks and turn it on.".into()), true, true),
+        Trust::NoHooks => (Some("Hooks not added yet: switch off and on again, or restart Notchy.".into()), true, false),
     }
 }
 
@@ -101,8 +104,8 @@ pub fn agent_hooks_status(app: AppHandle) -> Vec<Row> {
     let off = app.state::<crate::settings::SettingsState>().0.lock().unwrap().agent_hooks_off.clone();
     AGENTS.iter().map(|(id, name)| {
         let (present, on) = (present(id), !off.iter().any(|o| o == id));
-        let (note, warn) = if *id == "codex" && present && on { codex_note() } else { (None, false) };
-        Row { id, name, present, on, note, warn }
+        let (note, warn, fix) = if *id == "codex" && present && on { codex_note() } else { (None, false, false) };
+        Row { id, name, present, on, note, warn, fix }
     }).collect()
 }
 

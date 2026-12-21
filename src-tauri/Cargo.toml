@@ -29,6 +29,7 @@ qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 # Clip tab: read/write the clipboard (text + screenshot pictures).
 arboard = { version = "3", default-features = false, features = ["image-data"] }
 sysinfo = { version = "0.40.5", default-features = false, features = ["system", "network"] }
+sha2 = "0.11"  # check the Codex download against GitHub's checksum (codex_setup.rs)
 aes-gcm = "0.10"  # decrypt the Claude desktop app's saved login (claude_desktop.rs)
 
 [target.'cfg(windows)'.dependencies]

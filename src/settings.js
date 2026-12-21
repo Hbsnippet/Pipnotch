@@ -173,15 +173,51 @@ function showAll() {
 
 // ---------- Agents: "AI agents" switches (agent_setup.rs) ----------
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+// Codex "Approve in Codex" flow (codex_setup.rs). Kept outside the rows so a re-render on
+// window focus doesn't lose it: null | {ask: {version, size_mb}} | {busy: "text"} | {opened: true} | {err: "text"}.
+let codexFlow = null;
+let lastHookRows = null;
+function codexExtra(r) {
+  if (r.id !== "codex" || !r.present) return "";
+  const tip = `<small class="tip">Tip: turn off “Approve for me” in Codex to get Allow/Deny here.</small>`;
+  if (!r.on || !r.fix) return tip;
+  const f = codexFlow || {};
+  let body;
+  if (f.ask) body = `<small>Codex's own terminal app shows the approve screen. Download it from OpenAI on GitHub (${esc(f.ask.version)}, about ${f.ask.size_mb} MB)?</small>
+      <span class="btns"><button type="button" class="ghost main" data-codex="download">Download</button><button type="button" class="ghost" data-codex="cancel">Not now</button></span>`;
+  else if (f.busy) body = `<span class="btns"><button type="button" class="ghost main" disabled>${esc(f.busy)}</button></span>`;
+  else body = `${f.opened ? `<small class="ok">Codex is open: pick “Trust all and continue”, then come back here.</small>` : ""}${f.err ? `<small class="warn">${esc(f.err)}</small>` : ""}
+      <span class="btns"><button type="button" class="ghost main" data-codex="open">Approve in Codex</button></span>`;
+  return body + tip;
+}
 function showHooks(rows) {
-  // Browser preview: all three found, all on.
-  rows = rows || [["claude", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]].map(([id, name]) => ({ id, name, present: true, on: true,
-    note: id === "codex" ? "Hooks need approving once (0 of 6 done): open a terminal, run codex, approve Notchy's hooks. Until then Codex skips them." : null, warn: true }));
+  // Browser preview: all three found, all on, Codex not trusted yet.
+  rows = rows || lastHookRows || [["claude", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]].map(([id, name]) => ({ id, name, present: true, on: true,
+    note: id === "codex" ? "Codex needs you to approve Notchy once (0 of 6 done). Until then it skips Notchy." : null, warn: true, fix: id === "codex" }));
+  lastHookRows = rows;
+  if (rows.some((r) => r.id === "codex" && !r.fix)) codexFlow = null; // trusted now (or off): flow done
   document.getElementById("hook-rows").innerHTML = rows.map((r) => `<label class="row"><span><b>${r.name}</b>
       <small>${!r.present ? "Not found on this PC" : r.on ? "Live in the Agents tab, approvals in the notch" : "Off: Notchy is not in its files"}</small>${r.note
-        ? `<small class="${r.warn ? "warn" : "ok"}">${esc(r.note)}</small>` : ""}</span>
+        ? `<small class="${r.warn ? "warn" : "ok"}">${esc(r.note)}</small>` : ""}${codexExtra(r)}</span>
       <input type="checkbox" data-hook="${r.id}"${r.on ? " checked" : ""} /></label>`).join("");
 }
+// Buttons sit inside the row's <label>: preventDefault so a click never flips the switch.
+document.getElementById("hook-rows").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-codex]");
+  if (!b) return;
+  e.preventDefault();
+  const act = b.dataset.codex;
+  if (act === "cancel") { codexFlow = null; return showHooks(); }
+  codexFlow = { busy: act === "download" ? "Downloading… (a minute or two)" : "Opening Codex…" };
+  showHooks();
+  try {
+    const r = await invoke(act === "download" ? "codex_cli_download" : "codex_trust_open");
+    codexFlow = !r ? { opened: true } : r.opened ? { opened: true } : { ask: r.download };
+  } catch (err) {
+    codexFlow = { err: String(err) };
+  }
+  showHooks();
+});
 document.getElementById("hook-rows").addEventListener("change", async (e) => {
   const box = e.target.closest("[data-hook]");
   if (!box) return;
@@ -196,7 +232,7 @@ document.getElementById("hook-rows").addEventListener("change", async (e) => {
   }
 });
 invoke("agent_hooks_status").then(showHooks);
-// Codex's hook approval happens in a terminal: coming back to this window re-reads it.
+// Codex's hook approval happens in Codex's own window: coming back here re-reads it.
 window.addEventListener("focus", () => invoke("agent_hooks_status").then(showHooks));
 
 // ---------- Agents: add Notchy's MCP tools to Claude Code / Codex (mcp.rs) ----------

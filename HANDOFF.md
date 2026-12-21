@@ -1,6 +1,30 @@
 # Handoff
 
-_Last updated 2026-12-21 (branch `claude/approval-card`, based on `claude/ask-question`; NOT merged)_
+_Last updated 2026-12-21 (branch `claude/codex-connect`, based on main; NOT merged)_
+
+## Codex one-click approve (2026-12-21, branch `claude/codex-connect`, NOT merged)
+Problem: Codex skips Notchy's hooks until approved once in Codex's own review screen.
+Research (openai/codex source): that screen is in the Codex TERMINAL app (tui
+`startup_hooks_review.rs`: "Hooks need review → Review hooks / Trust all and continue"; also `/hooks`).
+The desktop app is closed source: its only deep link in the source is `codex://threads/new`, no
+hooks/settings link found; its codex.exe is inside WindowsApps (package `OpenAI.Codex_2p2nqsd0c76g0`,
+AUMID `OpenAI.Codex_…!App`), no public `codex` alias. So the button uses path 3:
+- `codex_setup.rs`: "Approve in Codex" → if `codex` is on PATH, open it in a new console (home folder);
+  else tell the size and, only after "Download", fetch the latest `codex-<arch>-pc-windows-msvc.exe.zip`
+  from github.com/openai/codex releases (URL must start with that repo's download path), check
+  SHA-256 against GitHub's `digest`, unpack with Windows' own tar.exe into
+  `%LOCALAPPDATA%\<app id>\codex-cli\`, open `codex-<arch>.exe` in a console. Never writes trust.
+- Settings → Agents → Codex: short warn note + button (`fix` in agent_setup Row), download ask with
+  size, "Codex is open: pick Trust all and continue", re-check on focus (turns "trusted ✓").
+  Tip line: turn off "Approve for me" in Codex. Pictures `design/codex-approve-*.png`.
+- Checks here: cargo test --lib 79 pass (new `codex_setup_*`), Windows cargo check + clippy clean,
+  themes/motion/agents.py pass, 38 demos × 3 themes + Settings click flow: no JS errors.
+  NOT tested here: real download/launch (Windows only).
+- Owner test (Windows): Settings → Agents → Codex → "Approve in Codex" → "Download" (~size shown) →
+  a black Codex window opens (may ask to sign in / trust folder first) → "Trust all and continue"
+  → close it, click back on Settings → "trusted ✓". Then Codex app with "Approve for me" OFF →
+  run a command → Allow/Deny in the notch.
+- Not done: the downloaded copy isn't removed by the uninstaller unless app data is deleted.
 
 ## Releases (2026-12-21)
 - Everything above is on main. v0.1.0 release prepared: notes in `RELEASE_NOTES.md`.
