@@ -7,7 +7,8 @@
 //! Tools (the logic is in reply.rs):
 //!   ask_user(question, options?, folder?)  → shows the question in the Agents card, waits
 //!                                            for your answer (up to reply::ASK_WAIT)
-//!   post_status(text, folder?)             → "what I'm doing" line on its card
+//!   post_status(text, folder?, done?)      → "what I'm doing" line on its card; done = the
+//!                                            card turns "Done" with `text` as the summary
 //!   read_messages(folder?)                 → what you typed in the notch while it worked
 //! MCP calls carry no agent session id, so `folder` (its working folder's name) helps pick
 //! the right card when several sessions of the same agent run (reply::pick).
@@ -48,10 +49,14 @@ const KNOWN: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 pub const PASTE_LINE: &str = "When you need my input or a decision, ask me with the notchy ask_user tool (it pops up on my screen). Between steps, call notchy read_messages to see if I sent you guidance.";
 
 /// Sent to the agent when it connects (MCP "instructions"), so it knows when to use us.
-const INSTRUCTIONS: &str = "Notchy shows your work in a small bar at the top of the user's screen. \
+/// Codex reads this too; with no approved hooks (no terminal), post_status is the ONLY way
+/// its card in the Agents tab learns anything, so it's asked for plainly.
+const INSTRUCTIONS: &str = "Notchy shows your work on a card in a small bar at the top of the user's screen. \
+For every task: call post_status when you start, at each major step (a few words, e.g. \"Running the tests\"), \
+and once at the end with done: true and a one-line summary. \
 When you need a decision, a choice or any input from the user, call ask_user instead of ending your turn \
 with a question: the user answers right there. Call read_messages now and then during long tasks: the user \
-may have sent you guidance. post_status is optional.";
+may have sent you guidance.";
 
 /// MCP session id (our `Mcp-Session-Id` header) → which agent it is ("Claude", "Codex").
 static CLIENTS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
@@ -181,7 +186,7 @@ fn tools() -> Value {
         {
             "name": "ask_user",
             "title": "Ask the user",
-            "description": "Ask the user a question. It pops up in the Notchy bar at the top of their screen with optional quick-answer buttons and a text box. Returns their answer. Waits up to about 2 minutes; if they don't answer in time you get a note saying so (carry on with your best judgment or ask again later).",
+            "description": "Ask the user a question whenever you need a decision or input, instead of ending your turn with a question. It pops up in the Notchy bar at the top of their screen with optional quick-answer buttons and a text box. Returns their answer. Waits up to about 2 minutes; if they don't answer in time you get a note saying so (carry on with your best judgment or ask again later).",
             "inputSchema": { "type": "object", "properties": {
                 "question": { "type": "string", "description": "The question, short and clear." },
                 "options": { "type": "array", "items": { "type": "string" }, "maxItems": 4,
@@ -192,9 +197,10 @@ fn tools() -> Value {
         {
             "name": "post_status",
             "title": "Show status",
-            "description": "Show a short line about what you're doing now (e.g. \"Running the tests\") on your card in Notchy. Doesn't wait for the user.",
+            "description": "Keep your card in the user's Notchy bar up to date. Call it when you start a task, at each major step (e.g. \"Running the tests\"), and once when the task is finished with done: true and a one-line summary. Returns right away.",
             "inputSchema": { "type": "object", "properties": {
-                "text": { "type": "string", "description": "One short line." },
+                "text": { "type": "string", "description": "One short line: the step you're on, or (with done) what you did." },
+                "done": { "type": "boolean", "description": "true = the task is finished; text is the summary." },
                 "folder": folder,
             }, "required": ["text"] },
         },
@@ -236,7 +242,8 @@ pub(crate) fn call(agent: &str, name: &str, args: &Value, wait: Duration) -> Val
             }
         }
         "post_status" => {
-            reply::post_status(&key, args["text"].as_str().unwrap_or(""));
+            let done = args["done"].as_bool().unwrap_or(false);
+            reply::post_status(&key, args["text"].as_str().unwrap_or(""), args["folder"].as_str().unwrap_or(""), done);
             text("Shown.")
         }
         "read_messages" => {
@@ -282,11 +289,79 @@ fn claude_config() -> PathBuf {
         .unwrap_or_else(|| crate::usage::home_dir().join(".claude.json"))
 }
 
+fn codex_home() -> PathBuf {
+    std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| crate::usage::home_dir().join(".codex"))
+}
 fn codex_config() -> PathBuf {
-    std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| crate::usage::home_dir().join(".codex"))
-        .join("config.toml")
+    codex_home().join("config.toml")
+}
+
+// ---------- Codex's global AGENTS.md: one short Notchy block ----------
+//
+// Checked in openai/codex (codex-rs/codex-home/src/instructions/mod.rs, 2026-12): every
+// Codex (terminal CLI, and app-server = desktop app / IDE) reads $CODEX_HOME/AGENTS.override.md
+// if it has text, else $CODEX_HOME/AGENTS.md, as the user's global instructions for every
+// chat. Unlike hooks this needs no "trust" step, so it's how Codex learns to call
+// post_status with no terminal. Only the text between our two markers is ever touched.
+
+const MD_START: &str = "<!-- notchy:start -->";
+const MD_END: &str = "<!-- notchy:end -->";
+const MD_BLOCK: &str = "Notchy (a status bar on my screen) is connected as the `notchy` MCP server. \
+In every task, call notchy post_status when you start, at each major step, and once at the end with done: true \
+and a one-line summary. When you need a decision from me, use notchy ask_user.";
+
+/// The file Codex actually reads: the override file when it has text of its own.
+fn codex_md_file() -> PathBuf {
+    let over = codex_home().join("AGENTS.override.md");
+    let own = std::fs::read_to_string(&over).map(|t| !md_edit(&t, false).trim().is_empty()).unwrap_or(false);
+    if own { over } else { codex_home().join("AGENTS.md") }
+}
+
+/// The text with our block added (on, at the end) or removed. The rest stays byte for byte.
+pub(crate) fn md_edit(text: &str, on: bool) -> String {
+    let mut rest = text.to_string();
+    if let (Some(a), Some(b)) = (rest.find(MD_START), rest.find(MD_END)) {
+        if a < b {
+            let mut end = b + MD_END.len();
+            if rest[end..].starts_with("\r\n") { end += 2 } else if rest[end..].starts_with('\n') { end += 1 }
+            // Also the blank line we put before it.
+            let mut start = a;
+            if rest[..start].ends_with("\n\n") { start -= 1 }
+            rest.replace_range(start..end, "");
+        }
+    }
+    if on {
+        if !rest.is_empty() && !rest.ends_with('\n') {
+            rest.push('\n');
+        }
+        if !rest.is_empty() {
+            rest.push('\n');
+        }
+        rest.push_str(&format!("{MD_START}\n{MD_BLOCK}\n{MD_END}\n"));
+    }
+    rest
+}
+
+/// Add / remove our block. Removing looks in both files (the override may have changed).
+fn codex_md_set(on: bool) -> Result<(), String> {
+    let home = codex_home();
+    let files = if on { vec![codex_md_file()] } else { vec![home.join("AGENTS.md"), home.join("AGENTS.override.md")] };
+    for f in files {
+        let old = std::fs::read_to_string(&f).unwrap_or_default();
+        let new = md_edit(&old, on);
+        if new == old {
+            continue;
+        }
+        if new.trim().is_empty() && f.exists() {
+            // Only our block was in it (we made the file): take the file away again.
+            std::fs::remove_file(&f).map_err(|e| e.to_string())?;
+        } else {
+            let tmp = f.with_extension("md.notchy-tmp");
+            std::fs::write(&tmp, new).map_err(|e| e.to_string())?;
+            std::fs::rename(&tmp, &f).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 /// Claude Code's time limit for our tool calls (ms). Above reply::ASK_WAIT (110 s).
@@ -415,6 +490,9 @@ pub fn mcp_set(who: String, on: bool) -> Result<Status, String> {
                 std::fs::write(&tmp, new).map_err(|e| e.to_string())?;
                 std::fs::rename(&tmp, &file).map_err(|e| e.to_string())?;
             }
+            // The tools alone: Codex rarely calls post_status by itself. The global
+            // AGENTS.md line asks it to, in every chat (no terminal / trust step needed).
+            codex_md_set(on)?;
         }
         "chat" => {
             // The chat app reads this file when it starts: the user restarts it (Settings says so).
@@ -571,6 +649,12 @@ pub fn codex_remove() {
             let _ = std::fs::write(&file, codex_edit(&old, false));
         }
     }
+    let _ = codex_md_set(false);
+}
+
+/// Is Notchy's MCP server in Codex's config.toml (= the "Basic" level works)?
+pub(crate) fn codex_mcp_on() -> bool {
+    codex_has(&std::fs::read_to_string(codex_config()).unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -687,7 +771,7 @@ mod tests {
         let (_, _, v) = post(port, &call(3, "post_status", json!({ "text": "Running the tests", "folder": "mcp-test" })), Some(&sid));
         assert_eq!(v["result"]["content"][0]["text"], "Shown.");
         let key = reply::pick("Mcp-probe", "");
-        assert_eq!(key, "Mcp-probe:mcp");
+        assert_eq!(key, "Mcp-probe:mcp:mcp-test"); // its own card, named after the folder
 
         // read_messages: what you typed in the notch while it worked.
         assert_eq!(reply::send(&key, "skip the slow tests"), reply::Sent::Queued);
@@ -798,5 +882,29 @@ mod tests {
         assert!(removed.contains("[mcp_servers.docs]\ncommand = \"docs\"") && removed.contains("[profiles.fast]\nmodel = \"mini\""));
         assert_eq!(codex_edit("", true).lines().next(), Some(CODEX_HEADER));
         assert_eq!(codex_edit(&codex_edit("", true), false), "");
+    }
+
+    /// Manual: write Notchy's Codex setup (config.toml + AGENTS.md) into $CODEX_HOME, or with
+    /// NOTCHY_OFF=1 take it out again. Then e.g. `codex mcp list` / `codex debug prompt-input`.
+    #[test]
+    #[ignore]
+    fn mcp_codex_setup_for_real() {
+        assert!(std::env::var_os("CODEX_HOME").is_some(), "set CODEX_HOME to a test folder");
+        mcp_set("codex".into(), std::env::var_os("NOTCHY_OFF").is_none()).unwrap();
+    }
+
+    #[test]
+    fn mcp_codex_agents_md_block() {
+        // The user's own text stays byte for byte; adding twice = once; removing = back.
+        for user in ["", "Always answer in English.", "# Mine\r\n\r\nUse tabs.\r\n", "a\n\n\n"] {
+            let on = md_edit(user, true);
+            assert_eq!(on.matches(MD_START).count(), 1, "{user:?}");
+            assert_eq!(md_edit(&on, true), on);
+            assert!(on.contains("post_status") && on.starts_with(user.trim_end_matches('\n')));
+            assert_eq!(md_edit(&on, false), if user.is_empty() { "".to_string() } else if user.ends_with('\n') { user.to_string() } else { format!("{user}\n") });
+        }
+        // User text after our block survives too.
+        let mid = format!("{}More rules.\n", md_edit("Top.\n", true));
+        assert_eq!(md_edit(&mid, false), "Top.\nMore rules.\n");
     }
 }

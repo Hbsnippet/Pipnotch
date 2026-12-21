@@ -21,6 +21,9 @@ use tauri::{AppHandle, Emitter};
 const DONE_TTL_MS: u64 = 10 * 60 * 1000;
 /// A "working" session that went silent for an hour probably crashed.
 const LOST_TTL_MS: u64 = 60 * 60 * 1000;
+/// An MCP-only card ("Codex:mcp…", no hooks: only the agent's own post_status calls) that
+/// says nothing for this long counts as finished: the agent may simply not have said "done".
+const MCP_QUIET_MS: u64 = 10 * 60 * 1000;
 /// "Needs you" lasts at most this long without news (approvals::WAIT_LIMIT + a little).
 pub const WAITING_MS: u64 = 310 * 1000;
 /// How many finished steps to remember per turn (the "≡ 5" steps list shows them all;
@@ -400,6 +403,14 @@ impl Agents {
     }
 
     fn prune(&mut self, now: u64) {
+        for s in self.map.values_mut() {
+            let quiet = now.saturating_sub(s.updated) > MCP_QUIET_MS;
+            if quiet && s.state == "working" && s.key.contains(":mcp") {
+                s.state = "done".into();
+                s.step = "Finished".into();
+                s.until = s.updated;
+            }
+        }
         self.map.retain(|_, s| {
             let age = now.saturating_sub(s.updated);
             match s.state.as_str() {
@@ -490,7 +501,7 @@ pub(crate) fn transcript_info(tail: &str) -> TranscriptInfo {
 /// The final answer as the agent wrote it (markdown kept: the notch turns links, `code` and
 /// **bold** into simple text itself, see `agentMarkdown` in main.js). Only trimmed, empty
 /// lines dropped, and cut at 1200 characters (cut on a line end when possible).
-fn answer_text(text: &str) -> String {
+pub(crate) fn answer_text(text: &str) -> String {
     let all: String = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n");
     if all.chars().count() <= 1200 {
         return all;

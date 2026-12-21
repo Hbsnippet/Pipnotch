@@ -353,7 +353,8 @@ pub fn drafting(key: &str, on: bool) {
 
 /// The session an MCP call (which carries no session id) belongs to: the newest working /
 /// waiting session of that agent, preferring the one in `folder`; else its newest one;
-/// else a new "<agent>:mcp" row.
+/// else a new "<agent>:mcp" row ("<agent>:mcp:<folder>" when it names its folder, so two
+/// MCP-only sessions in different projects (Codex with no approved hooks) get two cards).
 pub fn pick(agent: &str, folder: &str) -> String {
     agents::with_list(|list| {
         let mine: Vec<&Session> = list.iter().filter(|s| s.agent == agent).collect();
@@ -365,7 +366,10 @@ pub fn pick(agent: &str, folder: &str) -> String {
             .or_else(|| mine.first())
             .map(|s| s.key.clone())
     })
-    .unwrap_or_else(|| format!("{agent}:mcp"))
+    .unwrap_or_else(|| {
+        let f = folder.trim().to_lowercase();
+        if f.is_empty() { format!("{agent}:mcp") } else { format!("{agent}:mcp:{f}") }
+    })
 }
 
 /// `ask_user`: show the question on that session's card and wait for your answer.
@@ -423,12 +427,32 @@ pub fn read_messages(key: &str) -> Vec<String> {
 }
 
 /// `post_status`: the agent tells you what it's doing; shown as its current step.
-pub fn post_status(key: &str, text: &str) {
+/// `post_status`: the card's current step. `folder` names a card that has no project yet
+/// (an MCP-only session: hooks would have told us its folder). `done` = the agent says its
+/// task is finished: the card turns "Done" with `text` as the answer, like a Stop hook.
+pub fn post_status(key: &str, text: &str, folder: &str, done: bool) {
     agents::edit(key, agent_of(key), |s| {
+        if s.folder.is_empty() && !folder.trim().is_empty() {
+            s.folder = agents::short(folder.trim(), 40);
+        }
+        if done {
+            if s.state == "working" || s.state == "waiting" {
+                s.until = now_ms();
+            }
+            s.state = "done".into();
+            s.step = "Finished".into();
+            s.ask = None;
+            if !text.trim().is_empty() {
+                s.answer = agents::answer_text(text);
+            }
+            return;
+        }
         if s.state != "working" && s.state != "waiting" {
             s.since = now_ms();
             s.until = 0;
             s.state = "working".into();
+            s.steps.clear(); // a new task: last task's ticked steps don't belong to it
+            s.answer.clear();
         }
         agents::new_step(s, agents::short(text, 60));
     });
@@ -602,5 +626,26 @@ mod tests {
         assert_eq!(pick("Codex", "API"), "Codex:pick-a");
         assert_eq!(pick("Codex", "web"), "Codex:pick-b");
         assert_eq!(pick("Nobody", ""), "Nobody:mcp");
+        assert_eq!(pick("Nobody", "My-App"), "Nobody:mcp:my-app");
+    }
+
+    #[test]
+    fn reply_post_status_mcp_only_card() {
+        // Codex with no approved hooks: only post_status tells us anything.
+        let key = pick("Basic", "shop");
+        post_status(&key, "Reading the code", "shop", false);
+        post_status(&key, "Running the tests", "shop", false);
+        let one = || agents::with_list(|l| l.iter().find(|s| s.key == key).cloned().unwrap());
+        let s = one();
+        assert_eq!((s.state.as_str(), s.folder.as_str(), s.step.as_str()), ("working", "shop", "Running the tests"));
+        assert_eq!(s.steps, vec!["Reading the code".to_string()]);
+        post_status(&key, "Fixed the login bug, tests pass", "", true);
+        let s = one();
+        assert_eq!((s.state.as_str(), s.step.as_str(), s.answer.as_str()), ("done", "Finished", "Fixed the login bug, tests pass"));
+        assert!(s.until > 0);
+        // Next task: fresh steps, no old answer.
+        post_status(&key, "Starting", "", false);
+        let s = one();
+        assert_eq!((s.state.as_str(), s.steps.len(), s.answer.as_str()), ("working", 0, ""));
     }
 }
