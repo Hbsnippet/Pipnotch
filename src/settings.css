@@ -197,3 +197,5 @@ select {
 .companion-picker .companion-wrap:not(.on):not(:hover) * { animation-play-state: paused; }
 .companion-picker .companion-wrap:focus-visible { outline: 2px solid var(--a-line); outline-offset: 1px; }
 .companion-note { margin-top: 8px; }
+.row small.warn { color: var(--warn); }
+.row small.ok { color: var(--a1); }
