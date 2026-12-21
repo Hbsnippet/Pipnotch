@@ -1,5 +1,36 @@
 # Handoff
 
+_Last updated 2026-12-21 (branch `claude/codex-no-ask`, based on main; NOT merged)_
+
+## Codex asks in its own chat, not the notch (2026-12-21, branch `claude/codex-no-ask`, NOT merged)
+Owner test (v0.1.5): "ask me something" in Codex → Codex called Notchy's ask_user → question ONLY in the notch,
+Codex chat just "Posting status update". Owner: Codex must behave like Claude (ask in its chat; notch shows it
+as the Done answer), else drop the reply/ask path for Codex. Done:
+1. **Codex never sees ask_user / read_messages** (mcp.rs). Two signals, either is enough: Codex's config.toml url
+   is now `http://127.0.0.1:47821/mcp?agent=codex` (`url_agent`; approvals.rs routes `/mcp?…` too; startup
+   rewrites our table, so existing users get it), and the MCP clientInfo name ("codex-mcp-client" → "Codex").
+   The url flag wins even with a session id we no longer know (Notchy restarted). tools/list for Codex =
+   post_status + add_tasks; a call to the removed tools anyway → isError "ask the user in your own chat".
+   Codex gets its own MCP `instructions` (no ask_user). AGENTS.md block: "Ask me questions in this chat as usual;
+   use notchy post_status only for status" + put a final question in the done summary.
+2. **post_status description**: done text = final answer; a question asked in the chat goes there too → the
+   notch shows it read-only as the Done answer.
+3. **Codex cards**: main.js `replyMode` → "off" for Codex (no reply box, no question chips; `agentsIn` drops any
+   ask/quiz on a Codex row). Allow/Deny (hooks), steps, Done + summary unchanged.
+4. **Codex Stop "typing hold" removed** (reply.rs `on_stop_with` → None for Codex; `send` → Late). With no box
+   it could only make Codex look stuck. Settings "Wait for a reply" now says Claude only.
+5. Claude unchanged (ask_user, AskUserQuestion, reply after finish). Demo `agents-held` now uses a Claude card.
+Checks here: cargo test --lib 93 pass (new: mcp_codex_gets_no_ask_user, reply_codex_never_held_or_sent;
+mcp_codex_config_add_remove checks the new url); Windows clippy 0 warnings; themes.py, motion.py pass;
+tests/agents.py (new Codex block: no reply box/chips in done/working/held/wake/ask states, Allow/Deny still shows);
+16 agents/approval demos × 3 themes: 0 JS errors.
+NOT verified (needs the real PC): Codex keeping the `?agent=codex` query on its POSTs (rmcp HTTP client; the
+clientInfo name is the backup either way); Codex actually putting its question in the done summary.
+Owner test (Windows): update, start Notchy once (rewrites ~/.codex/config.toml + AGENTS.md). Fully quit and
+reopen Codex (it reads MCP tools at start). New chat: "ask me something" → question appears in Codex's own chat,
+the notch card shows it under "Done" (no "Type your answer…" box). Codex card never has a reply box. Claude
+Code: "ask me something" still works as before.
+
 _Last updated 2026-12-21 (branch `claude/codex-polish`, based on main; NOT merged)_
 
 ## Codex polish after the v0.1.4 Windows test (2026-12-21, branch `claude/codex-polish`, NOT merged)

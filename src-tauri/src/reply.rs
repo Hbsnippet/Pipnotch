@@ -119,6 +119,11 @@ pub fn on_stop(key: &str) -> Option<String> {
 
 pub(crate) fn on_stop_with(key: &str, setting: Duration) -> Option<String> {
     let agent = agent_of(key).to_string();
+    // Codex: never held, nothing handed over (owner, v0.1.5). Its card has no reply box, and
+    // a held turn looked "stuck" in Codex's own window. Codex just stops as usual.
+    if agent == "Codex" {
+        return None;
+    }
     // 1. You typed something while it was working: hand it over right away.
     if let Some(text) = agents::edit(key, &agent, |s| {
         let t = take_queued(s);
@@ -291,6 +296,10 @@ pub fn send(key: &str, text: &str) -> Sent {
         return Sent::Late;
     }
     let agent = agent_of(key).to_string();
+    // Codex cards have no reply box (main.js replyMode): nothing typed can reach Codex.
+    if agent == "Codex" {
+        return Sent::Late;
+    }
     // An open question from this session first, then a held stop.
     let ask = waiters(|w| {
         let id = w.asks.iter().find(|(_, (k, _))| k == key).map(|(id, _)| *id)?;
@@ -517,7 +526,7 @@ mod tests {
 
     #[test]
     fn reply_leaving_box_releases_hold() {
-        let k = "Codex:reply-release";
+        let k = "Claude:reply-release";
         working(k);
         drafting(k, true);
         let stop = thread::spawn(move || on_stop_with(k, Duration::ZERO));
@@ -527,6 +536,21 @@ mod tests {
         drafting(k, false);
         assert_eq!(stop.join().unwrap(), None);
         assert_eq!(session(k).hold_until, 0);
+    }
+
+    #[test]
+    fn reply_codex_never_held_or_sent() {
+        // Codex (owner, v0.1.5): no reply box, so its Stop is never held (not even while
+        // "typing" or with the Settings wait) and nothing typed is queued for it.
+        let k = "Codex:reply-none";
+        working(k);
+        drafting(k, true);
+        assert_eq!(on_stop_with(k, Duration::from_secs(5)), None);
+        assert_eq!(session(k).hold_until, 0);
+        working(k);
+        assert!(matches!(send(k, "hello"), Sent::Late));
+        assert!(session(k).queued.is_empty());
+        drafting(k, false);
     }
 
     #[test]

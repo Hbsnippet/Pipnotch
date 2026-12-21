@@ -1868,8 +1868,11 @@ function agentRows() {
     // about): show it as working, so no "!" gets stuck by the pill (agents.rs wait_until).
     .map((a) => a.state === "waiting" && a.wait_until && a.wait_until < now && !a.ask ? { ...a, state: "working" } : a);
 }
-listen("agents", (list) => { agents.list = list || []; render(); });
-invoke("agents_list").then((list) => { if (list) { agents.list = list; render(); } });
+// Codex cards never show a question or its chips (owner, v0.1.5): Rust gives Codex no
+// ask_user any more; this drops one that would still slip through, so nothing looks clickable.
+const agentsIn = (list) => (list || []).map((a) => a.agent === "Codex" && (a.ask || a.quiz) ? { ...a, ask: null, quiz: null } : a);
+listen("agents", (list) => { agents.list = agentsIn(list); render(); });
+invoke("agents_list").then((list) => { if (list) { agents.list = agentsIn(list); render(); } });
 
 // 75 s -> "1:15", 3725 s -> "1:02:05"
 function agentElapsed(a) {
@@ -2257,6 +2260,9 @@ function agentName(a) {
 function replyMode(a) {
   if (!a) return "off";
   if (a.agent === "Antigravity") return "agy";
+  // Codex (owner, v0.1.5): no reply box and no question chips. It asks in its own chat,
+  // can't be woken after a turn, and its Stop is never held (reply.rs). "off" = no box.
+  if (a.agent === "Codex") return "off";
   if (a.quiz) return a.quiz.live ? "quiz" : "quizro";
   if (a.ask) return "ask";
   if (agentHeld(a)) return "held";
@@ -2509,12 +2515,12 @@ if (!tauri && demo) {
         { ...claude, state: "waiting", step: "Thinking…", since: t - 312000,
           ask: { id: 1, question: "Should the reply box also show on the small pill when a turn finishes?",
             options: ["Yes, show it", "No, tab only", "Ask me later"], until: t + 97000 } },
-        { ...codex, step: "Finished", steps: ["Edit auth.rs", "Run: cargo test"], state: "done", until: t - 3000,
+        { ...codex, key: "Claude:5", agent: "Claude", step: "Finished", steps: ["Edit auth.rs", "Run: cargo test"], state: "done", until: t - 3000,
           hold_until: t + 42000, answer: "All 14 login tests pass now. The expired-token case returns 401." },
         { ...site, key: "Claude:3", folder: "", prompt: "Summarise yesterday's meeting notes", step: "Read notes.md",
           state: "working", since: t - 41000, until: 0, queued: ["Keep it under 10 lines"], answer: "" },
       ];
-      if (demo === "agents-held") { agents.sel = "Codex:2"; agents.drafts["Codex:2"] = "Now add a test for the expired token"; }
+      if (demo === "agents-held") { agents.sel = "Claude:5"; agents.drafts["Claude:5"] = "Now add a test for the expired token"; }
     }
   }
   // agents-question: Claude's own multiple-choice question (AskUserQuestion), 1 of 3, live.
