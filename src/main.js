@@ -1447,15 +1447,15 @@ listen("account-connect-failed", (p) => {
   render();
 });
 
-// The official sign-in tool is downloading (claude_setup.rs): {who, pct} (-1 = unknown).
+// The official Codex CLI is downloading (codex_setup.rs): {who, pct} (-1 = unknown).
+// (Claude has no download: without Claude Code it signs in with the email window.)
 listen("cli-download", (p) => {
   if (!p || !p.who) return;
   const c = usage.conn[p.who];
   if (!c || c.kind !== "dl") return;
-  const name = p.who === "claude" ? "Claude" : "Codex";
   c.pct = p.pct;
   c.text = p.pct >= 100 ? "Checking the download…"
-    : `Downloading ${name}'s official sign-in tool${p.pct >= 0 ? ` · ${p.pct}%` : "…"}`;
+    : `Downloading Codex's official sign-in tool${p.pct >= 0 ? ` · ${p.pct}%` : "…"}`;
   usage.drawnAt = -1;
   render();
 });
@@ -1517,13 +1517,15 @@ function connButton(t, st, d) {
   const c = usage.conn[t.id];
   const name = t.id === "claude" ? "Claude Code" : "Codex";
   if (c && c.kind === "wait") return `<button class="us-link" disabled title="${escapeHtml(c.text)}">Waiting…</button>`;
-  // No sign-in tool on this PC (e.g. only the Microsoft Store app): offer the vendor's
-  // OFFICIAL tool (claude_setup.rs). Size is shown first; nothing downloads before the click.
+  // Claude without Claude Code (e.g. only the Microsoft Store app): "Sign in" = Notchy's
+  // small email sign-in window (claude_connect.rs). No big download.
+  if (c && c.kind === "email") {
+    return `<button class="us-link" data-email title="Opens a small Notchy window at claude.ai: type your email, then the code you get. Google sign-in needs Claude Code.">Sign in</button>`;
+  }
+  // Codex not on this PC: offer OpenAI's OFFICIAL Codex CLI (codex_setup.rs; it's also what
+  // "Approve in Codex" needs). Size is shown first; nothing downloads before the click.
   if (c && c.kind === "offer") {
-    const name2 = t.id === "claude" ? "Claude" : "Codex";
-    const email = t.id === "claude"
-      ? `<button class="us-link alt" data-email title="Sign in with email + code in a small Notchy window (Google won't work there)">Email sign-in</button>` : "";
-    return `<button class="us-link" data-get="${t.id}" title="Downloads ${name2}'s official sign-in tool from ${t.id === "claude" ? "Anthropic" : "OpenAI (GitHub)"}, checks it, then opens your browser">Download${c.mb ? ` · ${c.mb} MB` : ""}</button>${email}`;
+    return `<button class="us-link" data-get="${t.id}" title="Downloads the official Codex CLI from OpenAI (GitHub), checks it, then opens your browser">Download${c.mb ? ` · ${c.mb} MB` : ""}</button>`;
   }
   if (c && c.kind === "dl") return `<button class="us-link" disabled title="${escapeHtml(c.text)}">${c.pct >= 0 && c.pct < 100 ? c.pct + "%" : "Wait…"}</button>`;
   // Email window open: clicking again brings it back (or reopens it if you closed it).
@@ -1543,25 +1545,33 @@ $(".view.usage").addEventListener("click", async (e) => {
     render();
     return;
   }
-  // "Download · N MB": fetch the official tool, check it, then its browser sign-in starts
+  // Codex "Download · N MB": fetch the official CLI, check it, then its browser sign-in starts
   // (Rust emits cli-download progress, then account-connected / -failed like normal).
   const g = e.target.closest("[data-get]");
   if (g) {
     const who = g.dataset.get;
-    showConn(who, "dl", `Downloading ${who === "claude" ? "Claude" : "Codex"}'s official sign-in tool…`);
+    showConn(who, "dl", "Downloading Codex's official sign-in tool…");
     usage.conn[who].pct = -1;
     try {
-      await invoke("cli_download", { who });
+      await invoke("codex_download");
       showConn(who, "wait", "Finish in your browser (the black window has the link too)");
     } catch (err) {
       showConn(who, "failed", String(err));
     }
     return;
   }
-  // Claude without Claude Code: Notchy's small email sign-in window (picked by hand).
-  if (e.target.closest("[data-email]")) {
+  // Claude without Claude Code: Notchy's small email sign-in window. Every failure ends in
+  // "Try again" with a reason: the window can't be made (Err), the user closes it or 1 h
+  // passes (Rust emits account-connect-failed), or opening hangs (20 s guard below).
+  const em = e.target.closest("[data-email]");
+  if (em) {
+    em.disabled = true;
+    em.textContent = "Opening…";
     try {
-      await invoke("claude_connect_window");
+      await Promise.race([
+        invoke("claude_connect_window"),
+        new Promise((_, no) => setTimeout(() => no("The sign-in window didn't open"), 20000)),
+      ]);
       showConn("claude", "window", "Sign in in the Notchy window: email, then type the code");
     } catch (err) {
       showConn("claude", "failed", String(err));
@@ -1575,11 +1585,14 @@ $(".view.usage").addEventListener("click", async (e) => {
   b.textContent = "Opening…";
   try {
     // "browser" = the tool's own login started (console + your normal browser);
-    // "nocli" = no command-line tool (even outside PATH): use the desktop app's login.
+    // "nocli" = no command-line tool (even outside PATH).
     const where = await invoke(who === "claude" ? "claude_connect" : "codex_connect");
-    if (where === "nocli") {
-      // Not on this PC: ask the official server how big the sign-in tool is (no download yet).
-      const offer = await invoke("cli_offer", { who });
+    if (where === "nocli" && who === "claude") {
+      // Claude: email sign-in window (button "Sign in"); no download.
+      showConn("claude", "email", CLAUDE_EMAIL_TEXT);
+    } else if (where === "nocli") {
+      // Codex: ask GitHub how big the official CLI is (no download yet).
+      const offer = await invoke("codex_offer");
       showConn(who, "offer", "Needs its sign-in tool (once)");
       usage.conn[who].mb = offer.size_mb;
       usage.drawnAt = -1;
@@ -1592,6 +1605,8 @@ $(".view.usage").addEventListener("click", async (e) => {
     showConn(who, "failed", String(err));
   }
 });
+// Status line under Claude when Claude Code isn't on this PC (button "Sign in").
+const CLAUDE_EMAIL_TEXT = "Sign in with your email code (Google sign-in needs Claude Code)";
 // Remember what Connect is doing for this account and redraw the tab.
 function showConn(who, kind, text) {
   usage.conn[who] = { kind, text };
@@ -1643,8 +1658,12 @@ function renderUsage(m) {
   const setup = usageSetup();
   $(".view.usage").classList.toggle("setup", !!setup);
   if (setup) {
+    // Claude without Claude Code: say the token numbers already work; sign-in only adds limits.
+    const sub = usage.conn.claude && usage.conn.claude.kind === "email"
+      ? "Token numbers already work from this PC's logs · sign-in only adds live limits"
+      : "Live % from your accounts: counts this PC, web and cloud";
     $(".us-list").innerHTML = `<div class="us-head"><b>See your real limits</b>
-        <span>Live % from your accounts: counts this PC, web and cloud</span></div>` +
+        <span>${sub}</span></div>` +
       setup.map(({ t, st }) => `<div class="us-row us-crow ${st}" data-id="${escapeHtml(t.id)}">
         <div class="us-who">${buddySvg(t.id)}<div class="us-txt">
           <div class="us-name">${t.id === "claude" ? "Claude" : "Codex"}${st === "live" ? '<span class="us-tag">live</span>' : ""}</div>
@@ -2412,18 +2431,18 @@ if (!tauri && demo) {
       { id: "codex", name: "Codex", found: demo === "usage-setup", meters: [] },
     ] };
   }
-  // Connect clicked but Claude Code isn't on this PC (download offered) / Codex sign-in failed.
-  // usage-dl: the official tool is downloading.
+  // usage-nocli: Connect clicked but Claude Code isn't on this PC ("Sign in" = email window)
+  // and Codex sign-in failed. usage-dl: no Codex CLI → downloading.
   if (demo === "usage-nocli" || demo === "usage-dl") {
     localStorage.removeItem(SETUP_SKIP);
     usage.data = { login: "none", codex_login: "none", now: Math.floor(Date.now() / 1000), tools: [
       { id: "claude", name: "Claude Code", found: true, meters: [] },
       { id: "codex", name: "Codex", found: true, meters: [] },
     ] };
-    usage.conn = { claude: { kind: "offer", mb: 322, text: "Needs its sign-in tool (once)" },
+    usage.conn = { claude: { kind: "email", text: CLAUDE_EMAIL_TEXT },
       codex: { kind: "failed", text: "The Codex sign-in window closed before you finished" } };
-    if (demo === "usage-dl") usage.conn = { claude: { kind: "dl", pct: 42, text: "Downloading Claude's official sign-in tool · 42%" },
-      codex: { kind: "offer", mb: 64, text: "Needs its sign-in tool (once)" } };
+    if (demo === "usage-dl") usage.conn = { claude: { kind: "failed", text: "The sign-in window closed before you finished" },
+      codex: { kind: "dl", pct: -1, text: "Downloading Codex's official sign-in tool…" } };
   }
   // The notch pill right after a browser sign-in worked (cli_login.rs → account-connected).
   if (demo === "usage-connected") {

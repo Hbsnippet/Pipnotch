@@ -121,7 +121,7 @@ pub async fn codex_connect(app: tauri::AppHandle) -> Result<String, String> {
     Ok("browser".into())
 }
 
-/// Run `<exe> login` in a console and watch auth.json (also after claude_setup's download).
+/// Run `<exe> login` in a console and watch auth.json (also after codex_setup's download).
 pub fn connect_with(app: tauri::AppHandle, exe: &std::path::Path) -> Result<(), String> {
     let auth = codex_home(&crate::usage::home_dir()).join("auth.json");
     crate::cli_login::start(app, "codex", "Connect Codex", exe, "login", auth, || {

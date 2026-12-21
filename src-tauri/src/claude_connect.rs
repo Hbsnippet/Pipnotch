@@ -5,11 +5,12 @@
 //!    `claude auth login` (cli_login.rs).
 //!    That opens your NORMAL browser (Google sign-in works there), Claude Code saves
 //!    `.credentials.json`, and claude_login.rs (source 2) reads it. Nothing to type.
-//! 2. No Claude Code: the usage tab offers Anthropic's official tool as a download
-//!    (claude_setup.rs) → same browser sign-in as 1. Or, by hand, the small in-app window below. Email + code works there; Google refuses
-//!    sign-in inside app windows (Google's rule, not ours).
+//! 2. No Claude Code: the usage tab shows "Sign in" → the small in-app window below
+//!    (email + code works there; Google refuses sign-in inside app windows, Google's rule).
+//!    We used to offer a 322 MB download of Claude Code instead: too heavy, removed.
+//!    Token numbers already come from the logs on this PC; signing in only adds live limits.
 //!
-//! In the fallback, clicking "Connect Claude" opens a small window at claude.ai.
+//! In the fallback, "Sign in" opens a small window at claude.ai.
 //! You sign in once; we read the `sessionKey` cookie straight from that window (Tauri's
 //! own cookie API, no file copying), save it (DPAPI-encrypted, claude_desktop.rs) so it
 //! lasts across restarts, close the window, and the real % appears. Only the session
@@ -19,17 +20,16 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// "Connect" for Claude. If Claude Code is anywhere on this PC (cli_login::find also looks
 /// outside PATH), run its own `claude auth login` → your normal browser.
-/// Returns "browser", or "nocli" when Claude Code isn't found: the usage tab then explains
-/// that live limits come from Claude Code's login and offers "Get Claude Code" or the
-/// email sign-in window (`claude_connect_window`). We no longer open that window on our
-/// own: people expected their browser, and Google sign-in can't work in it.
+/// Returns "browser", or "nocli" when Claude Code isn't found: the usage tab then offers
+/// "Sign in" = the email sign-in window (`claude_connect_window`). We don't open that
+/// window on our own: Google sign-in can't work in it, so the user picks it knowingly.
 ///
 /// MUST be `async`: commands that start windows/processes must not block the UI thread.
 #[tauri::command]
 pub async fn claude_connect(app: AppHandle) -> Result<String, String> {
-    // Found on the PC, else Notchy's own downloaded copy (claude_setup.rs), else "nocli":
-    // the tab then offers the official download.
-    match crate::cli_login::find("claude").or_else(|| crate::claude_setup::downloaded(&app)) {
+    // Found on the PC, else a copy Notchy 0.1.3 downloaded (that version had a Download
+    // button), else "nocli": the tab then offers the email sign-in window.
+    match crate::cli_login::find("claude").or_else(|| old_download(&app)) {
         Some(exe) => {
             connect_with_claude_code(app, &exe)?;
             Ok("browser".into())
@@ -38,7 +38,13 @@ pub async fn claude_connect(app: AppHandle) -> Result<String, String> {
     }
 }
 
-/// The in-app email sign-in window (picked by hand on the "Claude Code not found" message).
+/// claude.exe that Notchy 0.1.3 downloaded to <app local data>\claude-cli (if still there).
+fn old_download(app: &AppHandle) -> Option<std::path::PathBuf> {
+    let exe = app.path().app_local_data_dir().ok()?.join("claude-cli").join("claude.exe");
+    exe.is_file().then_some(exe)
+}
+
+/// The in-app email sign-in window ("Sign in" when Claude Code isn't on this PC).
 /// MUST be `async`: on Windows, building a window inside a sync command deadlocks
 /// (Tauri/WebView2) and leaves a frozen white window.
 #[tauri::command]
@@ -78,6 +84,8 @@ fn window_spot(screen_w: f64, screen_h: f64) -> (f64, f64, f64, f64) {
 
 /// The in-app sign-in window (only when Claude Code isn't installed, picked by hand).
 /// Err = the window couldn't be made (e.g. WebView2 broken): the usage tab shows it.
+/// Never a silent end: closing the window before signing in, or 1 hour passing, emits
+/// `account-connect-failed` → the tab shows why + "Try again".
 fn open_window(app: AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("claude-login") {
         crate::guard::bring_to_front(&w);
@@ -131,8 +139,9 @@ fn open_window(app: AppHandle) -> Result<(), String> {
         let mut tried = String::new();
         for _ in 0..3600 {
             std::thread::sleep(std::time::Duration::from_secs(1));
-            // Gone? (user closed it) stop quietly.
+            // Gone? (user closed it) → "Try again" on the tab, not an endless "waiting".
             if app2.get_webview_window("claude-login").is_none() {
+                crate::cli_login::emit_failed(&app2, "claude", "The sign-in window closed before you finished");
                 return;
             }
             let Some(key) = grab_key(&win) else { continue };
@@ -164,6 +173,7 @@ fn open_window(app: AppHandle) -> Result<(), String> {
             return;
         }
         let _ = win.close();
+        crate::cli_login::emit_failed(&app2, "claude", "Sign-in took too long (1 hour)");
     });
     Ok(())
 }
