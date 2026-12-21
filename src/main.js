@@ -32,7 +32,7 @@ const SIZES = {
   usage: [460, 200],
   agents: [530, 158], // wide block per session; height from agentsHeight() (170/198, +54 open), see render()
   counting: [170, 24],
-  approval: [480, 124],
+  approval: [480, 128], // styles.css ".ask": 14 + head 18 + 9 + line 24 + 13 + buttons 34 + 16
 };
 
 // "Dynamic island" look: the pill floats this many px below the top of the screen
@@ -719,20 +719,38 @@ listen("approval-closed", (id) => {
   render();
 });
 
+// Rust's one-line summary ("Run: cargo test", "Edit main.js", "Search: foo") split into
+// plain words + the thing itself, for "wants to run [cargo test]". Unknown shapes (an MCP
+// tool name…) → "wants to use [name]". Used by the big card and the Agents block.
+const APPROVAL_VERBS = [["Run: ", "wants to run"], ["Edit ", "wants to edit"], ["Create ", "wants to create"],
+  ["Delete ", "wants to delete"], ["Read ", "wants to read"], ["Open ", "wants to open"], ["Search: ", "wants to search"],
+  ["Find files: ", "wants to find files"], ["Subagent: ", "wants to start a helper"]];
+function approvalWords(summary) {
+  const s = String(summary || "");
+  if (s === "Update to-do list") return ["wants to update its to-do list", ""];
+  for (const [pre, verb] of APPROVAL_VERBS) if (s.startsWith(pre)) return [verb, s.slice(pre.length)];
+  return ["wants to use", s];
+}
+
 function renderApproval() {
   const card = state.approvals[0];
   if (!card) return;
   // card.agent = "Claude", "Codex" or "Antigravity" (all send approvals to Notchy).
-  $(".ask-agent").textContent = card.agent || "Claude";
-  // Antigravity has no terminal prompt: the "pass it back" button answers in its app.
+  const agent = card.agent || "Claude";
+  $(".ask-mark").innerHTML = buddySvg(agentBuddy({ agent }), "ag-buddy");
+  $(".ask-agent").textContent = agent;
+  // Antigravity has no terminal prompt: the "pass it back" link answers in its app.
   const back = $('[data-decision="terminal"]');
-  const inApp = card.agent === "Antigravity";
-  back.textContent = inApp ? "In app" : "Terminal";
-  back.title = inApp ? "Answer in Antigravity instead" : "Answer in the terminal instead";
-  $(".ask-project").textContent = card.project;
-  $(".ask-dot").hidden = !card.project; // no folder name → just "Codex", not "Codex · "
-  $(".ask-summary").textContent = card.summary;
-  $(".ask-summary").title = card.summary;
+  const inApp = agent === "Antigravity";
+  back.textContent = inApp ? "Answer in Antigravity" : "Answer in terminal";
+  back.title = inApp ? "Answer in Antigravity instead" : "Leave it to the agent's own prompt";
+  $(".ask-project").textContent = card.project || "";
+  $(".ask-project").hidden = !card.project; // no folder name → just "Codex"
+  const [verb, thing] = approvalWords(card.summary);
+  $(".ask-verb").textContent = verb;
+  $(".ask-chip").textContent = thing;
+  $(".ask-chip").hidden = !thing;
+  $(".ask-line").title = card.summary;
   const more = state.approvals.length - 1;
   $(".ask-more").textContent = more > 0 ? `+${more} more` : "";
   $(".always").classList.toggle("hidden", !card.can_always);
@@ -1908,22 +1926,32 @@ function renderAgents(m) {
   } else if (a.ask) {
     body = `<p class="ag-q">${escapeHtml(a.ask.question)}</p>`;
   } else if (appr) {
-    body = `<div class="ag-now"><span class="ag-ask">!</span><span>Allow: ${escapeHtml(appr.summary)}</span>${time}</div>`;
+    // Same words as the big card: "wants to run" + the command in a soft chip.
+    const [verb, thing] = approvalWords(appr.summary);
+    body = `<div class="ag-now ag-appr" title="${escapeHtml(appr.summary)}"><span class="ag-ask">!</span><span class="ag-verb">${verb}</span>${thing
+      ? `<code class="ask-chip">${escapeHtml(thing)}</code>` : ""}${time}</div>`;
   } else if (a.state === "done" && a.answer) {
     // "Show more" only when the answer won't fit in 2 lines (rough: ~95 characters a line).
     const long = a.answer.length > 170 || a.answer.split("\n").length > 2;
-    body = `<p class="ag-answer">${agentMarkdown(a.answer)}</p>${long ? `<button class="ag-more" data-open="more">${open ? "Show less" : "Show more"}</button>` : ""}`;
+    // "Done" tag first, so a finished answer never looks like a step still running.
+    body = `<p class="ag-answer"><span class="ag-qtag ag-donetag">Done</span>${agentMarkdown(a.answer)}</p>${long ? `<button class="ag-more" data-open="more">${open ? "Show less" : "Show more"}</button>` : ""}`;
   } else {
     const nowText = a.state === "waiting" ? `Needs you: ${a.step}` : a.step;
-    body = `<div class="ag-now">${nowIcon}<span>${escapeHtml(nowText)}</span>${time}</div>`;
+    // Working: under the current step, the one it just finished (dim, ticked), so you see
+    // it moving without opening the steps list.
+    const prev = a.state === "working" && (a.steps || []).length ? a.steps[a.steps.length - 1] : "";
+    body = `<div class="ag-now">${nowIcon}<span>${escapeHtml(nowText)}</span>${time}</div>${prev
+      ? `<div class="ag-prev"><span class="ag-ok"></span><span>${escapeHtml(prev)}</span></div>` : ""}`;
   }
   $(".ag-body").innerHTML = body;
 
   // Row 3 (left of the reply box): Allow/Always/Deny for an approval, or quick answers.
   $(".ag-btns").innerHTML = appr
     ? `<button class="ag-dec deny" data-dec="deny" data-id="${appr.id}">Deny</button>
-       ${appr.can_always ? `<button class="ag-dec" data-dec="always" data-id="${appr.id}">Always</button>` : ""}
-       ${appr.can_edits ? `<button class="ag-dec" data-dec="edits" data-id="${appr.id}" title="Allow, and let Claude edit files without asking for the rest of this session (commands still ask)">All edits</button>` : ""}
+       <button class="ag-dec ag-termlink" data-dec="terminal" data-id="${appr.id}" title="Leave it to the agent's own prompt">${
+         appr.agent === "Antigravity" ? "In Antigravity" : "In terminal"}</button>
+       ${appr.can_always ? `<button class="ag-dec second" data-dec="always" data-id="${appr.id}">Always</button>` : ""}
+       ${appr.can_edits ? `<button class="ag-dec second" data-dec="edits" data-id="${appr.id}" title="Allow, and let Claude edit files without asking for the rest of this session (commands still ask)">All edits</button>` : ""}
        <button class="ag-dec allow" data-dec="allow" data-id="${appr.id}">Allow</button>`
     : a.ask ? a.ask.options.map((o) => `<button class="ag-opt" data-id="${a.ask.id}" title="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join("")
     : "";
@@ -2342,7 +2370,7 @@ if (!tauri && demo) {
     if (demo === "agents-needs") {
       agents.list = [codex, claude];
       state.approvals = [{ id: 7, key: "Codex:2", agent: "Codex", project: "api-server", tool: "Bash",
-        summary: "Run: cargo test --workspace", can_always: true }];
+        summary: "Run: cargo test --workspace", can_always: false }];
     }
     if (["agents-done", "agents-more", "agents-steps"].includes(demo)) {
       agents.list = [{ ...claude, state: "done", step: "Finished", steps: [...claude.steps, "Edit hover.rs"], until: t - 5000,
