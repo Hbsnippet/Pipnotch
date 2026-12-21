@@ -24,11 +24,18 @@ Owner test: Codex desktop app (Local, hooks trusted, "Approve for me" ON) shows 
    Codex/MCP-only card "Thinking…" with no event for 60 s → "Stopped" (one sleeping thread only while some card
    thinks, `arm_quiet_check`; no ticking). Any later event resumes the same turn (timer kept). Claude untouched.
    main.js: "Stopped" not counted as a step.
-Checks here: cargo test --lib 90 pass (new: agents_codex_app_hidden_turns_never_show, agents_codex_interrupt_stops_the_card,
+Checks here: cargo test --lib 91 pass (new: agents_claude_and_codex_interleaved, agents_codex_app_hidden_turns_never_show, agents_codex_interrupt_stops_the_card,
 agents_quiet_thinking_codex_marked_stopped, approvals_notchys_own_tools_never_ask, hooks_allow_notchys_own_tools_only;
 extended codex_trust_read_from_config, mcp_codex_config_add_remove, mcp_handshake_and_tools_over_http);
 Windows clippy 0 warnings; themes.py, motion.py, agents.py (new Codex "Stopped" card check) pass;
 16 agents/approval demos × 3 themes: 0 JS errors.
+Regression pass (parent's ask, both agents): Rust `agents_claude_and_codex_interleaved` (2 Claude + 2 Codex +
+ghost + MCP-only card, events interleaved: own prompt/folder/steps/answer per card, two "!" cleared by Allow /
+Interrupt, late permission_prompt no "!", Claude thinking never auto-stopped, Codex running tool never cut off);
+tests/agents.py 4-session block (own chips/states, each chip shows only its card, no "!" after). Live app
+(xvfb, hook server): mcp__notchy__* → allow in <1 ms for /permission and /codex/permission; ghost prompt/stop/
+permission → empty, no card; real Bash / Codex shell → held (card shown); settings.json gets mcp__notchy.
+A ghost turn's PermissionRequest → empty reply (Codex decides), never a card.
 NOT verified (needs the real PC): the exact ghost prompt text beyond the owner's quote; Interrupt reaching us
 from the Codex desktop app; the 60 s guess (a very long silent think shows "Stopped", then comes back).
 Owner test (Windows): update, start Notchy once. Settings → Agents → Codex says "6 of 7" → "Approve in Codex" →

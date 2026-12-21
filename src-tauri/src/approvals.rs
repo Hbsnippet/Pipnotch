@@ -376,6 +376,10 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     }
     // Agents tab: this session now waits for you (Codex only tells us this much).
     let key = session_key(agent, input);
+    // The Codex app's hidden background turn: not yours, no card; Codex decides itself.
+    if key.as_deref().is_some_and(crate::agents::is_hidden) {
+        return None;
+    }
     if let Some(k) = &key {
         crate::agents::update(app, k, agent, "PermissionRequest", input);
     }

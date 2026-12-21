@@ -847,6 +847,97 @@ mod tests {
         assert_eq!(a.map["Codex:mcp:app"].step, "Stopped");
     }
 
+    /// Two Claude + two Codex sessions (+ a Codex app ghost turn and an MCP-only card) with
+    /// their hook events interleaved: every card keeps its own prompt / steps / state, no
+    /// stuck "Thinking", no stuck "!" (waiting), Claude's flow exactly as before.
+    #[test]
+    fn agents_claude_and_codex_interleaved() {
+        let mut a = Agents::default();
+        let (c1, c2, x1, x2, g) = ("Claude:c1", "Claude:c2", "Codex:x1", "Codex:x2", "Codex:ghost");
+        let bash = |cmd: &str| json!({ "tool_name": "Bash", "tool_input": { "command": cmd } });
+        let shell = |cmd: &str| json!({ "tool_name": "shell", "tool_input": { "command": cmd } });
+        let get = |a: &Agents, k: &str| a.map[k].clone();
+        let mut t = 1000;
+        let mut tick = |n: u64| { t += n; t };
+
+        for (k, ag, dir) in [(c1, "Claude", "C:\\code\\api"), (x1, "Codex", "C:\\code\\web"),
+                             (c2, "Claude", "C:\\code\\docs"), (x2, "Codex", "C:\\code\\cli")] {
+            a.apply(k, ag, "SessionStart", &json!({ "cwd": dir }), tick(10));
+        }
+        a.apply(x1, "Codex", "UserPromptSubmit", &json!({ "prompt": "codex one" }), tick(10));
+        a.apply(c1, "Claude", "UserPromptSubmit", &json!({ "prompt": "claude one" }), tick(10));
+        a.apply(g, "Codex", "UserPromptSubmit", &json!({ "prompt": "This is an app-generated request for a suggested next user message" }), tick(10));
+        a.apply(x2, "Codex", "UserPromptSubmit", &json!({ "prompt": "codex two" }), tick(10));
+        a.apply(c2, "Claude", "UserPromptSubmit", &json!({ "prompt": "claude two" }), tick(10));
+        a.apply(c1, "Claude", "PreToolUse", &bash("cargo test"), tick(10));
+        a.apply(g, "Codex", "PreToolUse", &shell("ghost"), tick(10));
+        a.apply(x1, "Codex", "PreToolUse", &shell("npm run build"), tick(10));
+        a.apply(c1, "Claude", "PostToolUse", &bash("cargo test"), tick(10));
+        a.apply(x1, "Codex", "PostToolUse", &shell("npm run build"), tick(10));
+        // Both a Claude and a Codex session ask you.
+        a.apply(c1, "Claude", "PermissionRequest", &bash("rm -rf target"), tick(10));
+        a.apply(x2, "Codex", "PermissionRequest", &shell("git push"), tick(10));
+        // MCP-only Codex card (Basic level, post_status) in its own folder.
+        a.apply("Codex:mcp:lib", "Codex", "Touch", &Value::Null, tick(10));
+        a.map.get_mut("Codex:mcp:lib").unwrap().step = "Running the tests".into();
+        a.map.get_mut("Codex:mcp:lib").unwrap().state = "working".into();
+
+        // 5 cards (ghost hidden), each with its own prompt / folder / step.
+        assert_eq!(a.list().len(), 5);
+        assert!(!a.map.contains_key(g));
+        for (k, prompt, folder) in [(c1, "claude one", "api"), (c2, "claude two", "docs"), (x1, "codex one", "web"), (x2, "codex two", "cli")] {
+            assert_eq!((get(&a, k).prompt.as_str(), get(&a, k).folder.as_str()), (prompt, folder), "{k}");
+        }
+        assert_eq!(get(&a, c1).step, "Run: rm -rf target");
+        assert_eq!(get(&a, c1).steps, ["Run: cargo test"]);
+        assert_eq!(get(&a, x1).steps.len(), 0);
+        assert!(get(&a, x1).step.contains("npm run build"));
+        assert!(!get(&a, x2).steps.iter().any(|s| s.contains("ghost")) && !get(&a, x1).step.contains("ghost"));
+        // "Needs you" first: exactly the two that asked.
+        let waiting: Vec<String> = a.list().iter().filter(|s| s.state == "waiting").map(|s| s.key.clone()).collect();
+        assert_eq!(waiting.len(), 2);
+        assert!(waiting.contains(&c1.to_string()) && waiting.contains(&x2.to_string()));
+
+        // Claude's allowed in the notch; Codex's user presses Stop in Codex (Interrupt): no "!" left.
+        a.apply(c1, "Claude", "PermissionDone", &Value::Null, tick(10));
+        a.apply(x2, "Codex", "Interrupt", &json!({}), tick(10));
+        assert_eq!(get(&a, c1).state, "working");
+        assert_eq!((get(&a, x2).state.as_str(), get(&a, x2).step.as_str()), ("done", "Stopped"));
+        assert!(a.list().iter().all(|s| s.state != "waiting"));
+        // A late Claude "permission_prompt" notification must not bring the "!" back.
+        a.apply(c1, "Claude", "Notification", &json!({ "notification_type": "permission_prompt" }), tick(10));
+        assert_eq!(get(&a, c1).state, "working");
+
+        // A long silence: the thinking Claude card (c2) is left alone; nothing else is thinking.
+        let late = t + THINK_QUIET_MS * 3;
+        a.stop_quiet(late);
+        assert_eq!((get(&a, c2).state.as_str(), get(&a, c2).step.as_str()), ("working", "Thinking…"));
+        assert_eq!(get(&a, x1).state, "working"); // running a tool: never cut off
+        // Codex x1 thinks again after a reply, then goes silent (stopped, no hook) → Stopped.
+        let mut t = late;
+        a.apply(x1, "Codex", "UserPromptSubmit", &json!({ "prompt": "codex one more" }), { t += 10; t });
+        assert!(a.stop_quiet(t + THINK_QUIET_MS));
+        assert_eq!(get(&a, x1).step, "Stopped");
+        assert_eq!(get(&a, c2).state, "working");
+
+        // Both Claude turns and the ghost finish; answers stay with their own cards.
+        a.apply(c2, "Claude", "Stop", &json!({ "last_assistant_message": "Docs done." }), { t += 10; t });
+        a.apply(g, "Codex", "Stop", &json!({ "last_assistant_message": "ghost answer" }), { t += 10; t });
+        a.apply(c1, "Claude", "Stop", &json!({ "last_assistant_message": "Tests pass." }), { t += 10; t });
+        assert_eq!(get(&a, c1).answer, "Tests pass.");
+        assert_eq!(get(&a, c2).answer, "Docs done.");
+        assert_eq!(get(&a, c1).step, "Finished");
+        assert!(a.list().iter().all(|s| s.answer != "ghost answer"));
+        assert!(!a.map.contains_key(g));
+        // x2 starts a new turn: fresh card, old "Stopped" gone.
+        a.apply(x2, "Codex", "UserPromptSubmit", &json!({ "prompt": "codex two again" }), { t += 10; t });
+        let s = get(&a, x2);
+        assert_eq!((s.state.as_str(), s.step.as_str(), s.prompt.as_str(), s.since), ("working", "Thinking…", "codex two again", t));
+        a.apply(x2, "Codex", "Stop", &json!({ "last_assistant_message": "Pushed." }), { t += 10; t });
+        assert_eq!((get(&a, x2).step.as_str(), get(&a, x2).answer.as_str()), ("Finished", "Pushed."));
+        assert_eq!(a.list().len(), 5);
+    }
+
     #[test]
     fn agents_turn_flow() {
         let mut a = Agents::default();
