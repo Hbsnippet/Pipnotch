@@ -1,3 +1,17 @@
+# Notchy v0.1.2
+
+## New
+- **Codex with no terminal (Basic):** Notchy sets Codex up by itself. Codex shows its live status,
+  steps and a final "Done" answer in the Agents tab, the desktop app included. Settings → Agents →
+  Codex shows "Basic ✓". For Allow/Deny too (Full), click "Approve in Codex" once.
+- **Connect works for Claude/Codex app users:** no more silent fail when you only have the Claude or
+  Codex desktop app. Notchy finds Claude Code wherever it's installed, opens the browser sign-in in a
+  visible window, or asks you to open the app and sign in, then connects by itself. Every attempt ends
+  with "Connected" or a clear message with a "Try again" button.
+- Usage numbers show without any login if you've used Claude's Code tab; login is only for live limits.
+
+---
+
 # Notchy v0.1.1
 
 ## New

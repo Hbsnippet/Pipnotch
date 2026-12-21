@@ -114,6 +114,12 @@ AUMID `OpenAI.Codex_…!App`), no public `codex` alias. So the button uses path 
   run a command → Allow/Deny in the notch.
 - Not done: the downloaded copy isn't removed by the uninstaller unless app data is deleted.
 
+## v0.1.2 (2026-12-21)
+- Merged claude/codex-mcp-baseline (Codex Basic over MCP + AGENTS.md block, Full via hooks) and
+  claude/login-fix (cli_login::find, app_login, never-silent Connect). Version 0.1.2 everywhere.
+- Owner publishes the v0.1.2 release on github.com. Open: port 47821 clashes with a rival app (future);
+  the guessed path of the Claude app's bundled claude.exe needs confirming on a real PC.
+
 ## v0.1.1 (2026-12-21)
 - Merged claude/codex-connect (one-click "Approve in Codex", codex_setup.rs). Version 0.1.1 in
   package.json, package-lock.json, tauri.conf.json, Cargo.toml. RELEASE_NOTES.md has v0.1.1 notes.
