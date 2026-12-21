@@ -1340,7 +1340,7 @@ renderTasks();
 // `again`: fresh Claude limits arrived while a read was still running; read once more after it.
 const usage = { data: null, at: 0, loading: false, again: false, drawnAt: -1, drewAt: 0,
   // Per account ("claude"/"codex"): what the last Connect click is doing, so a redraw
-  // keeps it. {kind: "wait"|"nocli"|"failed", text}. Cleared when the sign-in works.
+  // keeps it. {kind: "wait"|"nocli"|"window"|"failed", text}. Cleared when the sign-in works.
   conn: {} };
 setInterval(() => lastMode === "usage" && render(), 30000); // keep "resets in" fresh
 
@@ -1504,10 +1504,16 @@ function connButton(t, st, d) {
   const name = t.id === "claude" ? "Claude Code" : "Codex";
   if (c && c.kind === "wait") return `<button class="us-link" disabled title="${escapeHtml(c.text)}">Waiting…</button>`;
   if (c && c.kind === "nocli") {
-    // Claude only: Notchy's own small email sign-in window still works without Claude Code.
+    // No command-line tool (usual for Microsoft Store installs): Notchy reads the DESKTOP
+    // app's own login instead. "locked" = the Claude app holds its login file while it
+    // runs: quitting it once lets Notchy read it (then it stays remembered).
+    const appName = t.id === "claude" ? "Claude" : "Codex";
+    if (t.id === "claude" && d.login === "locked")
+      return `<button class="us-link" data-app="claude" data-open="0" title="Quit the Claude app (tray icon → Quit), then click. You can reopen it right after.">Check again</button>`;
+    // Claude only: Notchy's own small email sign-in window as a 2nd way.
     const email = t.id === "claude"
       ? `<button class="us-link alt" data-email title="Sign in with email + code in a small Notchy window (Google won't work there)">Email sign-in</button>` : "";
-    return `<button class="us-link" data-get="${t.id}" title="Opens the official install page in your browser. Then click Connect again.">Get ${name}</button>${email}`;
+    return `<button class="us-link" data-app="${t.id}" data-open="1" title="Opens the ${appName} app: sign in there, Notchy picks it up">Open ${appName} app</button>${email}`;
   }
   // Email window open: clicking again brings it back (or reopens it if you closed it).
   if (c && c.kind === "window") return `<button class="us-link alt" data-email title="${escapeHtml(c.text)}">Open window</button>`;
@@ -1526,11 +1532,20 @@ $(".view.usage").addEventListener("click", async (e) => {
     render();
     return;
   }
-  // "Get Claude Code" / "Get Codex": official install page in the default browser.
-  const g = e.target.closest("[data-get]");
-  if (g) {
-    invoke("open_get_page", { which: g.dataset.get }).catch((err) => showConn(g.dataset.get, "failed", String(err)));
-    showConn(g.dataset.get, "failed", `Install ${g.dataset.get === "claude" ? "Claude Code" : "Codex"}, sign in once, then click Try again`);
+  // "Open Claude app" / "Open Codex app" / "Check again": Rust opens the desktop app
+  // (or only re-checks) and polls its login for 5 min → account-connected / -failed.
+  const a = e.target.closest("[data-app]");
+  if (a) {
+    const who = a.dataset.app, open = a.dataset.open === "1";
+    const name = who === "claude" ? "Claude" : "Codex";
+    try {
+      const how = await invoke("app_login", { who, open });
+      showConn(who, "wait", how === "browser"
+        ? `${name} app not found: sign in on the website that opened`
+        : open ? `Sign in to the ${name} app, then come back` : `Reading the ${name} app login…`);
+    } catch (err) {
+      showConn(who, "failed", String(err));
+    }
     return;
   }
   // Claude without Claude Code: Notchy's small email sign-in window (picked by hand).
@@ -1550,12 +1565,12 @@ $(".view.usage").addEventListener("click", async (e) => {
   b.textContent = "Opening…";
   try {
     // "browser" = the tool's own login started (console + your normal browser);
-    // "nocli" = the tool isn't on this PC (even outside PATH): say so, offer to get it.
+    // "nocli" = no command-line tool (even outside PATH): use the desktop app's login.
     const where = await invoke(who === "claude" ? "claude_connect" : "codex_connect");
     if (where === "nocli") {
-      showConn(who, "nocli", who === "claude"
-        ? "Claude Code not found on this PC"
-        : "Codex CLI not found on this PC");
+      const locked = who === "claude" && usage.data && usage.data.login === "locked";
+      showConn(who, "nocli", locked ? "Quit the Claude app once, then Check again"
+        : `Sign in to the ${who === "claude" ? "Claude" : "Codex"} app first`);
     } else {
       showConn(who, "wait", "Finish in your browser (the black window has the link too)");
     }
@@ -2391,7 +2406,7 @@ if (!tauri && demo) {
       { id: "claude", name: "Claude Code", found: true, meters: [] },
       { id: "codex", name: "Codex", found: true, meters: [] },
     ] };
-    usage.conn = { claude: { kind: "nocli", text: "Claude Code not found on this PC" },
+    usage.conn = { claude: { kind: "nocli", text: "Sign in to the Claude app first" },
       codex: { kind: "failed", text: "The Codex sign-in window closed before you finished" } };
   }
   // The notch pill right after a browser sign-in worked (cli_login.rs → account-connected).

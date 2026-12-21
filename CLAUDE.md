@@ -72,8 +72,9 @@ black pill is drawn and clickable.
 
 - `cli_login.rs`: "Connect" buttons (usage tab) run the tool's own login (`claude auth login` /
   `codex login`) in a console → normal browser; `find` looks beyond PATH (registry PATH, ~/.local/bin,
-  npm, editor extensions); emits `account-connected` or `account-connect-failed`. Not found → "nocli":
-  tab offers Get Claude Code / Email sign-in (`claude_connect_window`, in-app window, claude_connect.rs).
+  npm, editor extensions, the Claude app's own copy); emits `account-connected` / `account-connect-failed`.
+  Not found → "nocli": tab offers Open Claude/Codex app (`app_login`: opens the desktop app, polls its
+  login 5 min) / Email sign-in (`claude_connect_window`, in-app window, claude_connect.rs).
 - `clip.rs`: clipboard history thread (text, memory only) + `write_text`/`write_image` (arboard).
 - `shot.rs`: screenshots (GDI full screen → Pictures\Screenshots, or Windows snip overlay).
 - `phone.rs` + `phone.html`: LAN server on `0.0.0.0:47822` (random secret in the URL), QR code;

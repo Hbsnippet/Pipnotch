@@ -21,15 +21,26 @@ Fix:
   raw line, PATH = ours + registry + tool folder so npm shims find node). On failure the console
   stays open (pause) and exits 1. Watch thread ends in `account-connected` OR `account-connect-failed`
   {who, text} (console closed early / failed / 10 min timeout).
-- No Claude Code found → `claude_connect` returns "nocli" (no auto window). Usage tab shows "Claude Code
-  not found on this PC" + **Get Claude Code** (`open_get_page` → code.claude.com/docs/en/setup in the
-  default browser via explorer) + **Email sign-in** (`claude_connect_window`, the old in-app window,
-  now returns errors). Codex same ("Get Codex"); Codex connect also uses Notchy's downloaded codex.
+- Desktop-app-only users (owner + friend: Claude/Codex from the Microsoft Store, NO CLI). Docs
+  (code.claude.com/docs/en/setup): "the Desktop app also writes to ~/.claude/", so the usage numbers
+  already show with no login. Live % needs a login:
+  1. `find` also looks for the Code tab's own claude.exe in `%APPDATA%\Claude\claude-code\<ver>\` and
+     `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude-code\<ver>\`. GUESSED path, not
+     documented. If it's there, Connect = browser sign-in as above.
+  2. Otherwise `claude_connect`/`codex_connect` return "nocli" (no console). The tab shows "Sign in to the
+     Claude app first" + **Open Claude app** (`cli_login::app_login` → PowerShell `Get-StartApps` app id →
+     `explorer shell:AppsFolder\<id>`; not found → claude.ai in the browser) + **Email sign-in** (old in-app
+     window, `claude_connect_window`, now returns errors). Codex: **Open Codex app** (else chatgpt.com/codex).
+     Then it re-checks the login every 3 s for 5 min (claude_desktop.rs cookie / ~/.codex/auth.json).
+  3. login "locked" (the Claude app keeps its cookie file locked while running): "Quit the Claude app
+     once, then Check again" + **Check again** (`app_login` open=false).
+  NOT verified: whether the Codex Store app writes ~/.codex/auth.json (the openai docs host was blocked
+  here). If it does, Codex is live with no click at all.
 - Usage tab keeps the state per account (`usage.conn`): Waiting… / Get… / Open window / Try again,
   failure also as a notch alert. Demo `?demo=usage-nocli`, picture `design/usage-nocli.png`.
 - Note: if Claude Code's browser doesn't open, its console shows a link; signing in there shows a code
   to PASTE into the black window (that's Claude Code's own manual flow).
-Checks here: cargo test --lib 82 pass (new `cli_login_*`), Windows cargo check+clippy clean, Linux
+Checks here: cargo test --lib 83 pass (new `cli_login_*`), Windows cargo check+clippy clean, Linux
 clippy no new warnings, themes.py + motion.py pass, usage/usage-empty/usage-new/usage-setup/
 usage-connect/usage-nocli + Settings × 3 themes: no JS errors. NOT tested here: real Windows run.
 Owner test (Windows):
@@ -37,9 +48,12 @@ Owner test (Windows):
   started): AI usage tab → Connect → black "Connect Claude" window + browser open → sign in →
   notch says "Claude connected · live limits on". Close the black window early → row says
   "…closed before you finished" + Try again.
-- PC WITHOUT Claude Code (but Claude row visible): Connect → "Claude Code not found on this PC" +
-  Get Claude Code (opens install page in browser) + Email sign-in (small window, email + code).
-  Install Claude Code, run `claude` once, then Try again → browser sign-in works.
+- PC with ONLY the Claude Store app (owner/friend): AI usage → Connect → either the browser sign-in
+  (if Notchy found the app's own claude.exe) or "Sign in to the Claude app first" + Open Claude app →
+  app opens → if signed in, within ~5 s "Claude connected". If it says "Quit the Claude app once":
+  tray → Quit Claude → Check again → connected → reopen Claude. Same with Codex (Open Codex app).
+  Please send back: which of these happened, and the path of any claude.exe under
+  %LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude (so we can confirm the guess).
 
 ## Codex one-click approve (2026-12-21, branch `claude/codex-connect`, NOT merged)
 Problem: Codex skips Notchy's hooks until approved once in Codex's own review screen.
