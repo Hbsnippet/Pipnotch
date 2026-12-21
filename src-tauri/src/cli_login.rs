@@ -336,96 +336,6 @@ pub fn emit_failed(app: &AppHandle, who: &str, text: &str) {
     let _ = app.emit("account-connect-failed", serde_json::json!({ "who": who, "text": text }));
 }
 
-/// Open a web page in the default browser. Windows: explorer hands https links to the
-/// default browser (works the same on Windows 10 and 11).
-pub fn open_in_browser(url: &str) -> Result<(), String> {
-    #[cfg(windows)]
-    let r = std::process::Command::new("explorer").arg(url).spawn();
-    #[cfg(not(windows))]
-    let r = std::process::Command::new("xdg-open").arg(url).spawn();
-    r.map(|_| ()).map_err(|e| format!("Couldn't open the browser ({e})"))
-}
-
-/// "Open Claude app" / "Open Codex app" (no command-line tool on this PC, the usual case
-/// for Microsoft Store installs). Opens the desktop app so you can sign in there, then
-/// re-checks its login every 3 s for up to 5 minutes (Notchy reads the app's own login:
-/// claude_desktop.rs cookie / Codex's ~/.codex/auth.json). Ends with `account-connected`
-/// or `account-connect-failed`, like the console sign-in.
-/// `open` = false: don't open anything, only re-check (after "quit the Claude app once").
-/// Returns "app" (desktop app opened), "browser" (no app found: the website opened), "check".
-#[tauri::command]
-pub async fn app_login(app: AppHandle, who: String, open: bool) -> Result<String, String> {
-    let who: &'static str = if who == "codex" { "codex" } else { "claude" };
-    let how = if open { open_desktop_app(who)? } else { "check".to_string() };
-    std::thread::spawn(move || {
-        for _ in 0..100 {
-            std::thread::sleep(Duration::from_secs(3));
-            if app_login_ok(who) {
-                emit_connected(&app, who, true);
-                return;
-            }
-        }
-        let text = if who == "codex" {
-            "Couldn't read the Codex app login yet: sign in there, then Check again"
-        } else {
-            "Couldn't read the Claude app login: quit the app once (tray → Quit), then Check again"
-        };
-        emit_failed(&app, who, text);
-    });
-    Ok(how)
-}
-
-/// Is the account live now? Clears the usual 2/10-minute wait so this really asks.
-fn app_login_ok(who: &str) -> bool {
-    let home = crate::usage::home_dir();
-    let now = crate::usage::now();
-    if who == "codex" {
-        crate::codex_login::force_soon();
-        crate::codex_login::refresh(&home, now);
-        crate::codex_login::status() == "live"
-    } else {
-        crate::claude_login::force_soon();
-        let got = crate::claude_login::refresh(&crate::usage::claude_dir(&home), now);
-        matches!(got, crate::claude_login::Login::Ok | crate::claude_login::Login::Desktop)
-    }
-}
-
-/// Start the Claude / Codex desktop app. Windows: ask the Start menu for its app id
-/// (Get-StartApps finds Store AND normal installs, Windows 10 and 11), open it through
-/// shell:AppsFolder. Not found → the website in the default browser.
-fn open_desktop_app(who: &str) -> Result<String, String> {
-    let (name, site) = if who == "codex" { ("Codex", "https://chatgpt.com/codex") } else { ("Claude", "https://claude.ai") };
-    #[cfg(windows)]
-    {
-        let q = format!(
-            "(Get-StartApps | Where-Object {{ $_.Name -eq '{name}' }} | Select-Object -First 1).AppID"
-        );
-        let id = crate::system::quiet_command("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &q])
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default();
-        if app_id_ok(&id) {
-            let r = std::process::Command::new("explorer").arg(format!("shell:AppsFolder\\{id}")).spawn();
-            if r.is_ok() {
-                return Ok("app".into());
-            }
-        }
-    }
-    let _ = name;
-    open_in_browser(site)?;
-    Ok("browser".into())
-}
-
-/// A Start-menu app id we're willing to hand to explorer: letters, digits and . _ - ! \ { }
-/// (Store ids look like "Claude_pzs8sxrjxfjjc!Claude"; classic ones are like "com.x.y").
-#[cfg_attr(not(windows), allow(dead_code))]
-fn app_id_ok(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() < 200
-        && id.chars().all(|c| c.is_ascii_alphanumeric() || "._-!\\{}".contains(c))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -477,9 +387,6 @@ mod tests {
         let got = candidates("claude", &[], &spots).into_iter().find(|p| p.is_file());
         assert_eq!(got, Some(v.join(name)));
         std::fs::remove_dir_all(&root).ok();
-        assert!(app_id_ok("Claude_pzs8sxrjxfjjc!Claude"));
-        assert!(!app_id_ok("x\" & calc"));
-        assert!(!app_id_ok(""));
     }
 
     #[test]

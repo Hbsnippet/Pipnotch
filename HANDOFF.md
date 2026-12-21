@@ -1,5 +1,39 @@
 # Handoff
 
+_Last updated 2026-12-21 (branch `claude/connect-browser`, based on main; NOT merged)_
+
+## Connect always ends in the browser, also with NO claude CLI (2026-12-21, branch `claude/connect-browser`, NOT merged)
+Problem (v0.1.2): Windows 10 PC with only the Store Claude app → no CLI → "Open Claude app" → cookie read
+failed/locked → stuck. Owner: "the browser way is good, do that on Windows 10 as well".
+- New `claude_setup.rs`. Connect → `claude_connect`: CLI found (cli_login::find) OR Notchy's own downloaded
+  copy → `auth login --claudeai` in a console → browser (unchanged). Else "nocli" → JS asks `cli_offer` {who}
+  (size only) → button **Download · 322 MB** (+ Email sign-in as 2nd) → `cli_download` {who}: fetch, check,
+  then the SAME console/browser flow → "Connected ✓" or "Try again" with the reason.
+- Claude source = Anthropic's official release bucket (what claude.ai/install.ps1 uses; install.ps1 now
+  302s to downloads.claude.ai/claude-code-releases/bootstrap.ps1). Bases tried in order:
+  `downloads.claude.ai/claude-code-releases` (blocked in this container, layout ASSUMED same), then
+  `storage.googleapis.com/claude-code-dist-86c565f3-…/claude-code-releases` (checked live here:
+  `/stable` = "2.1.352", `/<v>/manifest.json` → platforms["win32-x64"] = {binary:"claude.exe", checksum
+  sha256, size 321807008}, `/<v>/win32-x64/claude.exe` HEAD 200, same size). Only those 2 hosts, https only,
+  SHA-256 must match the manifest or the file is deleted. Stored `<app local data>\claude-cli\claude.exe`.
+  Progress event `cli-download` {who, pct}; tab shows "42%" + "Downloading … · 42%".
+- Codex: same buttons; `cli_offer`/`cli_download` use codex_setup.rs (GitHub release, digest-checked;
+  new `latest_offer`, `download_own`), then `codex_login::connect_with` → `codex login` → browser.
+- Removed "Open Claude/Codex app" + "Check again" (cli_login `app_login`, `open_desktop_app`, `app_id_ok`,
+  `open_in_browser`). The desktop-app cookie read (claude_desktop.rs) stays a silent automatic bonus only;
+  "locked" no longer shows any text.
+- No OAuth inside Notchy: it only runs Anthropic's/OpenAI's own tool.
+- Demos: `?demo=usage-nocli` (Download button, picture design/usage-nocli.png), new `?demo=usage-dl` (42%).
+Checks here: cargo test --lib 87 pass (new `claude_setup_picks_checked_official_file`,
+`claude_setup_version_text`); Windows cargo check + clippy 0 warnings; themes.py + motion.py pass;
+usage/usage-empty/usage-new/usage-nocli/usage-dl/usage-connect/usage-setup + Settings × 3 themes: 0 JS errors.
+NOT verified: the real 322 MB download + run (the ignored test `cargo test --lib claude_setup_download_for_real
+-- --ignored` does it for this OS; not run here), downloads.claude.ai layout, that the standalone claude.exe
+(not `claude install`ed) runs `auth login` fine on Windows 10, real Windows run of the buttons.
+Owner test (PC WITHOUT any claude CLI): install the new build → AI usage tab → Claude **Connect** →
+"Download · ~322 MB" → click → % counts up → black window opens + browser → sign in → "Claude connected ·
+live limits on". File at `%LOCALAPPDATA%\<app id>\claude-cli\claude.exe`. Second Connect later = no download.
+
 _Last updated 2026-12-21 (branch `claude/codex-mcp-baseline`, based on main; NOT merged)_
 
 ## Codex "Basic" level with no terminal (2026-12-21, branch `claude/codex-mcp-baseline`, NOT merged)

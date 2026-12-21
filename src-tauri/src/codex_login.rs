@@ -117,13 +117,18 @@ pub async fn codex_connect(app: tauri::AppHandle) -> Result<String, String> {
     let Some(exe) = cli_login::find("codex").or_else(|| crate::codex_setup::downloaded(&app)) else {
         return Ok("nocli".into());
     };
+    connect_with(app, &exe)?;
+    Ok("browser".into())
+}
+
+/// Run `<exe> login` in a console and watch auth.json (also after claude_setup's download).
+pub fn connect_with(app: tauri::AppHandle, exe: &std::path::Path) -> Result<(), String> {
     let auth = codex_home(&crate::usage::home_dir()).join("auth.json");
-    cli_login::start(app, "codex", "Connect Codex", &exe, "login", auth, || {
+    crate::cli_login::start(app, "codex", "Connect Codex", exe, "login", auth, || {
         force_soon();
         refresh(&crate::usage::home_dir(), crate::usage::now());
         status() == "live"
-    })?;
-    Ok("browser".into())
+    })
 }
 
 /// rate_limit.primary_window / secondary_window → our windows. A window's length
