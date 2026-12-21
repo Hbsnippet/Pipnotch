@@ -332,7 +332,7 @@ pub struct Status {
     pub paste: &'static str,
 }
 
-fn claude_installed() -> bool {
+pub(crate) fn claude_installed() -> bool {
     crate::usage::home_dir().join(".claude").is_dir()
 }
 fn codex_installed() -> bool {
@@ -379,9 +379,13 @@ pub fn mcp_set(who: String, on: bool) -> Result<Status, String> {
     Ok(mcp_status())
 }
 
-/// Uninstaller: take Notchy out of both agents (files only, quick, no consoles).
-pub fn uninstall() {
-    let _ = claude_edit(&claude_config(), false);
+/// Settings switch / uninstaller: take Notchy out of Claude Code's ~/.claude.json.
+pub fn claude_remove() -> Result<bool, String> {
+    claude_edit(&claude_config(), false)
+}
+
+/// Same for Codex's config.toml (only our [mcp_servers.notchy] table).
+pub fn codex_remove() {
     let file = codex_config();
     if let Ok(old) = std::fs::read_to_string(&file) {
         if codex_has(&old) {

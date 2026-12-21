@@ -42,6 +42,30 @@ pub fn install() {
     }
 }
 
+/// Run by `--unhook-all` (uninstaller) and the Settings → "AI agents" switch: take our
+/// curl entries back out of hooks.json (the user's own hooks stay). Ok(true) = changed.
+pub fn uninstall() -> Result<bool, String> {
+    uninstall_from(&codex_dir().join("hooks.json"))
+}
+
+pub fn uninstall_from(file: &Path) -> Result<bool, String> {
+    if !file.exists() {
+        return Ok(false);
+    }
+    let (mut root, existed) = load_json(file)?;
+    let Some(obj) = root.as_object_mut() else { return Ok(false) };
+    let changed = crate::claude_hooks::remove_our_hooks(obj, "command");
+    if changed {
+        save_json(file, &root, existed)?;
+    }
+    Ok(changed)
+}
+
+/// Codex's folder exists (= Codex is on this PC).
+pub fn present() -> bool {
+    codex_dir().is_dir()
+}
+
 fn codex_dir() -> PathBuf {
     std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
@@ -97,6 +121,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d.join("hooks.json")
+    }
+
+    #[test]
+    fn codex_install_then_uninstall_gives_original() {
+        for (i, original) in [r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"beep"}]}]}}"#, "{}"].iter().enumerate() {
+            let f = tmp(&format!("undo{i}"));
+            std::fs::write(&f, original).unwrap();
+            assert_eq!(install_into(&f), Ok(true));
+            assert_eq!(uninstall_from(&f), Ok(true));
+            let back: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+            assert_eq!(back, serde_json::from_str::<Value>(original).unwrap());
+        }
     }
 
     #[test]

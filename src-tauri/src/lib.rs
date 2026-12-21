@@ -1,3 +1,4 @@
+mod agent_setup;
 mod antigravity_hooks;
 mod audio_level;
 mod hotkeys;
@@ -80,6 +81,8 @@ pub fn run() {
             reply::agent_drafting,
             mcp::mcp_status,
             mcp::mcp_set,
+            agent_setup::agent_hooks_status,
+            agent_setup::agent_hooks_set,
             guard::ready,
             guard::set_typing,
             settings::get_settings,
@@ -113,12 +116,11 @@ pub fn run() {
         ])
         .setup(|app| {
             settings::load(app.handle());
-            // Approvals work out of the box: add our hooks to Claude Code's settings.
-            std::thread::spawn(claude_hooks::install);
-            // Same for Codex CLI (only if it's installed): approvals + "finished" pop-ups.
-            std::thread::spawn(codex_hooks::install);
-            // And Google Antigravity (only if installed). It runs our own exe as the hook.
-            std::thread::spawn(antigravity_hooks::install);
+            // Approvals work out of the box: add our hooks to Claude Code's settings, Codex
+            // CLI and Antigravity (only if installed; Antigravity runs our own exe as the
+            // hook). Settings → Agents → "AI agents" can switch each one off.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || agent_setup::at_startup(&handle));
             // Real Claude % ready before the usage tab is ever opened (retries while
             // Wi-Fi is still connecting after Windows sign-in).
             let handle = app.handle().clone();

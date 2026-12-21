@@ -340,6 +340,10 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
 /// `session`: see `session_key`; a newer card from the same session replaces older ones.
 fn ask(app: &AppHandle, agent: &str, project: String, tool: &str, summary: String,
        can_always: bool, session: Option<String>) -> Decision {
+    // Settings → Agents → "Ask me in the notch" off: answer in the agent's own window.
+    if !app.state::<crate::settings::SettingsState>().0.lock().unwrap().approvals_in_notch {
+        return Decision::Terminal;
+    }
     let approvals = app.state::<Approvals>();
     let id = approvals.next_id.fetch_add(1, Ordering::Relaxed);
     // The card already shows the agent's name: "Codex · api" -> "api", "Codex" -> "".

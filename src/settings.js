@@ -171,6 +171,29 @@ function showAll() {
   showHotkeys();
 }
 
+// ---------- Agents: "AI agents" switches (agent_setup.rs) ----------
+function showHooks(rows) {
+  // Browser preview: all three found, all on.
+  rows = rows || [["claude", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]].map(([id, name]) => ({ id, name, present: true, on: true }));
+  document.getElementById("hook-rows").innerHTML = rows.map((r) => `<label class="row"><span><b>${r.name}</b>
+      <small>${!r.present ? "Not found on this PC" : r.on ? "Live in the Agents tab, approvals in the notch" : "Off: Notchy is not in its files"}</small></span>
+      <input type="checkbox" data-hook="${r.id}"${r.on ? " checked" : ""} /></label>`).join("");
+}
+document.getElementById("hook-rows").addEventListener("change", async (e) => {
+  const box = e.target.closest("[data-hook]");
+  if (!box) return;
+  box.disabled = true;
+  try {
+    showHooks(await invoke("agent_hooks_set", { id: box.dataset.hook, on: box.checked }));
+    invoke("mcp_status").then(showMcp); // switching off also removes the MCP entry
+  } catch (err) {
+    box.checked = !box.checked;
+    box.disabled = false;
+    box.title = String(err);
+  }
+});
+invoke("agent_hooks_status").then(showHooks);
+
 // ---------- Agents: add Notchy's MCP tools to Claude Code / Codex (mcp.rs) ----------
 const MCP_AGENTS = [["claude", "Claude Code"], ["codex", "Codex"]];
 function showMcp(st) {
