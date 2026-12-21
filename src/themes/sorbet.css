@@ -132,6 +132,9 @@
 /* Agents card: "needs you" text and the red "−3" stay ink on pastel (warn yellow / danger
    are unreadable there); the title uses the ink accent (--a1 inside the card). */
 [data-theme="sorbet"] .ag-card[data-state="waiting"] .ag-now,
-[data-theme="sorbet"] .ag-card :is(.ag-del, .ag-dec.deny) { color: var(--ink-2); }
+[data-theme="sorbet"] .ag-card .ag-del { color: var(--ink-2); }
+/* Deny on pastel: ink text with a clear outline, so it reads as a real button. */
+[data-theme="sorbet"] .ag-card .ag-dec.deny { color: var(--ink); border-color: var(--ink-3); }
 /* Question tag ("Color · 1 of 3"): ink on a light warn tint, same reason. */
 [data-theme="sorbet"] .ag-card .ag-qtag { color: var(--ink-2); background: color-mix(in srgb, var(--warn) 55%, transparent); }
+[data-theme="sorbet"] .ag-card .ag-qtag.ag-donetag { color: var(--ink); background: var(--row-selected); }

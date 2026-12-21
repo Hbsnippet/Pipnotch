@@ -369,35 +369,42 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 #notch.no-media .nothing { display: block; }
 
 /* ---------- Approval ---------- */
-.ask { padding: 16px 22px; }
-.ask-head { display: flex; gap: 12px; align-items: flex-start; }
-.spark { color: var(--a1); font-size: 20px; line-height: 1; margin-top: 1px; }
-.ask-title { font-size: 14px; }
-.ask-more { color: var(--text-dim); font-size: 12px; margin-left: 6px; }
-.ask-summary {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 12px; color: var(--t15); margin-top: 3px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 400px;
-}
-.ask-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-/* Owner's pick (sample "A"): developer-mono look. Lowercase Geist Mono labels, 6 px corners,
-   white "allow", outlined "terminal"/"always", and "deny" in a frosted pinkish-red.
-   The same card is used for Claude and Codex, so this covers both. */
-.ask-buttons button {
-  border-radius: 6px; padding: 7px 13px; cursor: pointer;
-  font: 500 12px "Geist Mono", "Cascadia Mono", Consolas, monospace;
-  text-transform: lowercase;
-}
-.ask-buttons .allow { background: var(--a1); border: 1px solid var(--a1); color: var(--a-ink); }
-.ask-buttons .allow:hover { background: color-mix(in srgb, var(--a1) 84%, white); border-color: transparent; }
-.ask-buttons .ghost { background: var(--s1); border: 1px solid var(--s4); color: var(--t2); }
-.ask-buttons .ghost:hover { border-color: var(--t3); color: var(--t1); }
-.ask-buttons .deny {
-  margin-right: auto; color: color-mix(in srgb, var(--danger) 70%, white);
-  background: color-mix(in srgb, var(--fg) 6.3%, transparent); border: 1px solid color-mix(in srgb, var(--fg) 11%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 13%, transparent);
-}
-.ask-buttons .deny:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 35%, transparent); color: color-mix(in srgb, var(--danger) 55%, white); }
+/* Same layout idea as the Agents card (owner, 2026-12): agent mark + name + project, one
+   readable line ("wants to run" + the command in a soft code chip), big rounded buttons.
+   Heights add up to SIZES.approval (main.js): 14 + 18 + 9 + 24 + 13 + 34 + 16 = 128. */
+.ask { padding: 14px 18px 16px; display: flex; flex-direction: column; }
+.ask-head { height: 18px; display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; }
+.ask-mark { display: contents; }
+.ask-agent { flex: none; font-weight: 750; color: var(--t1); }
+.ask-project { min-width: 0; color: var(--t2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-project::before { content: "·"; margin-right: 7px; color: var(--t3); }
+.ask-project[hidden] { display: none; }
+.ask-more { margin-left: auto; flex: none; font-size: 10.5px; font-weight: 700; color: var(--a1);
+  background: color-mix(in srgb, var(--a1) 13%, transparent); padding: 1px 7px; border-radius: 999px; }
+.ask-more:empty { display: none; }
+.ask-line { margin-top: 9px; height: 24px; display: flex; align-items: center; gap: 8px; min-width: 0;
+  font-size: 13.5px; font-weight: 600; color: var(--t15); }
+.ask-verb { flex: none; }
+/* the command / file: soft chip, one line, "…" when long (full text = the line's tooltip) */
+.ask-chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 500 12px/24px "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: var(--t1); background: var(--s2); border: 1px solid var(--hair); border-radius: 8px; padding: 0 9px; }
+.ask-chip[hidden] { display: none; }
+.ask-buttons { display: flex; align-items: center; gap: 8px; margin-top: 13px; }
+.ask-buttons button { height: 34px; border-radius: 999px; padding: 0 18px; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.15s var(--soft); }
+.ask-buttons .deny { color: var(--danger); background: var(--s1); border: 1px solid var(--hair); }
+.ask-buttons .deny:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+/* "Answer in terminal": a small text link, not a button you hit by accident */
+.ask-buttons .ask-link { height: auto; padding: 0 4px; margin-right: auto; border: 0; background: none;
+  color: var(--t3); font-size: 11px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--t3) 50%, transparent); }
+.ask-buttons .ask-link:hover { color: var(--t1); text-decoration-color: currentColor; }
+.ask-buttons .second { color: var(--t1); background: var(--s2); border: 1px solid var(--hair); }
+.ask-buttons .second:hover { background: var(--s3); }
+.ask-buttons .allow { min-width: 96px; color: var(--a-ink); background: var(--a1); border: 1px solid var(--a1); }
+.ask-buttons .allow:hover { background: color-mix(in srgb, var(--a1) 86%, var(--fg)); }
 .ask-buttons .always.hidden, .ask-buttons .edits.hidden { display: none; }
 
 /* ---------- Expanded: Convert tab ---------- */
@@ -769,6 +776,9 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .ag-more { flex: none; font: inherit; font-size: 10.5px; font-weight: 700; color: var(--a1); background: none; border: 0; padding: 0; cursor: pointer; }
 .ag-more:hover { text-decoration: underline; }
 .ag-now { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--t1); font-weight: 650; }
+.ag-prev { display: flex; align-items: center; gap: 7px; min-width: 0; margin-top: 2px; color: var(--t3); font-size: 10.5px; }
+.ag-prev > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-qtag.ag-donetag { color: var(--a1); background: color-mix(in srgb, var(--a1) 16%, transparent); }
 .ag-now > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-card[data-state="waiting"] .ag-now { color: var(--warn); }
 .ag-elapsed { color: var(--t3); font-weight: 600; font-variant-numeric: tabular-nums; margin-left: auto; flex: none; }
@@ -818,8 +828,18 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
   transition: background 0.15s, transform 0.15s var(--soft); max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-opt:hover, .ag-dec:hover { background: var(--s3); }
 .ag-opt:active, .ag-dec:active { transform: scale(0.96); }
-.ag-dec.allow { background: var(--a1); border-color: var(--a1); color: var(--a-ink); }
-.ag-dec.deny { color: var(--danger); }
+.ag-dec.allow { background: var(--a1); border-color: var(--a1); color: var(--a-ink); min-width: 72px; font-weight: 750; }
+.ag-dec.allow:hover { background: color-mix(in srgb, var(--a1) 86%, var(--fg)); }
+.ag-dec.deny { color: var(--danger); background: var(--s1); }
+.ag-dec.deny:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); }
+/* approval row: Deny · "In terminal" link · Always/All edits · Allow (right) */
+.ag-btns:has(.allow) { flex: 1 1 auto; }
+.ag-dec.ag-termlink { background: none; border: 0; padding: 0 4px; margin-right: auto; color: var(--t3); font-size: 10.5px;
+  text-decoration: underline; text-underline-offset: 3px; }
+.ag-dec.ag-termlink:hover { background: none; color: var(--t1); }
+/* "wants to run [cargo test]" in the card body (chip look shared with the big card) */
+.ag-appr .ag-verb { flex: none; }
+.ag-appr .ask-chip { line-height: 20px; font-size: 11px; padding: 0 7px; border-radius: 7px; font-weight: 500; }
 .ag-reply { flex: 1 1 150px; position: relative; display: flex; align-items: center; gap: 6px; min-width: 120px; }
 .ag-input { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; border: 1px solid var(--hair); outline: 0;
   border-radius: 999px; background: var(--s1); color: var(--t1); font-family: inherit; font-size: 12px; font-weight: 500;

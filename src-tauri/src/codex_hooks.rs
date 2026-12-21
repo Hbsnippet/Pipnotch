@@ -119,6 +119,148 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
     Ok(changed)
 }
 
+/// Has the user approved Notchy's hooks in Codex? Codex SKIPS an untrusted hook without a
+/// word (the owner saw "nothing shows" in the Codex app), so Settings → Agents says so.
+/// We only READ Codex's record; approving is Codex's own safety step, never ours.
+#[derive(Debug, PartialEq)]
+pub enum Trust {
+    /// Notchy's hooks aren't in hooks.json (Codex missing, switch off, or a broken file).
+    NoHooks,
+    /// Every Notchy hook has a trusted_hash and none is switched off.
+    Trusted,
+    /// (approved, total): some still need approving once in Codex's hooks review.
+    Need(usize, usize),
+    /// Approved, but the user switched one of ours off in Codex's hooks review.
+    Off,
+}
+
+pub fn trust_status() -> Trust {
+    let dir = codex_dir();
+    let Ok(text) = std::fs::read_to_string(dir.join("hooks.json")) else { return Trust::NoHooks };
+    let Ok(hooks) = serde_json::from_str::<serde_json::Value>(&text) else { return Trust::NoHooks };
+    let config = std::fs::read_to_string(dir.join("config.toml")).unwrap_or_default();
+    trust_from(&hooks, &config)
+}
+
+/// Codex's state key for a hook (codex-rs/hooks/src/lib.rs `hook_key`):
+/// "<path of hooks.json>:<event in snake_case>:<group index>:<handler index>", stored in
+/// config.toml as `[hooks.state."<key>"]` with `trusted_hash = "sha256:…"` (and
+/// `enabled = false` when switched off). We can't recompute Codex's hash, but Notchy never
+/// edits its hooks once written, so "has a trusted_hash" = approved.
+pub fn trust_from(hooks: &serde_json::Value, config_toml: &str) -> Trust {
+    let state = hook_states(config_toml);
+    let (mut total, mut trusted, mut off) = (0, 0, false);
+    for (event, _, _) in HOOKS {
+        let label = snake(event);
+        let Some(groups) = hooks["hooks"][event].as_array() else { continue };
+        for (g, group) in groups.iter().enumerate() {
+            let Some(list) = group["hooks"].as_array() else { continue };
+            for (h, hook) in list.iter().enumerate() {
+                let ours = hook["command"].as_str().is_some_and(|c| c.contains(crate::claude_hooks::PORT_MARK));
+                if !ours {
+                    continue;
+                }
+                total += 1;
+                let tail = format!(":{label}:{g}:{h}");
+                // The path part must be a hooks.json (Codex writes the full path, which we
+                // don't need to match exactly: Windows/Unix slashes, CODEX_HOME…).
+                let st = state.iter().find(|(k, _, _)| {
+                    k.strip_suffix(&tail).is_some_and(|p| p.to_ascii_lowercase().ends_with("hooks.json"))
+                });
+                if let Some((_, has_hash, enabled)) = st {
+                    trusted += *has_hash as usize;
+                    off |= *has_hash && !enabled;
+                }
+            }
+        }
+    }
+    match (total, trusted, off) {
+        (0, _, _) => Trust::NoHooks,
+        (_, _, true) => Trust::Off,
+        (t, n, _) if n == t => Trust::Trusted,
+        (t, n, _) => Trust::Need(n, t),
+    }
+}
+
+/// "PermissionRequest" -> "permission_request" (Codex's `hook_event_key_label`).
+fn snake(event: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in event.chars().enumerate() {
+        if c.is_ascii_uppercase() && i > 0 {
+            out.push('_');
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    out
+}
+
+/// A tiny read-only look at config.toml's hook states (no TOML library for this one job):
+/// (key, has trusted_hash, enabled). Understands both shapes Codex/users may write:
+///   [hooks.state."C:\\Users\\me\\.codex\\hooks.json:stop:0:0"]   (then key = value lines)
+///   [hooks.state]  +  "…hooks.json:stop:0:0" = { trusted_hash = "…", enabled = false }
+fn hook_states(toml: &str) -> Vec<(String, bool, bool)> {
+    let mut out: Vec<(String, bool, bool)> = Vec::new();
+    // Some(true) = inside one hook's own table; Some(false) = inside [hooks.state].
+    let mut table: Option<bool> = None;
+    for line in toml.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            table = None;
+            if let Some(rest) = line.strip_prefix("[hooks.state.") {
+                if let Some(key) = toml_string(rest) {
+                    out.push((key, false, true));
+                    table = Some(true);
+                }
+            } else if line.replace(' ', "") == "[hooks.state]" {
+                table = Some(false);
+            }
+            continue;
+        }
+        let flat = line.replace(' ', "");
+        match table {
+            Some(true) => {
+                let last = out.last_mut().unwrap();
+                if flat.starts_with("trusted_hash=") {
+                    last.1 = true;
+                }
+                if flat.starts_with("enabled=false") {
+                    last.2 = false;
+                }
+            }
+            Some(false) if line.starts_with(['"', '\'']) => {
+                if let Some(key) = toml_string(line) {
+                    out.push((key, flat.contains("trusted_hash="), !flat.contains("enabled=false")));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The first TOML string at the start of `s`: "basic" (\\ and \" unescaped) or 'literal'.
+fn toml_string(s: &str) -> Option<String> {
+    let s = s.trim_start();
+    if let Some(rest) = s.strip_prefix('\'') {
+        return rest.find('\'').map(|end| rest[..end].to_string());
+    }
+    let rest = s.strip_prefix('"')?;
+    let mut out = String::new();
+    let mut chars = rest.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => out.push(match chars.next()? {
+                'n' => '\n',
+                't' => '\t',
+                other => other,
+            }),
+            c => out.push(c),
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,6 +321,35 @@ mod tests {
         assert!(stop[0]["hooks"][0]["commandWindows"].as_str().unwrap().contains("-m 90 "));
         assert_eq!(stop[0]["hooks"][0]["timeout"], 95);
         assert_eq!(install_into(&f), Ok(false));
+    }
+
+    #[test]
+    fn codex_trust_read_from_config() {
+        let f = tmp("trust");
+        std::fs::write(&f, r#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"beep"}]}]}}"#).unwrap();
+        install_into(&f).unwrap();
+        let hooks: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        // Nothing approved yet.
+        assert_eq!(trust_from(&hooks, ""), Trust::Need(0, 6));
+        // Windows path, basic string with \\ (Notchy's Stop hook is group 1: the user's beep is 0).
+        let keys = ["permission_request:0:0", "stop:1:0", "session_start:0:0", "user_prompt_submit:0:0", "pre_tool_use:0:0"];
+        let mut toml = String::from("model = \"x\"\n[features]\nhooks = true\n");
+        for k in keys {
+            toml += &format!("\n[hooks.state.\"C:\\\\Users\\\\me\\\\.codex\\\\hooks.json:{k}\"]\ntrusted_hash = \"sha256:aa\"\n");
+        }
+        assert_eq!(trust_from(&hooks, &toml), Trust::Need(5, 6));
+        // The user's own hook at stop:0:0 doesn't count for us.
+        let user_only = "[hooks.state.'/home/me/.codex/hooks.json:stop:0:0']\ntrusted_hash = \"sha256:bb\"\n";
+        assert_eq!(trust_from(&hooks, user_only), Trust::Need(0, 6));
+        // All six, the last one in the inline-table shape.
+        let all = format!("{toml}\n[hooks.state]\n\"/home/me/.codex/hooks.json:post_tool_use:0:0\" = {{ trusted_hash = \"sha256:cc\" }}\n");
+        assert_eq!(trust_from(&hooks, &all), Trust::Trusted);
+        // One switched off in Codex's review screen.
+        let off = all.replacen("trusted_hash = \"sha256:aa\"", "trusted_hash = \"sha256:aa\"\nenabled = false", 1);
+        assert_eq!(trust_from(&hooks, &off), Trust::Off);
+        // No Notchy hooks in the file at all.
+        assert_eq!(trust_from(&serde_json::json!({}), &all), Trust::NoHooks);
+        assert_eq!(snake("UserPromptSubmit"), "user_prompt_submit");
     }
 
     #[test]

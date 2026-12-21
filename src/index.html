@@ -263,20 +263,22 @@
       </div>
     </div>
 
-    <!-- Claude Code wants permission -->
+    <!-- An agent wants permission (Claude, Codex or Antigravity). Same look as the Agents
+         card: agent mark + name + project, one plain line with the command/file in a soft
+         chip, big rounded buttons (Deny left, Allow = the coloured main one). -->
     <div class="view ask">
       <div class="ask-head">
-        <span class="spark">✳</span>
-        <div>
-          <div class="ask-title"><span class="ask-agent">Claude</span><span class="ask-dot"> · </span><b class="ask-project"></b><span class="ask-more"></span></div>
-          <div class="ask-summary"></div>
-        </div>
+        <span class="ask-mark"></span>
+        <span class="ask-agent">Claude</span>
+        <span class="ask-project"></span>
+        <span class="ask-more"></span>
       </div>
+      <div class="ask-line"><span class="ask-verb"></span><code class="ask-chip"></code></div>
       <div class="ask-buttons">
         <button data-decision="deny" class="deny">Deny</button>
-        <button data-decision="terminal" class="ghost" title="Answer in the terminal instead">Terminal</button>
-        <button data-decision="always" class="ghost always">Always</button>
-        <button data-decision="edits" class="ghost edits" title="Allow this, and let Claude edit files without asking for the rest of this session (commands still ask)">All edits</button>
+        <button data-decision="terminal" class="ask-link" title="Answer in the terminal instead">Answer in terminal</button>
+        <button data-decision="always" class="second always">Always</button>
+        <button data-decision="edits" class="second edits" title="Allow this, and let Claude edit files without asking for the rest of this session (commands still ask)">All edits</button>
         <button data-decision="allow" class="allow">Allow</button>
       </div>
     </div>

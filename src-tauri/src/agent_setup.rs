@@ -22,6 +22,22 @@ pub struct Row {
     pub present: bool,
     /// Notchy's hooks wanted for it (the switch).
     pub on: bool,
+    /// Extra status line for Settings (Codex: are Notchy's hooks approved in Codex?), and
+    /// whether it is a warning (the agent will skip our hooks until you act).
+    pub note: Option<String>,
+    pub warn: bool,
+}
+
+/// Codex skips hooks you haven't approved, silently: say plainly what to do.
+fn codex_note() -> (Option<String>, bool) {
+    use crate::codex_hooks::Trust;
+    match crate::codex_hooks::trust_status() {
+        Trust::Trusted => (Some("Hooks installed · trusted ✓".into()), false),
+        Trust::Need(n, t) => (Some(format!(
+            "Hooks need approving once ({n} of {t} done): open a terminal, run codex, approve Notchy's hooks. Until then Codex skips them.")), true),
+        Trust::Off => (Some("A Notchy hook is switched off in Codex's hooks review: run codex and turn it back on.".into()), true),
+        Trust::NoHooks => (Some("Hooks not added yet: switch off and on again, or restart Notchy.".into()), true),
+    }
 }
 
 fn present(id: &str) -> bool {
@@ -83,7 +99,11 @@ pub fn unhook_all() {
 #[tauri::command]
 pub fn agent_hooks_status(app: AppHandle) -> Vec<Row> {
     let off = app.state::<crate::settings::SettingsState>().0.lock().unwrap().agent_hooks_off.clone();
-    AGENTS.iter().map(|(id, name)| Row { id, name, present: present(id), on: !off.iter().any(|o| o == id) }).collect()
+    AGENTS.iter().map(|(id, name)| {
+        let (present, on) = (present(id), !off.iter().any(|o| o == id));
+        let (note, warn) = if *id == "codex" && present && on { codex_note() } else { (None, false) };
+        Row { id, name, present, on, note, warn }
+    }).collect()
 }
 
 /// The switch: on = add the hooks now (new agent sessions pick them up), off = remove

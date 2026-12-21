@@ -1,6 +1,43 @@
 # Handoff
 
-_Last updated 2026-12-21 (branch `claude/ask-question`: questions, stuck mark, alert pill, reply box; NOT merged)_
+_Last updated 2026-12-21 (branch `claude/approval-card`, based on `claude/ask-question`; NOT merged)_
+
+## Approval card, Codex trust, Agents pass (2026-12-21, branch `claude/approval-card`, NOT merged)
+B. Approval card redesign (big card + the approval row inside the Agents card, all agents):
+   agent mark (pixel buddy) + agent name + "· project" (+N more pill); one line "wants to run"
+   + the command in a soft mono chip ("wants to edit main.js", "wants to use <tool>"…, from
+   `approvalWords()` in main.js, which splits Rust's summary); big rounded buttons: Deny (left,
+   red text), small text link "Answer in terminal" / "Answer in Antigravity", Always or All edits
+   (grey secondary), Allow (coloured main). SIZES.approval 124 → 128 (styles.css comment adds it
+   up). Sorbet pastel card: Deny = ink with an outline. Pictures: `design/approval-{sorbet,frost,
+   champagne}.png`, `approval-edits.png`, `approval-agy.png`, `approval-agents-{3 themes}.png`.
+   The Agents row also got the "In terminal" link (it was missing there: dead end before).
+C. Codex: (1) Settings → Agents → Codex now shows "Hooks installed · trusted ✓" or, in warning
+   colour, "Hooks need approving once (n of 6 done): open a terminal, run codex, approve Notchy's
+   hooks". It READS `config.toml` `[hooks.state."<…hooks.json>:<event>:<group>:<handler>"]`
+   `trusted_hash` (key format from openai/codex `hooks/src/lib.rs hook_key`); never writes it.
+   Re-checked when the Settings window gets focus. `codex_hooks::trust_from`, test
+   `codex_trust_read_from_config`. (2) Permission reply checked against the current Codex source
+   (`permission-request.command.output.schema.json`, `additionalProperties: false`;
+   updatedPermissions/updatedInput/interrupt = hook FAILS): `approvals::permission_answer` never
+   sends those to Codex, whatever is clicked; empty body = Codex asks itself. Test
+   `approvals_codex_answer_matches_codex_schema`.
+D. Agents tab pass: every button checked (chips, ✕, steps, Show more, file links, quick answers,
+   quiz, Allow/Deny, reply). Fixes: working card shows the step it just finished under the current
+   one (dim, ticked); a finished answer starts with a "Done" tag; approval row has the terminal
+   link; demo Codex no longer shows "Always" (real Codex never gets it).
+- Checks here: cargo test --lib 77 pass; Windows cargo check + clippy clean; themes.py,
+  motion.py, agents.py, seek.py pass; 43 demos × 3 themes + Settings: no JS errors.
+- Owner tests on Windows:
+  1. Claude asks to run a command → new card: buddy, "wants to run [dir]", Deny / Always / Allow,
+     small "Answer in terminal" link (click it → Claude's own prompt asks instead).
+  2. Settings → Agents → Codex line: says trusted ✓, or tells you to approve. If it says approve:
+     open a terminal, run `codex`, approve Notchy's hooks, come back to Settings → it turns ✓.
+  3. Codex desktop app, Local chat, **"Approve for me" OFF**: ask it to run a command → Allow/Deny
+     in the notch; click Allow → Codex runs it; Deny → Codex says it was denied.
+  4. Agents tab while Claude works: current step + the last finished step under it; when done,
+     "Done" + the answer.
+- Next: tests/clip.py still expects old tab count; "Open" button idea.
 
 ## Round 2 on the same branch (parent relayed more owner bugs, 2026-12-21)
 Done (each its own commit):

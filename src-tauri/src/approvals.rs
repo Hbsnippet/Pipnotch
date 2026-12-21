@@ -386,11 +386,22 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
         crate::agents::update(app, k, agent, "PermissionDone", input);
     }
 
+    permission_answer(agent, decision, suggestions)
+}
+
+/// The reply body for a PermissionRequest hook. None = empty reply = "no decision": the
+/// agent asks in its own window. Codex (codex-rs/hooks, permission-request.command.output
+/// schema, checked 2026-12-21) accepts ONLY `behavior` ("allow"/"deny") and `message`
+/// inside `decision`; `updatedPermissions`, `updatedInput` or `interrupt` make Codex treat
+/// the hook as FAILED (fail closed), so Codex never gets those, whatever button was clicked.
+fn permission_answer(agent: &str, decision: Decision, suggestions: Vec<Value>) -> Option<Value> {
+    let claude = agent == "Claude";
     let decision_json = match decision {
         Decision::Allow => json!({ "behavior": "allow" }),
         // "Always" = accept the rule Claude Code itself suggested,
         // e.g. "always allow `npm run lint` in this project".
-        Decision::Always => json!({ "behavior": "allow", "updatedPermissions": suggestions }),
+        Decision::Always if claude => json!({ "behavior": "allow", "updatedPermissions": suggestions }),
+        Decision::Always => json!({ "behavior": "allow" }),
         Decision::Edits => edits_answer(agent),
         Decision::Deny => json!({ "behavior": "deny", "message": "Denied from the notch." }),
         Decision::Terminal => return None,
@@ -665,5 +676,33 @@ mod tests {
         assert_eq!(run(json!({ "command": ["bash", "-lc", "cargo test"] })), "Run: cargo test");
         assert_eq!(run(json!({ "cmd": "npm run build" })), "Run: npm run build");
         assert_eq!(summarize(&json!({ "tool_name": "exec_command", "tool_input": { "command": "dir" } })), "Run: dir");
+    }
+
+    /// Codex's exact output rules (see `permission_answer`): top level only
+    /// hookSpecificOutput; inside only hookEventName + decision; decision only behavior
+    /// (+ message). Anything else and Codex fails the hook instead of using it.
+    #[test]
+    fn approvals_codex_answer_matches_codex_schema() {
+        let sugg = vec![json!({ "type": "addRules", "rules": [{ "toolName": "Bash" }] })];
+        for d in [Decision::Allow, Decision::Always, Decision::Edits, Decision::Deny] {
+            let v = permission_answer("Codex", d, sugg.clone()).unwrap();
+            let top: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
+            assert_eq!(top, ["hookSpecificOutput"]);
+            let hso = v["hookSpecificOutput"].as_object().unwrap();
+            assert_eq!(hso["hookEventName"], "PermissionRequest");
+            assert!(hso.keys().all(|k| k == "hookEventName" || k == "decision"), "{d:?}");
+            let dec = hso["decision"].as_object().unwrap();
+            assert!(dec.keys().all(|k| k == "behavior" || k == "message"), "{d:?}: {dec:?}");
+            let want = if d == Decision::Deny { "deny" } else { "allow" };
+            assert_eq!(dec["behavior"], want);
+            if d == Decision::Deny {
+                assert!(dec["message"].is_string());
+            }
+        }
+        // "Terminal" = empty body: Codex shows its own prompt (empty stdout = no decision).
+        assert_eq!(permission_answer("Codex", Decision::Terminal, vec![]), None);
+        // Claude still gets its rules for Always.
+        let c = permission_answer("Claude", Decision::Always, sugg.clone()).unwrap();
+        assert_eq!(c["hookSpecificOutput"]["decision"]["updatedPermissions"], json!(sugg));
     }
 }

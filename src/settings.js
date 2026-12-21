@@ -172,11 +172,14 @@ function showAll() {
 }
 
 // ---------- Agents: "AI agents" switches (agent_setup.rs) ----------
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 function showHooks(rows) {
   // Browser preview: all three found, all on.
-  rows = rows || [["claude", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]].map(([id, name]) => ({ id, name, present: true, on: true }));
+  rows = rows || [["claude", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]].map(([id, name]) => ({ id, name, present: true, on: true,
+    note: id === "codex" ? "Hooks need approving once (0 of 6 done): open a terminal, run codex, approve Notchy's hooks. Until then Codex skips them." : null, warn: true }));
   document.getElementById("hook-rows").innerHTML = rows.map((r) => `<label class="row"><span><b>${r.name}</b>
-      <small>${!r.present ? "Not found on this PC" : r.on ? "Live in the Agents tab, approvals in the notch" : "Off: Notchy is not in its files"}</small></span>
+      <small>${!r.present ? "Not found on this PC" : r.on ? "Live in the Agents tab, approvals in the notch" : "Off: Notchy is not in its files"}</small>${r.note
+        ? `<small class="${r.warn ? "warn" : "ok"}">${esc(r.note)}</small>` : ""}</span>
       <input type="checkbox" data-hook="${r.id}"${r.on ? " checked" : ""} /></label>`).join("");
 }
 document.getElementById("hook-rows").addEventListener("change", async (e) => {
@@ -193,6 +196,8 @@ document.getElementById("hook-rows").addEventListener("change", async (e) => {
   }
 });
 invoke("agent_hooks_status").then(showHooks);
+// Codex's hook approval happens in a terminal: coming back to this window re-reads it.
+window.addEventListener("focus", () => invoke("agent_hooks_status").then(showHooks));
 
 // ---------- Agents: add Notchy's MCP tools to Claude Code / Codex (mcp.rs) ----------
 // "chat" = the Claude desktop chat app (no hooks there: only these tools, via notchy.exe --mcp-stdio).
