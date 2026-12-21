@@ -128,6 +128,7 @@ pub fn ask(key: &str, tool_input: &Value, wait: Duration, live: bool) -> Option<
     agents::edit(key, &agent, |s| {
         s.quiz = Some(quiz);
         s.state = "waiting".into();
+        s.wait_until = now_ms() + if live { wait.as_millis() as u64 } else { agents::WAITING_MS };
     });
     if !live {
         return None;

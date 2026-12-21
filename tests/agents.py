@@ -171,6 +171,16 @@ with sync_playwright() as p:
     page.wait_for_timeout(200)
     assert page.evaluate("mode()") != "agents" and page.evaluate("lastPinned") is False
     assert page.locator(".agent-pill.show .ag-ask").count() == 1
+    # needs-you past its give-up time (answered somewhere we never heard of): no stuck "!"
+    page.evaluate("() => { const r = quizRow(false); r.wait_until = Date.now() + 400; events.agents([r]); state.tab = 'home'; }")
+    page.wait_for_timeout(200)
+    assert page.locator(".agent-pill.show .ag-ask").count() == 1
+    page.wait_for_timeout(500)
+    assert page.locator(".agent-pill.show .ag-ask").count() == 0
+    assert page.locator(".agent-pill.show .ag-dot").count() == 1
+    # hovering the mark opens that session on the Agents tab
+    page.evaluate("() => document.querySelector('.agent-pill').dispatchEvent(new PointerEvent('pointerenter'))")
+    assert page.evaluate("state.tab") == "agents" and page.evaluate("agents.sel") == "Claude:q"
     # read-only (notch stopped waiting): buttons off, box says answer in Claude's window
     page.evaluate("() => { state.hovering = true; events.agents([quizRow(false)]); render(); }")
     page.wait_for_timeout(200)

@@ -393,6 +393,7 @@ pub fn ask(key: &str, question: &str, options: Vec<String>, wait: Duration) -> O
             s.until = 0;
         }
         s.state = "waiting".into();
+        s.wait_until = now_ms() + wait.as_millis() as u64;
     });
     if let Some(app) = agents::APP.get() {
         use tauri::Emitter;

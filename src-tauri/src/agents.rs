@@ -21,6 +21,8 @@ use tauri::{AppHandle, Emitter};
 const DONE_TTL_MS: u64 = 10 * 60 * 1000;
 /// A "working" session that went silent for an hour probably crashed.
 const LOST_TTL_MS: u64 = 60 * 60 * 1000;
+/// "Needs you" lasts at most this long without news (approvals::WAIT_LIMIT + a little).
+pub const WAITING_MS: u64 = 310 * 1000;
 /// How many finished steps to remember per turn (the "≡ 5" steps list shows them all;
 /// the count on the button is `steps.len()` + the current one).
 const MAX_STEPS: usize = 30;
@@ -46,6 +48,10 @@ pub struct Session {
     pub steps: Vec<String>,
     /// "working", "waiting" (needs you), "done" (turn finished) or "idle" (just opened).
     pub state: String,
+    /// While "waiting": when that stops counting as "needs you" (unix ms), the time Notchy
+    /// gives up on an approval. Past it with no news, the notch shows it as working again,
+    /// so a question answered somewhere we never heard about can't leave a stuck "!".
+    pub wait_until: u64,
     /// When the current turn started (unix ms). The notch shows elapsed time from here.
     pub since: u64,
     /// When the turn finished (unix ms), 0 while it's still running.
@@ -255,6 +261,7 @@ impl Agents {
                 step: "Ready".into(),
                 steps: Vec::new(),
                 state: "idle".into(),
+                wait_until: 0,
                 since: now,
                 until: 0,
                 updated: now,
@@ -284,6 +291,10 @@ impl Agents {
             s.cwd = cwd.to_string();
         }
         // A turn starts (again) when work shows up while we thought it was resting.
+        let wait = |s: &mut Session| {
+            s.state = "waiting".into();
+            s.wait_until = now + WAITING_MS;
+        };
         let start_turn = |s: &mut Session| {
             if s.state == "idle" || s.state == "done" {
                 s.since = now;
@@ -324,7 +335,7 @@ impl Agents {
                 // send that request.
                 if input["tool_name"] == "AskUserQuestion" {
                     s.quiz = crate::question::preview(&input["tool_input"]);
-                    s.state = "waiting".into();
+                    wait(s);
                 }
             }
             "PostToolUse" => {
@@ -340,7 +351,7 @@ impl Agents {
             // Asking you something (approval card, Codex/Antigravity card, Notification).
             "PermissionRequest" => {
                 start_turn(s);
-                s.state = "waiting".into();
+                wait(s);
                 new_step(s, step_text(input));
             }
             // You answered the card in the notch: back to work.
@@ -352,9 +363,12 @@ impl Agents {
             "Notification" => {
                 // "idle_prompt" = Claude reminds you it's waiting for a NEW prompt after
                 // finishing: that's not "needs you now", so a done turn stays done.
+                // "permission_prompt": PermissionRequest already said so, and this one can
+                // come LATE (after you answered in Claude's window): it must not mark the
+                // session again (owner's stuck "!").
                 let kind = input["notification_type"].as_str().unwrap_or("");
-                if kind != "idle_prompt" && s.state == "working" {
-                    s.state = "waiting".into();
+                if !matches!(kind, "idle_prompt" | "permission_prompt") && s.state == "working" {
+                    wait(s);
                 }
             }
             // SessionEnd = the terminal was closed: same as finished (dropped later).
@@ -647,6 +661,30 @@ mod tests {
         // Gone 10 minutes after the last news (checked when the next event comes in).
         a.apply("Claude:s2", "Claude", "SessionStart", &json!({}), 9500 + DONE_TTL_MS);
         assert_eq!(a.list().len(), 1);
+    }
+
+    #[test]
+    fn agents_needs_you_clears() {
+        // Owner's stuck "!": permission pending → answered in Claude's window → PostToolUse.
+        let mut a = Agents::default();
+        let ask = json!({ "tool_name": "AskUserQuestion", "tool_input": { "questions": [
+            { "question": "Color?", "options": [{ "label": "Blue" }] }] } });
+        a.apply("Claude:n", "Claude", "PreToolUse", &ask, 1000);
+        a.apply("Claude:n", "Claude", "PermissionRequest", &ask, 1100);
+        let s = one(&a);
+        assert_eq!((s.state.as_str(), s.wait_until), ("waiting", 1100 + WAITING_MS));
+        assert!(s.quiz.is_some());
+        a.apply("Claude:n", "Claude", "PostToolUse", &ask, 5000);
+        assert_eq!((one(&a).state.as_str(), one(&a).quiz.is_none()), ("working", true));
+        // A LATE "needs your permission" notification must not mark it again.
+        a.apply("Claude:n", "Claude", "Notification", &json!({ "notification_type": "permission_prompt" }), 5100);
+        assert_eq!(one(&a).state, "working");
+        // Any later event clears a pending one too (new prompt / stop).
+        for ev in ["UserPromptSubmit", "Stop"] {
+            a.apply("Claude:n", "Claude", "PermissionRequest", &json!({ "tool_name": "Bash" }), 6000);
+            a.apply("Claude:n", "Claude", ev, &json!({}), 6100);
+            assert_ne!(one(&a).state, "waiting", "{ev}");
+        }
     }
 
     #[test]

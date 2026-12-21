@@ -72,6 +72,8 @@ pub struct ApprovalCard {
 /// sends no session id) and the channel that wakes the waiting HTTP request.
 struct Waiting {
     session: Option<String>,
+    /// tool_name + tool_input of the request, to spot it finishing elsewhere (PostToolUse).
+    call: Value,
     tx: Sender<Decision>,
 }
 
@@ -91,8 +93,19 @@ impl Approvals {
     /// e.g. you pressed Esc in the terminal. Answer them "no decision" (as the timeout
     /// would); each waiting `ask` then removes its card and emits "approval-closed".
     fn drop_session(&self, session: &str) {
+        self.drop_where(|w| w.session.as_deref() == Some(session));
+    }
+
+    /// Claude ran the very tool a card is waiting for (PostToolUse with the same name and
+    /// input): you answered it in Claude's own window, so the card goes away. Other cards of
+    /// the session stay (Claude can run tools side by side).
+    fn drop_finished(&self, session: &str, call: &Value) {
+        self.drop_where(|w| w.session.as_deref() == Some(session) && &w.call == call);
+    }
+
+    fn drop_where(&self, gone: impl Fn(&Waiting) -> bool) {
         self.waiting.lock().unwrap().retain(|_, w| {
-            if w.session.as_deref() == Some(session) {
+            if gone(w) {
                 let _ = w.tx.send(Decision::Terminal);
                 false
             } else {
@@ -104,6 +117,11 @@ impl Approvals {
 
 /// "Claude:abc123": agent + the hook JSON's `session_id` (Claude Code and Codex send it).
 /// The agent is part of it so two different agents can never clash.
+/// What identifies one tool call in a hook's JSON: its name and input.
+fn tool_call(input: &Value) -> Value {
+    json!([input["tool_name"], input["tool_input"]])
+}
+
 fn session_key(agent: &str, input: &Value) -> Option<String> {
     input["session_id"].as_str().filter(|s| !s.is_empty()).map(|s| format!("{agent}:{s}"))
 }
@@ -171,6 +189,11 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
             match session_key("Claude", &input) {
                 Some(key) => {
                     crate::agents::update(&app, &key, "Claude", event, &input);
+                    match event {
+                        "PostToolUse" => app.state::<Approvals>().drop_finished(&key, &tool_call(&input)),
+                        "UserPromptSubmit" | "SessionEnd" => app.state::<Approvals>().drop_session(&key),
+                        _ => {}
+                    }
                     if event == "PostToolUse" { crate::reply::on_post_tool(&key) } else { None }
                 }
                 None => None,
@@ -349,7 +372,7 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     let suggestions = input["permission_suggestions"].as_array().cloned().unwrap_or_default();
     let decision = ask(app, agent, project_name(input, agent),
         input["tool_name"].as_str().unwrap_or("Tool"), summarize(input), !suggestions.is_empty(),
-        agent == "Claude" && EDIT_TOOLS.contains(&tool), key.clone());
+        agent == "Claude" && EDIT_TOOLS.contains(&tool), key.clone(), tool_call(input));
     // Answered in the notch: the agent carries on (Terminal = still waiting there).
     if let (Some(k), true) = (&key, decision != Decision::Terminal) {
         crate::agents::update(app, k, agent, "PermissionDone", input);
@@ -393,7 +416,7 @@ fn edits_answer(agent: &str) -> Value {
 /// `session`: see `session_key`; a newer card from the same session replaces older ones.
 #[allow(clippy::too_many_arguments)] // all plain card fields; a struct would only rename them
 fn ask(app: &AppHandle, agent: &str, project: String, tool: &str, summary: String,
-       can_always: bool, can_edits: bool, session: Option<String>) -> Decision {
+       can_always: bool, can_edits: bool, session: Option<String>, call: Value) -> Decision {
     // Settings → Agents → "Ask me in the notch" off: answer in the agent's own window.
     if !app.state::<crate::settings::SettingsState>().0.lock().unwrap().approvals_in_notch {
         return Decision::Terminal;
@@ -419,7 +442,7 @@ fn ask(app: &AppHandle, agent: &str, project: String, tool: &str, summary: Strin
     if let Some(key) = &session {
         approvals.drop_session(key);
     }
-    approvals.waiting.lock().unwrap().insert(id, Waiting { session, tx });
+    approvals.waiting.lock().unwrap().insert(id, Waiting { session, call, tx });
     let _ = app.emit("approval", &card);
 
     let decision = rx.recv_timeout(WAIT_LIMIT).unwrap_or(Decision::Terminal);
@@ -451,7 +474,7 @@ fn agy_pretool(app: &AppHandle, input: &Value) -> Value {
     step["cwd"] = cwd["cwd"].clone();
     crate::agents::update(app, &key, "Antigravity", "PermissionRequest", &step);
     // No session id from Antigravity, so its cards only close by click or timeout.
-    let decision = ask(app, "Antigravity", project, "run_command", summary, false, false, None);
+    let decision = ask(app, "Antigravity", project, "run_command", summary, false, false, None, Value::Null);
     if decision != Decision::Terminal {
         crate::agents::update(app, &key, "Antigravity", "PermissionDone", &cwd);
     }
@@ -576,7 +599,7 @@ mod tests {
         let a = Approvals::default();
         let card = |session: Option<&str>| {
             let (tx, rx) = channel();
-            (Waiting { session: session.map(String::from), tx }, rx)
+            (Waiting { session: session.map(String::from), call: json!(["Bash", {"command": "ls"}]), tx }, rx)
         };
         let (w1, rx1) = card(Some("Claude:s1"));
         let (w2, rx2) = card(Some("Codex:s1")); // same id, other agent: kept
@@ -588,6 +611,25 @@ mod tests {
         assert_eq!(a.pending(), 2);
         assert_eq!(session_key("Claude", &json!({ "session_id": "s1" })).as_deref(), Some("Claude:s1"));
         assert_eq!(session_key("Claude", &json!({})), None);
+    }
+
+    #[test]
+    fn approvals_answered_elsewhere_drops_only_that_card() {
+        // Permission pending → you answer in Claude's window → PostToolUse for that same call.
+        let a = Approvals::default();
+        let ls = json!({ "tool_name": "Bash", "tool_input": { "command": "ls" } });
+        let rm = json!({ "tool_name": "Bash", "tool_input": { "command": "rm x" } });
+        let (tx1, rx1) = channel();
+        let (tx2, rx2) = channel();
+        a.waiting.lock().unwrap().extend([
+            (1, Waiting { session: Some("Claude:s".into()), call: tool_call(&ls), tx: tx1 }),
+            (2, Waiting { session: Some("Claude:s".into()), call: tool_call(&rm), tx: tx2 }),
+        ]);
+        a.drop_finished("Claude:s", &tool_call(&ls));
+        assert_eq!(rx1.try_recv(), Ok(Decision::Terminal));
+        assert!(rx2.try_recv().is_err()); // a different call of the same session stays
+        a.drop_finished("Claude:other", &tool_call(&rm));
+        assert_eq!(a.pending(), 1);
     }
 
     #[test]

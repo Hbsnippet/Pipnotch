@@ -228,16 +228,18 @@ function render() {
     invoke("set_level_watch", { on: wantLevel });
   }
   if (m !== lastMode) $(".action-note").textContent = "";
-  if (m !== lastMode || SIZES[m].join() !== lastRect) {
+  // The agent mark beside the small pill is part of the hover zone (hover it = open its card).
+  const markW = agentMarkShown(m) ? AGENT_MARK_W : 0;
+  if (m !== lastMode || SIZES[m].join() + markW !== lastRect) {
     lastMode = m;
-    lastRect = SIZES[m].join();
+    lastRect = SIZES[m].join() + markW;
     const [w, h] = SIZES[m];
     // An open notch's hover zone also covers the TOP px gap above it, so a flick to the
     // very top edge keeps it open. Small pills get NO top gap, so the notch doesn't pop
     // open just from the mouse passing near the top of the screen.
     const small = h < 60;
     sizeNotch(m, w, h, small);
-    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2, y: small ? TOP : 0, w, h: small ? h : h + TOP } });
+    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2 - markW, y: small ? TOP : 0, w: w + markW, h: small ? h : h + TOP } });
   }
   // Only tell Rust when it actually changes (not on every tab switch).
   if (pinned !== lastPinned) {
@@ -1727,7 +1729,10 @@ const agentChipOnly = (a) => { const f = agentFinishedAt(a); return !!f && Date.
 // "done"/"idle" ones older than 10 min here too.
 function agentRows() {
   const now = Date.now();
-  return agents.list.filter((a) => a.state === "working" || a.state === "waiting" || now - a.updated < AGENT_DONE_TTL);
+  return agents.list.filter((a) => a.state === "working" || a.state === "waiting" || now - a.updated < AGENT_DONE_TTL)
+    // "Needs you" past its give-up time with no news (answered somewhere we never heard
+    // about): show it as working, so no "!" gets stuck by the pill (agents.rs wait_until).
+    .map((a) => a.state === "waiting" && a.wait_until && a.wait_until < now && !a.ask ? { ...a, state: "working" } : a);
 }
 listen("agents", (list) => { agents.list = list || []; render(); });
 invoke("agents_list").then((list) => { if (list) { agents.list = list; render(); } });
@@ -1776,6 +1781,8 @@ function agentsHeight() {
 // (10 min), so the tab changes on time without a ticking clock. Only while the tab shows.
 function agentsLater(showing, rows) {
   let next = 0;
+  // Always (the "!" mark shows while the notch is closed): the moment a "needs you" expires.
+  for (const a of rows) if (a.state === "waiting" && a.wait_until > Date.now() && (!next || a.wait_until < next)) next = a.wait_until;
   if (showing) for (const a of rows) {
     const f = agentFinishedAt(a);
     if (!f) continue;
@@ -1964,11 +1971,18 @@ $(".ag-opts").addEventListener("click", (e) => {
 });
 // Closed notch: the busy agent's buddy beside the pill (pulsing dot = working, "!" = needs
 // you). Only rebuilt when the agent or its state changes; hidden while the notch is open.
+const markBusy = (rows = agentRows()) => rows.find((a) => a.state === "waiting") || rows.find((a) => a.state === "working");
+const markSmall = (m) => SIZES[m][1] < 60 && !["alert", "charge"].includes(m);
+function agentMarkShown(m) { return markSmall(m) && !!markBusy(); }
+// Width the mark adds to the hover zone, on the pill's left: its own 24 px bubble
+// (8 + 14 buddy + 5 + 12 badge + 8 ≈ 47) + the 6 px gap.
+const AGENT_MARK_W = 54;
 function renderAgentMark(m, rows) {
-  const busy = rows.find((a) => a.state === "waiting") || rows.find((a) => a.state === "working");
-  const small = SIZES[m][1] < 60 && !["alert", "charge"].includes(m);
+  const busy = markBusy(rows);
+  const small = markSmall(m);
   const el = $(".agent-pill");
   el.classList.toggle("show", !!busy && small);
+  el.dataset.key = busy?.key || "";
   if (!busy || !small) return;
   el.style.setProperty("--x", SIZES[m][0] / 2 + 6 + "px");
   const k = busy.agent + busy.state;
@@ -1977,6 +1991,14 @@ function renderAgentMark(m, rows) {
   el.innerHTML = buddySvg(agentBuddy(busy), "ag-buddy")
     + (busy.state === "waiting" ? `<span class="ag-ask">!</span>` : `<span class="ag-dot"></span>`);
 }
+// Hover (or click) the mark: the notch opens on the Agents tab with that session's card.
+$(".agent-pill").addEventListener("pointerenter", (e) => {
+  const key = e.currentTarget.dataset.key;
+  if (!key) return;
+  state.tab = "agents";
+  agents.sel = key;
+  render();
+});
 const X_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
 // ✕ on a finished session (chip or block): forget it now (Rust drops it and ends any wait
 // for a reply; it comes back if the agent sends news). Shown locally at once.
