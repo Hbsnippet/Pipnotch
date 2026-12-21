@@ -789,6 +789,12 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 /* Claude's own question (AskUserQuestion): the card grows by the options row (28 + 6 gap):
    118 + 34 = 152; agentsHeight() in main.js adds the same 34. */
 .ag-card[data-quiz] { height: 152px; }
+/* No buttons and no reply box (agentFootless in main.js): the bottom row goes, 118 − 36 = 82. */
+.ag-card[data-footless] { height: 82px; }
+.ag-card[data-footless][data-quiz] { height: 116px; }
+.ag-card[data-footless][data-open] { height: 136px; }
+.ag-card[data-footless] .ag-foot { display: none; }
+.ag-reply[hidden] { display: none; }
 .ag-opts { height: 28px; flex: none; display: flex; gap: 5px; min-width: 0; overflow: hidden; }
 .ag-opts:empty { display: none; }
 .ag-opts .ag-opt { min-width: 44px; max-width: 150px; }

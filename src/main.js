@@ -1786,9 +1786,21 @@ function agentsHeight() {
   if (!rows.length) return 158;
   const sel = agentSelected(rows);
   if (!sel) return 186;
+  // No buttons and no reply box: the bottom row goes (30 + 6 gap).
+  const base = 170 + (rows.length > 1 ? 28 : 0) - (agentFootless(sel) ? 36 : 0);
   // An open question adds the options row (28 + 6 gap); it replaces "Show more"/steps.
-  if (sel.quiz) return 170 + (rows.length > 1 ? 28 : 0) + 34;
-  return 170 + (rows.length > 1 ? 28 : 0) + (agents.open[sel.key] ? 54 : 0);
+  if (sel.quiz) return base + 34;
+  return base + (agents.open[sel.key] ? 54 : 0);
+}
+// The reply box shows ONLY when what you type really reaches the agent (owner: a box that
+// quietly queued "2 to send" looked broken): a question it asked you, a finished Claude turn
+// whose wake hook waits, or a turn held open for your reply.
+const REPLY_LIVE = ["ask", "quiz", "wake", "held"];
+// Nothing for the bottom row: no Allow/Deny, no quick answers, no reply box.
+function agentFootless(a) {
+  // (kept for the 2.5 s "Answered"/"Sent" note right after you used the box)
+  const note = agents.hint && agents.hint.until > Date.now() && agents.shown === a.key;
+  return !agentApproval(a) && !a.ask && !note && !REPLY_LIVE.includes(replyMode(a));
 }
 // One timer for the next moment a finished session shrinks to a chip (2 min) or goes away
 // (10 min), so the tab changes on time without a ticking clock. Only while the tab shows.
@@ -2138,15 +2150,15 @@ function renderReplyBox(a) {
     wake: `Reply · ${who} starts again with it`,
     agy: "Reply in Antigravity", late: `${who} finished · reply in its window`, off: "",
   }[mode];
-  const off = ["agy", "late", "off", "quizro"].includes(mode);
-  input.disabled = off && !input.value;
-  send.disabled = off || !input.value.trim();
-  form.classList.toggle("live", ["held", "ask", "wake", "quiz"].includes(mode));
   const note = agents.hint && agents.hint.until > Date.now() ? agents.hint.text : "";
-  hint.textContent = note
-    || (mode === "held" ? agentLeft(a.hold_until)
-    : mode === "busy" && a.queued?.length ? `${a.queued.length} to send`
-    : "");
+  const live = REPLY_LIVE.includes(mode);
+  // Not live = no box at all (and the card loses its bottom row, see agentFootless).
+  form.hidden = !live && !note;
+  $(".ag-card").toggleAttribute("data-footless", !!a && agentFootless(a));
+  input.disabled = !live && !input.value;
+  send.disabled = !live || !input.value.trim();
+  form.classList.toggle("live", live);
+  hint.textContent = note || (mode === "held" ? agentLeft(a.hold_until) : "");
 }
 function replyFlash(text) {
   agents.hint = { text, until: Date.now() + 2500 };

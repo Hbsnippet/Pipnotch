@@ -101,10 +101,13 @@ with sync_playwright() as p:
     assert page.locator(".view.agents.empty").count() == 1
     assert page.locator(".ag-chip.old").count() == 1
     assert page.evaluate("agentsHeight()") == 186
-    # click the chip → its block opens again (170), click ✕ → gone, empty state (158)
+    # click the chip → its block opens again (134: no reply reaches it, so no bottom row),
+    # click ✕ → gone, empty state (158)
+    page.evaluate("() => { agents.hint = null; }")  # the "Sent" note from above is over
     page.locator(".ag-chip span:nth-child(2)").click()
     page.wait_for_timeout(200)
-    assert page.evaluate("agentsHeight()") == 170, page.evaluate("agentsHeight()")
+    assert page.evaluate("agentsHeight()") == 134, page.evaluate("agentsHeight()")
+    assert page.locator(".ag-reply").is_hidden()
     page.locator(".ag-chip .ag-x").click() if page.locator(".ag-chip").count() else page.locator(".ag-close").click()
     page.wait_for_timeout(200)
     assert page.evaluate("calls.some(c => c[0] === 'agent_dismiss' && c[1].key === 'Claude:1')")
@@ -118,7 +121,7 @@ with sync_playwright() as p:
         tokens: 0, context_max: 0, plan_done: 0, plan_total: 0, answer: "ok" },
         until: t - 120000 + 600, updated: t - 120000 + 600 }]); }""")
     page.wait_for_timeout(200)
-    assert page.evaluate("agentsHeight()") == 170
+    assert page.evaluate("agentsHeight()") == 134
     assert page.evaluate("agents.tick") == 0  # nothing ticking for a finished session
     page.wait_for_timeout(900)
     assert page.evaluate("agentsHeight()") == 186, page.evaluate("agentsHeight()")
@@ -184,15 +187,17 @@ with sync_playwright() as p:
     # read-only (notch stopped waiting): buttons off, box says answer in Claude's window
     page.evaluate("() => { state.hovering = true; events.agents([quizRow(false)]); render(); }")
     page.wait_for_timeout(200)
+    page.evaluate("() => { agents.hint = null; render(); }")
     assert page.locator(".ag-opts .ag-opt:disabled").count() == 2
-    assert "Claude's window" in page.locator(".ag-input").get_attribute("placeholder")
-    assert page.locator(".ag-input").is_disabled()
+    assert page.locator(".ag-reply").is_hidden()  # typing there would reach nobody
     page.locator(".ag-opts .ag-opt", has_text="Red").click(force=True)
     assert page.evaluate("calls.filter(c => c[0] === 'agent_quiz').length") == 1
     # answered in Claude's window → PostToolUse clears the quiz → card back to normal
     page.evaluate("() => { const r = quizRow(true); r.quiz = null; r.state = 'working'; events.agents([r]); }")
     page.wait_for_timeout(200)
-    assert page.locator(".ag-card[data-quiz]").count() == 0 and page.evaluate("agentsHeight()") == 170
+    assert page.locator(".ag-card[data-quiz]").count() == 0 and page.evaluate("agentsHeight()") == 134
+    # working, nothing asked: no box that would only queue ("2 to send" looked broken)
+    assert page.locator(".ag-reply").is_hidden()
     page.close()
 
     # ---- demos × themes ----
