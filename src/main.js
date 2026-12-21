@@ -1945,7 +1945,7 @@ function agentTokens(n) {
 }
 // How many steps the "≡ 5" button counts: finished ones + the current real step.
 function agentStepCount(a) {
-  return (a.steps || []).length + (["Ready", "Thinking…", "Finished"].includes(a.step) ? 0 : 1);
+  return (a.steps || []).length + (["Ready", "Thinking…", "Finished", "Stopped"].includes(a.step) ? 0 : 1);
 }
 
 function renderAgents(m) {

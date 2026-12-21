@@ -1,5 +1,42 @@
 # Handoff
 
+_Last updated 2026-12-21 (branch `claude/codex-polish`, based on main; NOT merged)_
+
+## Codex polish after the v0.1.4 Windows test (2026-12-21, branch `claude/codex-polish`, NOT merged)
+Owner test: Codex desktop app (Local, hooks trusted, "Approve for me" ON) shows in Agents (good). Fixed:
+1. **Notchy asked Allow/Deny for its OWN tool** ("Codex wants to use post_status"). Codex names MCP tools
+   `mcp__<server>__<tool>` in hooks, like Claude (codex-rs core/src/tools/handlers/mcp.rs `hook_tool_name_for`).
+   - approvals.rs `is_own_tool`: `mcp__notchy__*` → instant allow, no card, card not "waiting" (Claude + Codex).
+   - Codex config: our `[mcp_servers.notchy]` table now has `default_tools_approval_mode = "approve"`
+     (codex config/src/mcp_types.rs; present in 0.140+, Approve variant in 0.120+; serde ignores unknown keys).
+     Startup rewrites our table, so existing users get it.
+   - MCP tools carry `annotations` (destructiveHint/openWorldHint false) → Codex "auto" mode skips approval too.
+   - Claude: `permissions.allow` gets `"mcp__notchy"` in ~/.claude/settings.json (claude_hooks `allow_own_tools`,
+     removed by uninstall / `--unhook-all`; user's own rules untouched). Caveat: if the user had typed that
+     exact rule themselves, uninstall removes it too.
+2. **Ghost cards** "This is an app-generated request for a suggested next user message…": the Codex app's hidden
+   background turns. No flag in the hook payload (UserPromptSubmit input = ids, cwd, model, prompt only; app is
+   closed source), so agents.rs matches the prompt start (`HIDDEN_PROMPTS`, Codex only). That session is
+   remembered in `Agents.hidden` (10 min): its tools/Stop are ignored, /codex/stop sends no pop-up, no reply hold.
+3. **Stopped Codex kept "Thinking… 1:01"**: Codex has an `Interrupt` hook event (codex-rs hooks/src/events/
+   interrupt.rs, Codex ≥ 0.170). New 7th Codex hook → /codex/event → card "Stopped" (done, ✕, no timer), open
+   Allow/Deny card dropped. NEW hook = Codex asks to trust it once (Settings shows "6 of 7"). Safety net:
+   Codex/MCP-only card "Thinking…" with no event for 60 s → "Stopped" (one sleeping thread only while some card
+   thinks, `arm_quiet_check`; no ticking). Any later event resumes the same turn (timer kept). Claude untouched.
+   main.js: "Stopped" not counted as a step.
+Checks here: cargo test --lib 90 pass (new: agents_codex_app_hidden_turns_never_show, agents_codex_interrupt_stops_the_card,
+agents_quiet_thinking_codex_marked_stopped, approvals_notchys_own_tools_never_ask, hooks_allow_notchys_own_tools_only;
+extended codex_trust_read_from_config, mcp_codex_config_add_remove, mcp_handshake_and_tools_over_http);
+Windows clippy 0 warnings; themes.py, motion.py, agents.py (new Codex "Stopped" card check) pass;
+16 agents/approval demos × 3 themes: 0 JS errors.
+NOT verified (needs the real PC): the exact ghost prompt text beyond the owner's quote; Interrupt reaching us
+from the Codex desktop app; the 60 s guess (a very long silent think shows "Stopped", then comes back).
+Owner test (Windows): update, start Notchy once. Settings → Agents → Codex says "6 of 7" → "Approve in Codex" →
+trust the new hook → "trusted ✓". Codex app: new chat → no post_status Allow/Deny card; no "app-generated
+request" cards. Start a task, press Stop in Codex → card shows "Stopped" at once (or within ~60 s if the new
+hook isn't trusted yet). Ask for a shell command with "Approve for me" OFF → Allow/Deny still shows.
+Claude Code: same as before (its own MCP tools no longer ask either).
+
 _Last updated 2026-12-21 (branch `claude/no-claude-download`, based on main; NOT merged)_
 
 ## No more 322 MB Claude download (2026-12-21, branch `claude/no-claude-download`, NOT merged)

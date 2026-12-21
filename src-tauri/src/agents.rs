@@ -24,6 +24,20 @@ const LOST_TTL_MS: u64 = 60 * 60 * 1000;
 /// An MCP-only card ("Codex:mcp…", no hooks: only the agent's own post_status calls) that
 /// says nothing for this long counts as finished: the agent may simply not have said "done".
 const MCP_QUIET_MS: u64 = 10 * 60 * 1000;
+/// A Codex / MCP-only card that says "Thinking…" and then hears NOTHING for this long was
+/// most likely stopped in the agent's own window (older Codex sends no Interrupt hook, and
+/// an untrusted Interrupt hook doesn't run). Shown as "Stopped"; any later event brings the
+/// same turn back (timer kept). Claude cards are never touched: Claude always sends Stop.
+const THINK_QUIET_MS: u64 = 60 * 1000;
+/// Prompts the Codex DESKTOP APP sends by itself in hidden background threads (e.g. to
+/// suggest your next message). Seen on the owner's PC (v0.1.4); the app is closed source and
+/// its hook payload has no "internal" flag (codex-rs hooks/src/schema.rs
+/// UserPromptSubmitCommandInput: only session_id, turn_id, cwd, model, prompt …), so we
+/// match the text. Lower-case starts, checked against the trimmed prompt.
+const HIDDEN_PROMPTS: [&str; 2] = [
+    "this is an app-generated request",
+    "app-generated request:",
+];
 /// "Needs you" lasts at most this long without news (approvals::WAIT_LIMIT + a little).
 pub const WAITING_MS: u64 = 310 * 1000;
 /// How many finished steps to remember per turn (the "≡ 5" steps list shows them all;
@@ -95,6 +109,9 @@ pub struct Session {
     /// The project folder's full path (for opening files the answer links to). Not sent.
     #[serde(skip)]
     pub cwd: String,
+    /// Set when THINK_QUIET_MS marked it "Stopped": the next event resumes the same turn.
+    #[serde(skip)]
+    pub quiet_stopped: bool,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -110,6 +127,67 @@ pub struct Ask {
 #[derive(Default)]
 pub struct Agents {
     map: HashMap<String, Session>,
+    /// Sessions that are the Codex app's hidden background turns (key → last heard, ms).
+    /// Their later events (tools, Stop) are ignored too, so they never become a card.
+    hidden: HashMap<String, u64>,
+}
+
+/// One of the Codex desktop app's own background prompts (not something you typed)?
+pub fn is_hidden_prompt(prompt: &str) -> bool {
+    let p = prompt.trim_start().to_lowercase();
+    HIDDEN_PROMPTS.iter().any(|h| p.starts_with(h))
+}
+
+/// Is this session one of those hidden background turns (approvals.rs skips its pop-ups)?
+pub fn is_hidden(key: &str) -> bool {
+    AGENTS.lock().unwrap().as_ref().is_some_and(|a| a.hidden.contains_key(key))
+}
+
+/// When a "Thinking…" card with no news should count as stopped (None = never).
+fn quiet_deadline(s: &Session) -> Option<u64> {
+    let watched = s.agent == "Codex" || s.key.contains(":mcp");
+    (watched && s.state == "working" && s.step == "Thinking…").then_some(s.updated + THINK_QUIET_MS)
+}
+
+/// The one quiet check: a single sleeping thread, only while some card is "Thinking…" (no
+/// ticking timer; nothing runs when no card is thinking). It wakes at the earliest
+/// deadline, applies it (prune), sends the list, and ends when nothing is left to watch.
+static QUIET_ARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn arm_quiet_check() {
+    use std::sync::atomic::Ordering;
+    if QUIET_ARMED.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+        return; // already waiting
+    }
+    std::thread::spawn(|| loop {
+        let next = {
+            let guard = AGENTS.lock().unwrap();
+            guard.as_ref().and_then(|a| a.map.values().filter_map(quiet_deadline).min())
+        };
+        let Some(next) = next else {
+            // Checked again under the lock, so a card that started thinking meanwhile is
+            // never missed (it re-arms after we let go of the flag).
+            let guard = AGENTS.lock().unwrap();
+            let still = guard.as_ref().is_some_and(|a| a.map.values().any(|s| quiet_deadline(s).is_some()));
+            if !still {
+                QUIET_ARMED.store(false, Ordering::SeqCst);
+                return;
+            }
+            continue;
+        };
+        std::thread::sleep(std::time::Duration::from_millis(next.saturating_sub(now_ms()) + 200));
+        let list = {
+            let mut guard = AGENTS.lock().unwrap();
+            let Some(a) = guard.as_mut() else { continue };
+            if !a.stop_quiet(now_ms()) {
+                continue;
+            }
+            a.list()
+        };
+        if let Some(app) = APP.get() {
+            let _ = app.emit("agents", list);
+        }
+    });
 }
 
 /// Move the current step into the "done" list (if it was a real tool step) and show `next`.
@@ -154,6 +232,9 @@ pub fn update(app: &AppHandle, key: &str, agent: &str, event: &str, input: &Valu
         }
         agents.list()
     };
+    if list.iter().any(|s| quiet_deadline(s).is_some()) {
+        arm_quiet_check();
+    }
     let _ = app.emit("agents", list);
     // A new prompt typed in Claude's own window / session closed: the last turn's wake hook
     // (reply.rs) has nothing to wait for any more.
@@ -162,7 +243,7 @@ pub fn update(app: &AppHandle, key: &str, agent: &str, event: &str, input: &Valu
     }
     // A question that got answered in Claude's window (or a turn that moved on): a hook
     // still held for it in the notch lets go (question.rs).
-    if matches!(event, "UserPromptSubmit" | "SessionEnd" | "Stop")
+    if matches!(event, "UserPromptSubmit" | "SessionEnd" | "Stop" | "Interrupt")
         || (event == "PostToolUse" && input["tool_name"] == "AskUserQuestion")
     {
         crate::question::done(key);
@@ -179,6 +260,9 @@ pub fn edit<R>(key: &str, agent: &str, f: impl FnOnce(&mut Session) -> R) -> R {
         let r = f(agents.map.get_mut(key).unwrap());
         (r, agents.list())
     };
+    if list.iter().any(|s| quiet_deadline(s).is_some()) {
+        arm_quiet_check();
+    }
     if let Some(app) = APP.get() {
         let _ = app.emit("agents", list);
     }
@@ -250,6 +334,23 @@ pub fn agent_reveal(key: String, path: String) -> Result<(), String> {
 impl Agents {
     pub fn apply(&mut self, key: &str, agent: &str, event: &str, input: &Value, now: u64) {
         self.prune(now);
+        // The Codex app's hidden background turns: never a card. A real prompt later in the
+        // same thread (not expected, but cheap to allow) makes it a normal session again.
+        if agent == "Codex" {
+            let prompt = input["prompt"].as_str().unwrap_or("");
+            if event == "UserPromptSubmit" {
+                if is_hidden_prompt(prompt) {
+                    self.map.remove(key);
+                    self.hidden.insert(key.to_string(), now);
+                    return;
+                }
+                self.hidden.remove(key);
+            }
+            if let Some(t) = self.hidden.get_mut(key) {
+                *t = now;
+                return;
+            }
+        }
         if !self.map.contains_key(key) {
             if self.map.len() >= MAX_SESSIONS {
                 if let Some(old) = self.map.values().min_by_key(|s| s.updated).map(|s| s.key.clone()) {
@@ -282,6 +383,7 @@ impl Agents {
                 plan_done: 0,
                 plan_total: 0,
                 cwd: String::new(),
+                quiet_stopped: false,
             });
         }
         let s = self.map.get_mut(key).unwrap();
@@ -298,6 +400,14 @@ impl Agents {
             s.state = "waiting".into();
             s.wait_until = now + WAITING_MS;
         };
+        // News after the quiet check said "Stopped": it was only thinking long. Same turn.
+        if std::mem::take(&mut s.quiet_stopped) && s.state == "done"
+            && !matches!(event, "UserPromptSubmit" | "Stop" | "SessionEnd" | "Interrupt" | "SessionStart")
+        {
+            s.state = "working".into();
+            s.step = "Thinking…".into();
+            s.until = 0;
+        }
         let start_turn = |s: &mut Session| {
             if s.state == "idle" || s.state == "done" {
                 s.since = now;
@@ -374,6 +484,18 @@ impl Agents {
                     wait(s);
                 }
             }
+            // You pressed Stop in Codex (Interrupt hook): ended, but not "Finished", and
+            // there's no answer to show.
+            "Interrupt" => {
+                if s.state != "done" && s.state != "idle" {
+                    s.until = now;
+                }
+                if s.state != "idle" {
+                    s.state = "done".into();
+                    s.step = "Stopped".into();
+                }
+                s.quiz = None;
+            }
             // SessionEnd = the terminal was closed: same as finished (dropped later).
             "Stop" | "SessionEnd" => {
                 if s.state != "done" && s.state != "idle" {
@@ -402,7 +524,24 @@ impl Agents {
         v
     }
 
+    /// Thinking-and-silent cards → "Stopped" (see THINK_QUIET_MS). True if any changed.
+    fn stop_quiet(&mut self, now: u64) -> bool {
+        let mut changed = false;
+        for s in self.map.values_mut() {
+            if quiet_deadline(s).is_some_and(|d| now >= d) {
+                s.state = "done".into();
+                s.step = "Stopped".into();
+                s.until = s.updated;
+                s.quiet_stopped = true;
+                changed = true;
+            }
+        }
+        changed
+    }
+
     fn prune(&mut self, now: u64) {
+        self.stop_quiet(now);
+        self.hidden.retain(|_, t| now.saturating_sub(*t) < DONE_TTL_MS);
         for s in self.map.values_mut() {
             let quiet = now.saturating_sub(s.updated) > MCP_QUIET_MS;
             if quiet && s.state == "working" && s.key.contains(":mcp") {
@@ -642,6 +781,70 @@ mod tests {
 
     fn one(a: &Agents) -> Session {
         a.list().into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn agents_codex_app_hidden_turns_never_show() {
+        let mut a = Agents::default();
+        let k = "Codex:ghost";
+        a.apply(k, "Codex", "SessionStart", &json!({ "cwd": "C:\\code\\app" }), 1);
+        a.apply(k, "Codex", "UserPromptSubmit", &json!({ "prompt":
+            "  This is an app-generated request for a suggested next user message. Reply with…" }), 2);
+        assert!(a.list().is_empty());
+        assert!(a.hidden.contains_key(k));
+        // Its later events don't bring it back.
+        a.apply(k, "Codex", "PreToolUse", &json!({ "tool_name": "Bash" }), 3);
+        a.apply(k, "Codex", "Stop", &json!({ "last_assistant_message": "Try: add tests" }), 4);
+        assert!(a.list().is_empty());
+        // A real Codex chat right next to it shows as usual.
+        a.apply("Codex:real", "Codex", "UserPromptSubmit", &json!({ "prompt": "fix the login bug" }), 5);
+        assert_eq!(a.list().len(), 1);
+        // Claude's cards never go through this filter (Claude unchanged).
+        a.apply("Claude:c", "Claude", "UserPromptSubmit", &json!({ "prompt": "This is an app-generated request x" }), 6);
+        assert_eq!(a.list().len(), 2);
+        assert!(is_hidden_prompt("APP-GENERATED REQUEST: suggest a title"));
+        assert!(!is_hidden_prompt("please handle this app-generated request bug"));
+        // Forgotten after a while.
+        a.apply("Codex:real", "Codex", "PreToolUse", &json!({}), 10 + DONE_TTL_MS);
+        assert!(a.hidden.is_empty());
+    }
+
+    #[test]
+    fn agents_codex_interrupt_stops_the_card() {
+        let mut a = Agents::default();
+        let k = "Codex:t";
+        a.apply(k, "Codex", "UserPromptSubmit", &json!({ "prompt": "go" }), 1000);
+        a.apply(k, "Codex", "Interrupt", &json!({}), 5000);
+        let s = one(&a);
+        assert_eq!((s.state.as_str(), s.step.as_str(), s.until), ("done", "Stopped", 5000));
+        // Next prompt: a normal new turn.
+        a.apply(k, "Codex", "UserPromptSubmit", &json!({ "prompt": "again" }), 6000);
+        assert_eq!((one(&a).state.as_str(), one(&a).since), ("working", 6000));
+    }
+
+    #[test]
+    fn agents_quiet_thinking_codex_marked_stopped() {
+        let mut a = Agents::default();
+        a.apply("Codex:q", "Codex", "UserPromptSubmit", &json!({ "prompt": "go" }), 1000);
+        a.apply("Claude:q", "Claude", "UserPromptSubmit", &json!({ "prompt": "go" }), 1000);
+        assert!(!a.stop_quiet(1000 + THINK_QUIET_MS - 1));
+        assert!(a.stop_quiet(1000 + THINK_QUIET_MS));
+        let codex = a.map["Codex:q"].clone();
+        assert_eq!((codex.state.as_str(), codex.step.as_str(), codex.until), ("done", "Stopped", 1000));
+        // Claude is never touched (it always sends Stop).
+        assert_eq!(a.map["Claude:q"].state, "working");
+        // A running tool is not "thinking": a long command is never cut off.
+        a.apply("Codex:q", "Codex", "PreToolUse", &json!({ "tool_name": "Bash", "tool_input": { "command": "cargo test" } }), 70_000);
+        let s = a.map["Codex:q"].clone();
+        // ... and that late event brought the SAME turn back (timer kept).
+        assert_eq!((s.state.as_str(), s.since, s.until), ("working", 1000, 0));
+        assert!(!a.stop_quiet(70_000 + 10 * THINK_QUIET_MS));
+        // MCP-only cards too.
+        a.apply("Codex:mcp:app", "Codex", "Touch", &json!({}), 1);
+        let s = a.map.get_mut("Codex:mcp:app").unwrap();
+        (s.state, s.step) = ("working".into(), "Thinking…".into());
+        assert!(a.stop_quiet(1 + THINK_QUIET_MS));
+        assert_eq!(a.map["Codex:mcp:app"].step, "Stopped");
     }
 
     #[test]

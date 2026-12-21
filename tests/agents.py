@@ -198,6 +198,20 @@ with sync_playwright() as p:
     assert page.locator(".ag-card[data-quiz]").count() == 0 and page.evaluate("agentsHeight()") == 134
     # working, nothing asked: no box that would only queue ("2 to send" looked broken)
     assert page.locator(".ag-reply").is_hidden()
+
+    # ---- Codex stopped in its own window (Interrupt hook / 60 s quiet check, agents.rs) ----
+    # Shown as ended: "Stopped", ✕ to drop it, no ticking "Thinking… 1:01" timer, no step count.
+    page.evaluate("""() => { const t = Date.now(); agents.hint = null; agents.peek = null;
+      events.agents([{ key: "Codex:s", agent: "Codex", folder: "app", prompt: "build it", step: "Stopped",
+        steps: [], state: "done", since: t - 61000, until: t - 1000, updated: t - 1000, added: 0, removed: 0,
+        queued: [], hold_until: 0, wake_until: 0, ask: null, tokens: 0, context_max: 0,
+        plan_done: 0, plan_total: 0, answer: "" }]); }""")
+    page.wait_for_timeout(300)
+    card = page.locator(".ag-card").first.inner_text()
+    assert "Stopped" in card and "Thinking" not in card, card
+    assert page.locator(".ag-card .ag-close").count() == 1
+    assert page.evaluate("agents.tick") == 0
+    assert page.evaluate("agentStepCount(agents.list[0])") == 0
     page.close()
 
     # ---- demos × themes ----

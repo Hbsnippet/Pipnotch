@@ -180,12 +180,17 @@ fn text(t: impl Into<String>) -> Value {
 }
 
 fn tools() -> Value {
+    // MCP tool annotations: all four only talk to the notch on this PC (no files changed, no
+    // internet). Codex skips its approval step for tools marked like this even without the
+    // config line above (codex-rs core/src/mcp_tool_call.rs `requires_mcp_tool_approval`).
+    let safe = json!({ "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false });
     let folder = json!({ "type": "string",
         "description": "Name of your current working folder (e.g. \"api-server\"), so Notchy shows this on the right session." });
     json!([
         {
             "name": "ask_user",
             "title": "Ask the user",
+            "annotations": safe.clone(),
             "description": "Ask the user a question whenever you need a decision or input, instead of ending your turn with a question. It pops up in the Notchy bar at the top of their screen with optional quick-answer buttons and a text box. Returns their answer. Waits up to about 2 minutes; if they don't answer in time you get a note saying so (carry on with your best judgment or ask again later).",
             "inputSchema": { "type": "object", "properties": {
                 "question": { "type": "string", "description": "The question, short and clear." },
@@ -197,6 +202,7 @@ fn tools() -> Value {
         {
             "name": "post_status",
             "title": "Show status",
+            "annotations": safe.clone(),
             "description": "Keep your card in the user's Notchy bar up to date. Call it when you start a task, at each major step (e.g. \"Running the tests\"), and once when the task is finished with done: true and a one-line summary. Returns right away.",
             "inputSchema": { "type": "object", "properties": {
                 "text": { "type": "string", "description": "One short line: the step you're on, or (with done) what you did." },
@@ -207,12 +213,14 @@ fn tools() -> Value {
         {
             "name": "read_messages",
             "title": "Read the user's messages",
+            "annotations": safe.clone(),
             "description": "Get messages the user typed to you in Notchy since you last checked (guidance or corrections sent while you work). Returns them oldest first, or says there are none.",
             "inputSchema": { "type": "object", "properties": { "folder": folder } },
         },
         {
             "name": "add_tasks",
             "title": "Add to the user's to-do list",
+            "annotations": safe.clone(),
             "description": "Add items to the user's own to-do list in Notchy (Timer tab / Tasks widget), e.g. follow-ups they must do themselves after your work (\"Restart the server\", \"Review the PR\"). Doesn't wait for the user.",
             "inputSchema": { "type": "object", "properties": {
                 "titles": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 10,
@@ -430,7 +438,11 @@ pub(crate) fn codex_edit(text: &str, on: bool) -> String {
         }
         // tool_timeout_sec: ask_user may wait ~2 minutes for you (Codex's default is 300 s
         // anyway; written out so it's clear and stays enough).
-        s.push_str(&format!("{CODEX_HEADER}\n# Added by Notchy (ask_user / read_messages in the notch)\nurl = \"{}\"\ntool_timeout_sec = 300", url()));
+        // default_tools_approval_mode = "approve": Notchy's own tools never need an
+        // Allow/Deny (openai/codex config/src/mcp_types.rs, AppToolApproval::Approve). Without
+        // it Codex asked "Codex wants to use post_status" in the notch itself (owner, v0.1.4).
+        // Only for THIS server; the agent's shell commands / edits still ask as usual.
+        s.push_str(&format!("{CODEX_HEADER}\n# Added by Notchy (ask_user / read_messages in the notch)\nurl = \"{}\"\ntool_timeout_sec = 300\ndefault_tools_approval_mode = \"approve\"", url()));
     }
     if !s.is_empty() {
         s.push('\n');
@@ -764,6 +776,11 @@ mod tests {
         let (_, _, v) = post(port, &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }), Some(&sid));
         let names: Vec<&str> = v["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert_eq!(names, ["ask_user", "post_status", "read_messages", "add_tasks"]);
+        // Marked harmless, so agents (Codex) don't ask the user to allow them.
+        for t in v["result"]["tools"].as_array().unwrap() {
+            assert_eq!(t["annotations"]["destructiveHint"], false);
+            assert_eq!(t["annotations"]["openWorldHint"], false);
+        }
 
         // post_status: lands on a card named after the client.
         let call = |id: u64, name: &str, args: Value| json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",
@@ -874,6 +891,11 @@ mod tests {
         assert!(codex_has(&added));
         assert!(added.starts_with(original.trim_end()));
         assert!(added.contains("url = \"http://127.0.0.1:47821/mcp\""));
+        // Notchy's own tools are pre-approved (no "Codex wants to use post_status" card).
+        assert!(added.contains("default_tools_approval_mode = \"approve\""));
+        // An older Notchy's table (no approval line) is brought up to date.
+        let old_table = format!("{original}\n{CODEX_HEADER}\nurl = \"{}\"\n", url());
+        assert!(codex_edit(&old_table, true).contains("default_tools_approval_mode"));
         assert_eq!(codex_edit(&added, true), added); // adding twice = same file
         // Our table in the middle of the file: only it goes.
         let middle = format!("{added}\n[profiles.fast]\nmodel = \"mini\"\n");

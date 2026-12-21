@@ -182,9 +182,15 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
         // exception: after a tool (PostToolUse), hand over what you typed in the notch while
         // it worked, as extra context (reply.rs). Still instant.
         // Codex's live Agents feed (codex_hooks.rs). Instant, empty answer = no opinion.
+        // "Interrupt" = you pressed Stop in Codex (codex-rs hooks/src/events/interrupt.rs):
+        // no Stop hook comes then, so this one ends the card ("Stopped") and drops any
+        // Allow/Deny card still open for that turn. No pop-up: you stopped it yourself.
         (true, "/codex/event") => {
             let event = input["hook_event_name"].as_str().unwrap_or("");
             if let Some(key) = session_key("Codex", &input) {
+                if event == "Interrupt" {
+                    app.state::<Approvals>().drop_session(&key);
+                }
                 crate::agents::update(&app, &key, "Codex", event, &input);
             }
             None
@@ -239,6 +245,11 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
             let agent = if path.starts_with("/codex") { "Codex" } else { "Claude" };
             // The turn is over: any card still open for it was abandoned.
             let key = session_key(agent, &input);
+            // The Codex app's own hidden background turns (agents::is_hidden_prompt): no
+            // card, no "Finished" pop-up, never held for a reply.
+            if key.as_deref().is_some_and(crate::agents::is_hidden) {
+                return finish(req, None);
+            }
             if let Some(key) = &key {
                 app.state::<Approvals>().drop_session(key);
                 crate::agents::update(&app, key, agent, "Stop", &input);
@@ -285,7 +296,11 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
         }
     };
 
-    // Empty 200 = "no decision", which Claude Code treats as "carry on normally".
+    finish(req, reply);
+}
+
+/// Empty 200 = "no decision", which Claude Code treats as "carry on normally".
+fn finish(req: tiny_http::Request, reply: Option<Value>) {
     let text = reply.map(|v| v.to_string()).unwrap_or_default();
     let header = Header::from_bytes("Content-Type", "application/json").unwrap();
     let _ = req.respond(Response::from_string(text).with_header(header));
@@ -340,8 +355,25 @@ fn own_dialog_message(input: &Value, agent: &str) -> String {
     }
 }
 
+/// Notchy's OWN MCP tools (ask_user, post_status, read_messages, add_tasks). Both agents
+/// name an MCP tool "mcp__<server>__<tool>" in their hooks: Claude Code, and Codex
+/// (codex-rs core/src/tools/handlers/mcp.rs `hook_tool_name_for`: "mcp__" + server + "__" +
+/// tool). Our server is always called "notchy" (mcp.rs NAME).
+pub(crate) fn is_own_tool(tool: &str) -> bool {
+    tool.strip_prefix("mcp__")
+        .and_then(|rest| rest.strip_prefix(crate::mcp::NAME))
+        .is_some_and(|rest| rest.starts_with("__"))
+}
+
 fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     let tool = input["tool_name"].as_str().unwrap_or("");
+    // Notchy asking you to allow Notchy makes no sense (owner: "Codex wants to use
+    // post_status · Deny / Allow"): allow at once, no card, the session isn't "waiting".
+    // Config already pre-approves them (mcp.rs codex_edit, claude_hooks allow_own_tools);
+    // this catches agents/versions that still ask.
+    if is_own_tool(tool) {
+        return permission_answer(agent, Decision::Allow, Vec::new());
+    }
     // Agents tab: this session now waits for you (Codex only tells us this much).
     let key = session_key(agent, input);
     if let Some(k) = &key {
@@ -603,6 +635,22 @@ fn patch_file(patch: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approvals_notchys_own_tools_never_ask() {
+        // Claude Code and Codex both name MCP tools "mcp__<server>__<tool>".
+        for t in ["mcp__notchy__post_status", "mcp__notchy__ask_user", "mcp__notchy__read_messages", "mcp__notchy__add_tasks"] {
+            assert!(is_own_tool(t), "{t}");
+        }
+        // Real work, other servers and look-alikes still ask.
+        for t in ["Bash", "shell", "apply_patch", "Edit", "mcp__notchyx__post_status", "mcp__other__post_status",
+                  "mcp__notchy", "post_status", "mcp__github__notchy__x"] {
+            assert!(!is_own_tool(t), "{t}");
+        }
+        // The answer is a plain allow in each agent's own format (Codex: behavior only).
+        let a = permission_answer("Codex", Decision::Allow, Vec::new()).unwrap();
+        assert_eq!(a["hookSpecificOutput"]["decision"], json!({ "behavior": "allow" }));
+    }
 
     #[test]
     fn approvals_own_dialog_tools() {

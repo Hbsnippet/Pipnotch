@@ -100,6 +100,7 @@ pub(crate) fn install_with(file: &Path, exe: &str) -> Result<bool, String> {
         obj.insert("statusLine".into(), json!({ "type": "command", "command": command }));
         changed = true;
     }
+    changed |= allow_own_tools(obj, true);
     let hooks = obj.entry("hooks").or_insert_with(|| json!({}));
     let hooks = hooks.as_object_mut().ok_or("\"hooks\" isn't an object, left alone")?;
     for (event, matcher, path, timeout) in HOOKS {
@@ -174,10 +175,45 @@ pub fn uninstall_from(file: &Path) -> Result<bool, String> {
         changed = true;
     }
     changed |= remove_our_hooks(obj, "url");
+    changed |= allow_own_tools(obj, false);
     if changed {
         save_json(file, &root, existed)?;
     }
     Ok(changed)
+}
+
+/// The rule that lets Notchy's OWN MCP tools (ask_user, post_status, read_messages,
+/// add_tasks: server "notchy") run without an Allow/Deny prompt. Claude Code reads
+/// `permissions.allow` entries "mcp__<server>" as "every tool of that server". Only this one
+/// entry is added / removed; the list and the "permissions" object go only if WE emptied them.
+/// An odd shape (not an object / array) is left alone. Returns true if changed.
+pub(crate) const OWN_TOOLS_RULE: &str = "mcp__notchy";
+
+fn allow_own_tools(obj: &mut Map<String, Value>, on: bool) -> bool {
+    if on {
+        let perms = obj.entry("permissions").or_insert_with(|| json!({}));
+        let Some(perms) = perms.as_object_mut() else { return false };
+        let Some(allow) = perms.entry("allow").or_insert_with(|| json!([])).as_array_mut() else { return false };
+        if allow.iter().any(|v| v == OWN_TOOLS_RULE) {
+            return false;
+        }
+        allow.push(json!(OWN_TOOLS_RULE));
+        return true;
+    }
+    let Some(perms) = obj.get_mut("permissions").and_then(Value::as_object_mut) else { return false };
+    let Some(allow) = perms.get_mut("allow").and_then(Value::as_array_mut) else { return false };
+    let before = allow.len();
+    allow.retain(|v| v != OWN_TOOLS_RULE);
+    if allow.len() == before {
+        return false;
+    }
+    if allow.is_empty() {
+        perms.remove("allow");
+        if perms.is_empty() {
+            obj.remove("permissions");
+        }
+    }
+    true
 }
 
 /// Remove our entries from `obj["hooks"][event]` lists (`key` = "url" for Claude, "command"
@@ -323,6 +359,26 @@ mod tests {
         std::fs::write(&f, "{ nope").unwrap();
         assert!(uninstall_from(&f).is_err());
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "{ nope");
+    }
+
+    #[test]
+    fn hooks_allow_notchys_own_tools_only() {
+        // The user's own rules stay, ours is added once and taken out again.
+        let f = tmp("allow");
+        std::fs::write(&f, r#"{"permissions":{"allow":["Bash(npm test)"],"deny":["Read(.env)"]}}"#).unwrap();
+        assert_eq!(install_into(&f), Ok(true));
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v["permissions"]["allow"], json!(["Bash(npm test)", OWN_TOOLS_RULE]));
+        assert_eq!(install_into(&f), Ok(false)); // second start: nothing new
+        assert_eq!(uninstall_from(&f), Ok(true));
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v["permissions"], json!({ "allow": ["Bash(npm test)"], "deny": ["Read(.env)"] }));
+        // Odd shape: left alone.
+        let f = tmp("allow-odd");
+        std::fs::write(&f, r#"{"permissions":"nope"}"#).unwrap();
+        assert_eq!(install_into(&f), Ok(true)); // hooks still added
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v["permissions"], "nope");
     }
 
     #[test]
