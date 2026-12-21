@@ -181,7 +181,7 @@ fn answer(reply: Option<String>, fallback: &str) -> String {
 }
 
 /// Minimal HTTP POST to 127.0.0.1:47821 (no extra crates). Returns the response body.
-fn post(path: &str, body: &[u8], wait: Duration) -> Option<String> {
+pub(crate) fn post(path: &str, body: &[u8], wait: Duration) -> Option<String> {
     use std::net::{SocketAddr, TcpStream};
     let addr: SocketAddr = crate::claude_hooks::PORT_MARK.parse().ok()?;
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok()?;

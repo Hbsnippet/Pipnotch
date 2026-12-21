@@ -389,7 +389,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 13%, transparent);
 }
 .ask-buttons .deny:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 35%, transparent); color: color-mix(in srgb, var(--danger) 55%, white); }
-.ask-buttons .always.hidden { display: none; }
+.ask-buttons .always.hidden, .ask-buttons .edits.hidden { display: none; }
 
 /* ---------- Expanded: Convert tab ---------- */
 .view.tools { padding: 40px 14px 12px; }
@@ -691,7 +691,8 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
    Frost/Champagne keep a dark panel from their own --card/--s* tokens.
    Heights (must match agentsHeight() in main.js):
    42 top + [22 chips + 6] + card (10 + 20 head + 6 + 34 body + 8 + 30 foot + 10 = 118,
-   body 88 when "Show more"/steps are open = 172) + 10 bottom. */
+   body 88 when "Show more"/steps are open = 172) + 10 bottom.
+   Only shrunk chips left (finished > 2 min ago): 42 + 22 chips + 6 + 104 empty box + 10 = 186. */
 .view.agents { padding: 42px 14px 10px; display: flex; flex-direction: column; gap: 6px; }
 .view.agents.empty .ag-card, .view.agents:not(.empty) .ag-empty-box { display: none; }
 .ag-empty { height: 104px; }
@@ -703,9 +704,18 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
   padding: 0 9px; border-radius: 999px; background: var(--s1); border: 1px solid var(--hair);
   display: flex; align-items: center; gap: 5px; transition: background 0.15s;
 }
-.ag-chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-chip:hover { background: var(--s2); }
 .ag-chip.on { background: var(--s3); color: var(--t1); }
+.ag-chip.old:not(.on) { color: var(--t3); }
+.ag-chip span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ✕ = dismiss a finished session (chip: small, right; block: top right of the head) */
+.ag-x, .ag-close { flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--t3); cursor: pointer;
+  transition: background 0.15s, color 0.15s; }
+.ag-x { width: 14px; height: 14px; margin-right: -5px; }
+.ag-x svg { width: 8px; height: 8px; }
+.ag-close { width: 20px; height: 20px; padding: 0; border: 0; background: none; margin-right: -4px; }
+.ag-close svg { width: 10px; height: 10px; }
+.ag-x:hover, .ag-close:hover { background: var(--s3); color: var(--t1); }
 :is(.ag-chip, .ag-card)[data-state="working"] { --st: var(--a1); }
 :is(.ag-chip, .ag-card)[data-state="waiting"] { --st: var(--warn); }
 .ag-chip[data-state="waiting"] { border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
@@ -738,6 +748,12 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .ag-card[data-open] .ag-body { overflow-y: auto; scrollbar-width: thin; }
 .ag-answer { flex: 1; min-width: 0; margin: 0; white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--t1); }
 .ag-card[data-open] .ag-answer { display: block; }
+/* the answer's simple markdown (agentMarkdown in main.js) */
+.ag-answer b { font-weight: 750; }
+.ag-answer code { font: 0.92em/1 ui-monospace, "Cascadia Mono", Consolas, monospace; padding: 0 3px; border-radius: 4px; background: var(--s2); }
+.ag-link { font: inherit; color: var(--a1); background: none; border: 0; padding: 0; cursor: pointer;
+  text-decoration: underline dotted; text-underline-offset: 2px; }
+.ag-link:hover { text-decoration-style: solid; }
 .ag-card[data-open] .ag-body:has(.ag-more) { flex-direction: column; align-items: flex-start; gap: 2px; }
 .ag-card[data-open] .ag-answer { flex: none; }
 .ag-body:has(.ag-more) { display: flex; align-items: flex-end; gap: 10px; }

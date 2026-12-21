@@ -65,8 +65,32 @@ const HOOKS: [(&str, Option<&str>, &str, u32); 8] = [
     ("SessionEnd", None, "/event", 5),
 ];
 
+/// Argument of Notchy's background Stop hook (reply.rs `wake_cli`): lets a reply from the
+/// notch start Claude's next turn after it finished. Also how we recognise our entry.
+pub const WAKE_ARG: &str = "--claude-wake";
+/// Time limit of the wake hook (s): above reply::WAKE_WAIT (10 min).
+const WAKE_TIMEOUT: u32 = 660;
+
+/// Our wake hook entry for Stop. It runs in the BACKGROUND (`asyncRewake`), so Claude is
+/// never held: exit code 2 + text = Claude wakes up and reads it, exit 0 = nothing.
+/// `args` = start notchy.exe directly, no shell (bash and PowerShell quote paths differently).
+fn wake_entry(exe: &str) -> Value {
+    json!({ "hooks": [{ "type": "command", "command": exe, "args": [WAKE_ARG],
+        "asyncRewake": true, "timeout": WAKE_TIMEOUT }] })
+}
+
+fn is_wake(h: &Value) -> bool {
+    h["args"].as_array().is_some_and(|a| a.iter().any(|x| x == WAKE_ARG))
+}
+
 /// Returns Ok(true) if the file was changed.
 pub fn install_into(file: &Path) -> Result<bool, String> {
+    let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    install_with(file, &exe)
+}
+
+/// `exe` = this notchy.exe ("" = don't add the wake hook).
+pub(crate) fn install_with(file: &Path, exe: &str) -> Result<bool, String> {
     let (mut root, existed) = load_json(file)?;
     let obj = root.as_object_mut().ok_or("settings isn't a JSON object, left alone")?;
 
@@ -81,7 +105,10 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
     for (event, matcher, path, timeout) in HOOKS {
         let list = hooks.entry(event).or_insert_with(|| json!([]));
         let Some(list) = list.as_array_mut() else { continue }; // odd shape: don't touch
-        if list.iter().any(|e| has_our_hook(e, "url")) {
+        let ours_url = |e: &Value| e["hooks"].as_array().is_some_and(|hs| {
+            hs.iter().any(|h| h["url"].as_str().is_some_and(|u| u.contains(PORT_MARK)))
+        });
+        if list.iter().any(ours_url) {
             // Already there. Older Notchy versions gave Stop only 5 s: raise our own entry's
             // time limit (only the number, nothing else of it).
             for h in list.iter_mut().filter_map(|e| e["hooks"].as_array_mut()).flatten() {
@@ -103,6 +130,21 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
         );
         list.push(Value::Object(entry));
         changed = true;
+    }
+    // The wake hook: added once; its path follows Notchy if it was moved / reinstalled.
+    if let Some(list) = hooks.entry("Stop").or_insert_with(|| json!([])).as_array_mut().filter(|_| !exe.is_empty()) {
+        let mine = list.iter_mut().filter_map(|e| e["hooks"].as_array_mut()).flatten().find(|h| is_wake(h));
+        match mine {
+            Some(h) if h["command"] == exe => {}
+            Some(h) => {
+                h["command"] = json!(exe);
+                changed = true;
+            }
+            None => {
+                list.push(wake_entry(exe));
+                changed = true;
+            }
+        }
     }
     if !changed {
         return Ok(false);
@@ -198,7 +240,7 @@ pub(crate) fn save_json(file: &Path, root: &Value, existed: bool) -> Result<(), 
 /// Ours = its `key` field ("url" for Claude, "command" for Codex) points at Notchy.
 pub(crate) fn has_our_hook(entry: &Value, key: &str) -> bool {
     entry["hooks"].as_array().is_some_and(|hs| {
-        hs.iter().any(|h| h[key].as_str().is_some_and(|u| u.contains(PORT_MARK)))
+        hs.iter().any(|h| h[key].as_str().is_some_and(|u| u.contains(PORT_MARK)) || is_wake(h))
     })
 }
 
@@ -222,6 +264,9 @@ mod tests {
         assert_eq!(v["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"], 600);
         assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["timeout"], STOP_TIMEOUT);
         assert!(v["hooks"]["Stop"][0]["hooks"][0]["url"].as_str().unwrap().ends_with("/stop"));
+        let wake = &v["hooks"]["Stop"][1]["hooks"][0]; // background wake hook (reply.rs)
+        assert_eq!((wake["args"][0].as_str(), wake["asyncRewake"].as_bool()), (Some(WAKE_ARG), Some(true)));
+        assert_eq!(wake["command"], std::env::current_exe().unwrap().to_string_lossy().as_ref());
         assert!(v["hooks"]["PreToolUse"][0]["hooks"][0]["url"].as_str().unwrap().ends_with("/event"));
         assert!(v["statusLine"]["command"].as_str().unwrap().contains("/statusline"));
     }
@@ -235,7 +280,7 @@ mod tests {
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
         assert_eq!(v["model"], "opus");
         assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["command"], "beep"); // theirs kept
-        assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 2); // ours added
+        assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 3); // ours added (http + wake)
         assert_eq!(v["statusLine"]["type"], "command");
         let backup = std::fs::read_to_string(f.with_extension("json.notchy-backup")).unwrap();
         assert_eq!(backup, original);
@@ -287,8 +332,21 @@ mod tests {
         std::fs::write(&f, old).unwrap();
         assert_eq!(install_into(&f), Ok(true));
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-        assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 1);
+        assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 2); // + the wake hook
         assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["timeout"], STOP_TIMEOUT);
         assert_eq!(install_into(&f), Ok(false));
+    }
+
+    #[test]
+    fn hooks_wake_path_follows_notchy() {
+        let f = tmp("wake-move");
+        assert_eq!(install_with(&f, "C:\\Old\\notchy.exe"), Ok(true));
+        assert_eq!(install_with(&f, "D:\\New Place\\notchy.exe"), Ok(true));
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        let stop = v["hooks"]["Stop"].as_array().unwrap();
+        assert_eq!(stop.len(), 2); // replaced, not added twice
+        assert_eq!(stop[1]["hooks"][0]["command"], "D:\\New Place\\notchy.exe");
+        assert_eq!(uninstall_from(&f), Ok(true));
+        assert!(!std::fs::read_to_string(&f).unwrap_or_default().contains(WAKE_ARG));
     }
 }

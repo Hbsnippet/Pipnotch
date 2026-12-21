@@ -125,7 +125,7 @@ pub fn pdf_reveal(path: String, app: AppHandle) -> Res<()> {
 }
 
 #[cfg(windows)]
-fn reveal(path: &Path) -> std::io::Result<()> {
+pub(crate) fn reveal(path: &Path) -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
     // `explorer /select,"C:\path\file.pdf"` opens the folder with the file
     // highlighted. raw_arg keeps Windows' odd quoting rules happy.
@@ -139,7 +139,7 @@ fn reveal(path: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(not(windows))]
-fn reveal(path: &Path) -> std::io::Result<()> {
+pub(crate) fn reveal(path: &Path) -> std::io::Result<()> {
     let dir = if path.is_dir() { path } else { path.parent().unwrap_or(path) };
     std::process::Command::new("xdg-open").arg(dir).spawn()?;
     Ok(())

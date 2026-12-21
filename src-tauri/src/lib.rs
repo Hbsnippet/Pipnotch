@@ -42,6 +42,12 @@ pub const WIN_H: f64 = 260.0;
 /// (`--agy-hook`, `--agy-unhook`: see antigravity_hooks.rs). None = start normally.
 pub fn cli_mode() -> Option<i32> {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == claude_hooks::WAKE_ARG) {
+        return Some(reply::wake_cli()); // Claude's background Stop hook (reply.rs)
+    }
+    if args.get(1).is_some_and(|a| a == mcp::STDIO_ARG) {
+        return Some(mcp::stdio_cli()); // the Claude chat app's MCP bridge (mcp.rs)
+    }
     antigravity_hooks::cli(&args)
 }
 
@@ -77,6 +83,8 @@ pub fn run() {
             media::media_seek,
             approvals::resolve_approval,
             agents::agents_list,
+            agents::agent_dismiss,
+            agents::agent_reveal,
             reply::agent_send,
             reply::agent_answer,
             reply::agent_drafting,

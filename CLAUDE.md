@@ -87,6 +87,12 @@ black pill is drawn and clickable.
   "reason": text} (Claude + Codex; only while you type, or Settings `agent_reply_wait`); typed while
   busy → queued → Claude PostToolUse `additionalContext` / Stop / `read_messages`. Commands
   `agent_send`, `agent_answer`, `agent_drafting`. `cargo test reply`.
+  Reply AFTER a Claude turn finished: background Stop hook `notchy.exe --claude-wake` (`asyncRewake`,
+  `args`, claude_hooks.rs) long-polls `/wake` ≤10 min; a reply → stderr + exit 2 wakes Claude.
+  Agents card: ✕ (`agent_dismiss`), finished > 2 min → chip, answer markdown (`agentMarkdown`,
+  file links → `agent_reveal`, only inside the project). Test: `python tests/agents.py`.
+- Claude desktop CHAT app: `notchy.exe --mcp-stdio` (mcp.rs `stdio_cli`, stdio ↔ /mcp) in
+  `%APPDATA%\Claude\claude_desktop_config.json` (Settings → Agents → "Claude chat app"; agent "Claude chat").
 - `mcp.rs`: Notchy MCP server at `127.0.0.1:47821/mcp` (plain JSON POST): `ask_user`, `post_status`,
   `read_messages`. Settings → Agents adds/removes it in `~/.claude.json` (with "timeout": 300000,
   Claude's default is 60 s) and `~/.codex/config.toml`; uninstaller removes it. `cargo test mcp`;
@@ -107,7 +113,7 @@ black pill is drawn and clickable.
 - Linux run (headless): needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`,
   then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
   `curl http://127.0.0.1:47821/health`.
-- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|counting-both|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|agents|agents-empty|agents-needs|agents-done|agents-more|agents-steps|agents-reply|agents-held|agents-pill|approval-agy`
+- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|counting-both|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|agents|agents-empty|agents-needs|agents-done|agents-more|agents-steps|agents-reply|agents-held|agents-pill|approval-agy|approval-edits|agents-wake|agents-chip`
   in Playwright/Chromium and screenshot it. Add `&theme=frost|champagne|sorbet` (default sorbet) for a theme.
 - Colours: only from variables. `src/theme.css` = shared defaults/helpers + bundled fonts; one file
   per theme in `src/themes/` (sorbet = default, frost, champagne), list in `src/themes/index.js`,

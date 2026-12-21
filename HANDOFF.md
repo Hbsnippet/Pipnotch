@@ -1,6 +1,82 @@
 # Handoff
 
-_Last updated 2026-12-21 (owner approved: media-seek merged to main)_
+_Last updated 2026-12-21 (branch `claude/agents-desktop`, NOT merged)_
+
+## Agents for the desktop apps (2026-12-21, branch `claude/agents-desktop`, NOT merged)
+Owner's ask: Notchy must work great with the Claude DESKTOP app (Code tab + chat) and the Codex
+desktop app, not just terminals; the finished card felt "stuck".
+1. Reply after a Claude turn FINISHED (built, verified here with real Claude Code 2.1.353):
+   - Claude Code's `asyncRewake` hook option: a command hook that runs in the BACKGROUND; exit
+     code 2 + text wakes Claude with that text. Notchy adds a 2nd Stop entry to
+     ~/.claude/settings.json: `{"type":"command","command":"<notchy.exe>","args":["--claude-wake"],
+     "asyncRewake":true,"timeout":660}` (`args` = no shell, so bash/PowerShell quoting can't break it;
+     path follows Notchy if moved). `reply::wake_cli` posts the hook JSON to `/wake` and waits
+     ≤10 min (`WAKE_WAIT`); reply from the notch → `Sent::Woken` → stderr + exit 2.
+     Released on UserPromptSubmit / SessionEnd / ✕ / the next Stop. Claude is never held.
+   - Box text: "Reply · Claude starts again with it"; after Send "Sent · starting".
+   - Sessions whose wake hook was seen are never held by the http Stop any more. The old
+     "typing while it finishes" hold (Codex, older Claude) is now 30 s (was 60).
+   - Safety: AI_AGENT says Claude Code < 2.1.345 → helper exits at once (an old Claude would run
+     it as a blocking hook). Risk left: a Claude that knows asyncRewake but not `args` would run
+     notchy.exe with no args (opens Settings). Not seen; tell the owner if Settings pops up.
+   - Real test here: Notchy (fake HOME) + `claude -p --input-format stream-json` with Notchy's own
+     installed settings → "Hello." → `/debug/send` (debug builds only) → "woken" → Claude said the
+     reply word. Wake hook also tested on its own (script) twice.
+2. Finished card: ✕ (block head + chips; `agent_dismiss` drops it in Rust and ends any wait).
+   Finished > 2 min → only a chip (dimmer); all shrunk → "No agents running" + chips (186 tall).
+   Click a shrunk chip → its block opens again. One setTimeout for the next 2-min/10-min moment
+   (`agentsLater`), no ticking. Heights: main.js `agentsHeight` + styles.css comment.
+3. Answer as simple text: Rust keeps markdown now (cut at 1200 chars); `agentMarkdown` in main.js:
+   `code`, **bold**, [text](link) (file links = button → `agent_reveal`, Rust allows only existing
+   files INSIDE the session's cwd, shown selected in Explorer, never run; web links = plain text),
+   headings / quotes / bullets / fences dropped, rest escaped.
+4. Allow/Deny in the desktop Code tab: docs say Code tab local sessions use ~/.claude/settings.json
+   hooks and ~/.claude.json MCP; whether its permission prompts fire PermissionRequest hooks is NOT
+   documented → owner test (below). No code change needed if they do.
+5. Claude CHAT app: Settings → Agents → "Claude chat app" → Add Notchy writes
+   `mcpServers.notchy = {command: <notchy.exe>, args: ["--mcp-stdio"]}` into
+   %APPDATA%\Claude\claude_desktop_config.json (+ Store version under
+   %LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude). `mcp::stdio_cli` passes each
+   stdin line to /mcp (keeps Mcp-Session-Id), answers on stdout; Notchy closed → polite error.
+   Client "claude-ai" → agent "Claude chat" (own row, Claude's buddy); ask_user waits 50 s there.
+   Only our entry is touched, broken file left alone, `--unhook-all` removes it. Verified: the
+   bridge by hand and with real Claude Code as a stdio MCP client ("Shown."). Chat app itself not
+   run here (Windows/mac app). No hooks exist in the chat app: only ask_user / post_status /
+   add_tasks / read_messages, and only when Claude decides to call them.
+6. Codex desktop app (research in openai/codex source, docs site unreachable): the app runs
+   `codex app-server`, same engine as the CLI: it reads ~/.codex/hooks.json (hooks are stable and
+   on by default now; new hooks need trusting once) and config.toml `mcp_servers` (url servers
+   too). So Notchy's existing Codex hooks (PermissionRequest → Allow/Deny, Stop → held reply) and
+   MCP entry should work there unchanged. Codex hooks are command-only, no asyncRewake → reply
+   after a Codex turn only while you were typing (30 s hold). "Always" stays off for Codex
+   (updatedPermissions makes Codex refuse). Unknown: how the app shows the trust prompt.
+7. "All edits" button (parent's extra; idea from the old branch agents-reply-1797805167, NOT
+   its code): shown instead of "Always" only when CLAUDE asks to Edit/Write/MultiEdit/NotebookEdit
+   (`can_edits`), on the big card and in the Agents block. Answer = allow + `updatedPermissions`
+   `addRules` for exactly those 4 tools, `destination: "session"` (memory only, ends with the
+   session). Deliberately NOT `acceptEdits` mode (that also auto-approves mkdir/mv/cp commands).
+   Never for Codex/Antigravity/shell. Test `approvals_all_edits_only_edit_tools`, demo
+   `?demo=approval-edits` (`design/approval-edits.png`). Owner test F below.
+- Checks: `cargo test -- --test-threads=1` 68 pass (new: reply_wakes_finished_turn,
+  reply_wake_released_and_timed_out, reply_claude_version, hooks_wake_path_follows_notchy,
+  mcp_chat_config_add_remove, agents_linked_file_stays_in_project); Windows cargo check + clippy
+  clean; themes.py + motion.py pass; new `tests/agents.py` (markdown cases, ✕, chip at 2 min on
+  time, reply-after-finish box, 3 themes); 34 demos × 3 themes + Settings page, no JS errors.
+  Pictures: `design/agents-wake-{sorbet,frost,champagne}.png`, `design/agents-chip-*.png`.
+- Owner tests on Windows: see the "Owner tests" list sent to the parent session (same as below).
+  A. Claude desktop → Code tab (local): ask something small; when it finishes, type in the
+     notch box ("Reply · Claude starts again") → Claude answers in the app within seconds.
+     Then type a new prompt in the app instead → the box goes back to "reply in its window".
+  B. Same tab: ask it to run a command (e.g. "run dir") → Allow/Always/Deny in the notch?
+     If nothing shows, tell me (then the Code tab doesn't fire PermissionRequest hooks).
+  C. ✕ on a finished card; wait 2 min → chip; click chip → answer; links to files open Explorer.
+  D. Settings → Agents → Claude chat app → Add Notchy → quit Claude from the tray, reopen →
+     in a chat: "use notchy ask_user to ask me yes or no" → buttons in the notch.
+  E. Codex app: approve once if it asks to trust hooks; a command needing approval → Allow/Deny
+     in the notch; Settings → Agents → Codex → Add Notchy → "use notchy post_status".
+  F. Claude asks to edit a file → "All edits" → later edits in THAT session don't ask; a shell
+     command still asks; a new session asks again.
+- Next: `tests/clip.py` still fails on main (expects 14 tab buttons); "Open" button idea.
 
 ## Merged to main (2026-12-21, "approve seek merge")
 - claude/media-seek: drag/click the song bar to jump (Media tab + Home card). Checked on merged
