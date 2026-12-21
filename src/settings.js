@@ -180,7 +180,9 @@ let lastHookRows = null;
 function codexExtra(r) {
   if (r.id !== "codex" || !r.present) return "";
   const tip = `<small class="tip">Tip: turn off “Approve for me” in Codex to get Allow/Deny here.</small>`;
-  if (!r.on || !r.fix) return tip;
+  // "Full" level line (hooks approved in Codex). Not a warning: Basic already works.
+  const full = r.full ? `<small class="${r.fix ? "" : "ok"}">${esc(r.full)}</small>` : "";
+  if (!r.on || !r.fix) return full + tip;
   const f = codexFlow || {};
   let body;
   if (f.ask) body = `<small>Codex's own terminal app shows the approve screen. Download it from OpenAI on GitHub (${esc(f.ask.version)}, about ${f.ask.size_mb} MB)?</small>
@@ -188,16 +190,17 @@ function codexExtra(r) {
   else if (f.busy) body = `<span class="btns"><button type="button" class="ghost main" disabled>${esc(f.busy)}</button></span>`;
   else body = `${f.opened ? `<small class="ok">Codex is open: pick “Trust all and continue”, then come back here.</small>` : ""}${f.err ? `<small class="warn">${esc(f.err)}</small>` : ""}
       <span class="btns"><button type="button" class="ghost main" data-codex="open">Approve in Codex</button></span>`;
-  return body + tip;
+  return full + body + tip;
 }
 function showHooks(rows) {
   // Browser preview: all three found, all on, Codex not trusted yet.
   rows = rows || lastHookRows || [["claude", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]].map(([id, name]) => ({ id, name, present: true, on: true,
-    note: id === "codex" ? "Codex needs you to approve Notchy once (0 of 6 done). Until then it skips Notchy." : null, warn: true, fix: id === "codex" }));
+    note: id === "codex" ? "Basic: live status ✓ (no terminal needed)" : null, warn: false, fix: id === "codex",
+    full: id === "codex" ? "Full: Allow/Deny + every step: needs a one-time approval in Codex (0 of 6 done)" : null }));
   lastHookRows = rows;
   if (rows.some((r) => r.id === "codex" && !r.fix)) codexFlow = null; // trusted now (or off): flow done
   document.getElementById("hook-rows").innerHTML = rows.map((r) => `<label class="row"><span><b>${r.name}</b>
-      <small>${!r.present ? "Not found on this PC" : r.on ? "Live in the Agents tab, approvals in the notch" : "Off: Notchy is not in its files"}</small>${r.note
+      <small>${!r.present ? "Not found on this PC" : !r.on ? "Off: Notchy is not in its files" : r.id === "codex" ? "Live in the Agents tab" : "Live in the Agents tab, approvals in the notch"}</small>${r.note
         ? `<small class="${r.warn ? "warn" : "ok"}">${esc(r.note)}</small>` : ""}${codexExtra(r)}</span>
       <input type="checkbox" data-hook="${r.id}"${r.on ? " checked" : ""} /></label>`).join("");
 }
@@ -224,7 +227,7 @@ document.getElementById("hook-rows").addEventListener("change", async (e) => {
   box.disabled = true;
   try {
     showHooks(await invoke("agent_hooks_set", { id: box.dataset.hook, on: box.checked }));
-    invoke("mcp_status").then(showMcp); // switching off also removes the MCP entry
+    invoke("mcp_status").then(showMcp); // switching Claude off also removes its MCP entry
   } catch (err) {
     box.checked = !box.checked;
     box.disabled = false;
@@ -237,7 +240,8 @@ window.addEventListener("focus", () => invoke("agent_hooks_status").then(showHoo
 
 // ---------- Agents: add Notchy's MCP tools to Claude Code / Codex (mcp.rs) ----------
 // "chat" = the Claude desktop chat app (no hooks there: only these tools, via notchy.exe --mcp-stdio).
-const MCP_AGENTS = [["claude", "Claude Code"], ["codex", "Codex"], ["chat", "Claude chat app"]];
+// Codex isn't here: its switch above adds the MCP entry itself (its "Basic" level).
+const MCP_AGENTS = [["claude", "Claude Code"], ["chat", "Claude chat app"]];
 function showMcp(st) {
   // Browser preview: pretend both are installed, Claude added.
   st = st || { claude: true, codex: false, chat: false, paste: "When you need my input or a decision, ask me with the notchy ask_user tool (it pops up on my screen). Between steps, call notchy read_messages to see if I sent you guidance." };

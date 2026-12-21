@@ -1,6 +1,39 @@
 # Handoff
 
-_Last updated 2026-12-21 (branch `claude/codex-connect`, based on main; NOT merged)_
+_Last updated 2026-12-21 (branch `claude/codex-mcp-baseline`, based on main; NOT merged)_
+
+## Codex "Basic" level with no terminal (2026-12-21, branch `claude/codex-mcp-baseline`, NOT merged)
+Goal: Codex shows live status even if the user never approves hooks in a terminal. Claude's flow unchanged.
+- Source check (openai/codex `codex-rs/codex-home/src/instructions/mod.rs`): CLI AND app-server
+  (desktop app / IDE) read `$CODEX_HOME/AGENTS.override.md` if it has text, else `AGENTS.md`, as global
+  instructions. Confirmed with real Codex 0.179: `codex debug prompt-input` shows our block.
+- Codex switch (Settings → Agents → AI agents) now also adds: `[mcp_servers.notchy]` in config.toml
+  (no trust step needed) + a short block between `<!-- notchy:start -->`/`<!-- notchy:end -->` in the
+  global AGENTS.md (or the override file when that has the user's text). Off / `--unhook-all` remove
+  both; a file that held only our block is deleted. User text stays byte for byte (`mcp_codex_agents_md_block`).
+  Startup adds them too when the switch is on (existing users get Basic after updating).
+  The separate "Codex" row in the MCP list is gone (the switch owns it); Claude + chat app rows stay.
+- MCP: INSTRUCTIONS + post_status/ask_user descriptions ask for post_status at start, each major
+  step, and `done: true` + summary at the end. New `done` arg → card "Done" + answer (like Stop).
+  MCP-only cards are `Codex:mcp:<folder>` (one per project) and get the folder name. An MCP-only card
+  silent 10 min counts as finished (`MCP_QUIET_MS`, applied on the next agents event).
+- Settings → Codex: "Basic: live status ✓ (no terminal needed)" + "Full: Allow/Deny + every step:
+  needs a one-time approval in Codex (n of 6 done)" + "Approve in Codex" button → "Full ✓ …" when
+  trusted. No warning colour when only Basic works. Picture `design/codex-levels.png`.
+- Checks here: cargo test --lib 82 pass (new `reply_post_status_mcp_only_card`,
+  `mcp_codex_agents_md_block`); Windows cargo check + clippy clean; themes/motion/agents/seek.py pass;
+  38 demos + Settings × 3 themes: no JS errors. Manual helper: `CODEX_HOME=dir cargo test --lib
+  mcp_codex_setup_for_real -- --ignored` (NOTCHY_OFF=1 removes).
+  NOT verified: Codex model actually calling post_status by itself (no OpenAI login here,
+  api.openai.com blocked). Owner must test.
+- Owner test (Windows): update Notchy, start it once. Settings → Agents → Codex shows "Basic ✓".
+  Open `%USERPROFILE%\.codex\AGENTS.md`: the notchy block is at the end, your text untouched.
+  Codex desktop app → NEW chat → ask for a small task → Agents tab shows a Codex card with the
+  folder name, steps, then "Done" + summary. Switch Codex off → the block and MCP entry are gone.
+- Open items: a rival notch app also uses port 47821 → moving Notchy's port is a future task
+  (hooks, MCP URLs, curl commands all carry it via PORT_MARK). With hooks trusted too, Codex may
+  post steps both ways (hook steps + post_status lines on the same card): fine, watch for noise.
+
 
 ## Codex one-click approve (2026-12-21, branch `claude/codex-connect`, NOT merged)
 Problem: Codex skips Notchy's hooks until approved once in Codex's own review screen.

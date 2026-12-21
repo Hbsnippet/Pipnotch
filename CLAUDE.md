@@ -55,6 +55,8 @@ black pill is drawn and clickable.
 - `codex_hooks.rs`: adds Codex CLI hooks to `~/.codex/hooks.json` (curl commands → `/codex/permission`,
   `/codex/stop` on the same server). Codex asks the user once to trust new hooks;
   `codex_setup.rs` = Settings button "Approve in Codex" (opens / downloads the official Codex CLI).
+  "Basic" level (no terminal): the Codex switch also adds the MCP server + a marked block in
+  `~/.codex/AGENTS.md` asking Codex to call post_status (mcp.rs `md_edit`); "Full" = trusted hooks.
 - `antigravity_hooks.rs`: adds a "notchy" entry to Antigravity's `~/.gemini/config/hooks.json`
   (PreToolUse on `run_command` + Stop). The hook runs Notchy's own exe (`notchy.exe --agy-hook
   pretool|stop`, handled in main.rs before the app starts) because Antigravity BLOCKS a tool when
