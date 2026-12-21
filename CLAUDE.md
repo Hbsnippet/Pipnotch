@@ -83,6 +83,14 @@ black pill is drawn and clickable.
   PreToolUse, PostToolUse, SessionEnd → `/event`, empty reply) + the existing permission/notify/stop
   routes (Codex/Antigravity too) update an in-memory session map; emits `agents`, command
   `agents_list`. `renderAgents` in main.js. `cargo test agents`.
+- `reply.rs`: two-way Agents card (reply box under the card). Held Stop hook → {"decision":"block",
+  "reason": text} (Claude + Codex; only while you type, or Settings `agent_reply_wait`); typed while
+  busy → queued → Claude PostToolUse `additionalContext` / Stop / `read_messages`. Commands
+  `agent_send`, `agent_answer`, `agent_drafting`. `cargo test reply`.
+- `mcp.rs`: Notchy MCP server at `127.0.0.1:47821/mcp` (plain JSON POST): `ask_user`, `post_status`,
+  `read_messages`. Settings → Agents adds/removes it in `~/.claude.json` (with "timeout": 300000,
+  Claude's default is 60 s) and `~/.codex/config.toml`; uninstaller removes it. `cargo test mcp`;
+  real-client check: `cargo test --lib mcp_serve_for_real -- --ignored` + `claude mcp list`.
 - `usage.rs`: AI usage tab (`usage_read`): reads Claude Code/Codex/OpenCode log files. `cargo test usage`.
 - `hotkeys.rs`: global keyboard shortcuts (tauri-plugin-global-shortcut), `Settings.shortcuts`
   action → keys; emits `hotkey`, handled at "Keyboard shortcuts" in main.js.
@@ -97,7 +105,7 @@ black pill is drawn and clickable.
 - Linux run (headless): needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`,
   then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
   `curl http://127.0.0.1:47821/health`.
-- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|counting-both|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|agents|agents-empty|approval-agy`
+- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|counting-both|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|agents|agents-empty|agents-reply|agents-held|approval-agy`
   in Playwright/Chromium and screenshot it. Add `&theme=frost|champagne|sorbet` (default sorbet) for a theme.
 - Colours: only from variables. `src/theme.css` = shared defaults/helpers + bundled fonts; one file
   per theme in `src/themes/` (sorbet = default, frost, champagne), list in `src/themes/index.js`,

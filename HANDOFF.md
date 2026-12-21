@@ -1,6 +1,45 @@
 # Handoff
 
-_Last updated 2026-12-21 (owner approved: browser-login, pill-no-bolt, smoothness merged to main)_
+_Last updated 2026-12-21 (agents-reply built on branch `claude/agents-reply`, NOT merged)_
+
+## Reply from the notch: two-way Agents card (2026-12-21, branch `claude/agents-reply`, NOT merged)
+- Owner's goal: act from the notch (reply, answer questions, steer) without the terminal.
+- UI: reply box under the live card (text field + round Send, Enter sends, Esc leaves). Uses the
+  existing `startTyping`/`set_typing` trick, so the notch takes the keyboard only while you're in
+  the box. Ask cards: "CLAUDE ASKS · 1:37" + question + up to 4 answer chips. Held turns: countdown
+  in the box. Agents height 206 → 242 (SIZES + styles.css + tests/motion.py).
+- `reply.rs` (new): where a message goes: open `ask_user` question → its answer; held Stop → Claude/
+  Codex continue with it ({"decision":"block","reason":…}); busy → queued, handed over at Claude's
+  next PostToolUse (`additionalContext`), at Stop, or via `read_messages`; finished → "Too late".
+  Stop is held ONLY while you type in that session's box (up to 60 s) or if Settings → Agents →
+  "Wait for a reply" (Off default / 15 / 30 / 60 s). Leaving the box empty lets it stop at once.
+  Antigravity: its Stop can only say "stop" → box says "Reply in Antigravity".
+- `mcp.rs` (new): MCP server on the same port, `/mcp` (JSON POST; GET 405). Tools `ask_user`
+  (waits 110 s, then "no answer yet"), `post_status`, `read_messages`. Settings → Agents page:
+  "Add Notchy" for Claude Code (writes `~/.claude.json` mcpServers.notchy with "timeout": 300000)
+  and Codex (`[mcp_servers.notchy]` in `~/.codex/config.toml`, tool_timeout_sec 300), plus a
+  "Tell your agent" line with Copy. Uninstaller (`--agy-unhook`) removes both.
+- Hook time limits: Claude + Codex Stop 5 s → 90 s (`STOP_TIMEOUT`); existing installs are
+  upgraded (Claude: number only; Codex: our entry replaced → Codex asks to trust it once again).
+- Owner's bug fixes (agents.rs): prompt showed "<system-reminder>" → `clean_prompt` drops leading
+  <tag>…</tag> blocks (slash command → "/review"; nothing left → keeps the old prompt). Rows named
+  "Claude": folder from worktree paths (`.claude/worktrees/x`, `.claude-worktrees/repo/x`), other
+  payload fields; no folder → the row is named after the first words of the prompt. Last
+  SessionStart/UserPromptSubmit field names + cwd go to `%TEMP%\notchy-agents-debug.json`
+  (no prompt text): if a row still says just "Claude", ask the owner for that file.
+- Verified here: `cargo test --release` 57 pass (new: reply_* 7, mcp_* 5, agents prompt/folder,
+  hook upgrades); Windows `cargo check` + clippy 0 warnings; themes.py + motion.py pass; demos
+  `agents-reply`, `agents-held`, `agents`, `agents-empty` × 3 themes, no JS errors
+  (`design/agents-reply-*.png`, `design/agents-held.png`, `design/settings-agents.png`).
+  REAL Claude Code 2.1.353 against the real handler code (`mcp_serve_for_real`): `claude mcp list`
+  → "√ Connected"; post_status → "Shown."; ask_user answered after 70 s → "The user answered: Yes"
+  (needs the 300 s timeout: without it Claude cuts the call at 60 s, seen and fixed); Stop http
+  hook held, reply sent after 3 s → Claude continued with the text, the next stop went through.
+- NOT verified (owner's Windows PC): typing focus in the box and giving focus back; Codex (not
+  installed here: Stop block is confirmed in Codex's source, MCP over HTTP not run); Settings
+  buttons writing the real files; uninstaller removing them.
+- Next ideas: Codex PreToolUse/PostToolUse hooks (live steps + mid-task steering for Codex);
+  reply from the small "Finished" pill.
 
 ## Merged to main (2026-12-21, second batch, owner said "approve all three")
 - browser-login (Claude/Codex Connect via `claude auth login` / `codex login` in the normal
@@ -8,7 +47,7 @@ _Last updated 2026-12-21 (owner approved: browser-login, pill-no-bolt, smoothnes
   tests, 25 demos × 3 themes no errors, Windows cargo check.
 - Owner to test on Windows: Reconnect → browser → Google → LIVE (Claude and Codex); no bolt in
   the small pill; Agents spinner smooth.
-- NEXT idea: reply from the notch in the Agents card (see earlier notes). Fresh session.
+- NEXT idea: reply from the notch in the Agents card: BUILT on `claude/agents-reply` (top).
 
 ## Browser sign-in for Claude + Codex (2026-12-20, branch `claude/browser-login`, NOT merged)
 - Owner's problem: Claude "Reconnect" opened Notchy's own window (typing email + code; Google
