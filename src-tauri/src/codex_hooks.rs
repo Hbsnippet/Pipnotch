@@ -5,6 +5,8 @@
 // to Notchy, and prints Notchy's reply (stdout) back to Codex:
 //   PermissionRequest -> 127.0.0.1:47821/codex/permission  (waits for Allow/Deny in the notch)
 //   Stop              -> 127.0.0.1:47821/codex/stop        ("Codex · Finished" pop-up)
+//   SessionStart, UserPromptSubmit, PreToolUse, PostToolUse -> /codex/event (live Agents tab:
+//                        prompt, current step; answered at once, never blocks or decides)
 // File: %USERPROFILE%\.codex\hooks.json (or $CODEX_HOME\hooks.json).
 //
 // If Notchy isn't running, curl fails, and Codex treats a failed hook as "no answer":
@@ -22,9 +24,15 @@ use std::path::{Path, PathBuf};
 use crate::claude_hooks::{curl_command, has_our_hook, load_json, save_json};
 
 /// (event, Notchy path, timeout seconds). 600 s = how long an approval may wait.
-const HOOKS: [(&str, &str, u32); 2] = [
+/// Without the four /codex/event ones the Agents tab only learned about Codex when it asked
+/// for permission or finished (nothing at all with "Approve for me" on).
+const HOOKS: [(&str, &str, u32); 6] = [
     ("PermissionRequest", "/codex/permission", 600),
     ("Stop", "/codex/stop", crate::claude_hooks::STOP_TIMEOUT), // may wait for your reply (reply.rs)
+    ("SessionStart", "/codex/event", 5),
+    ("UserPromptSubmit", "/codex/event", 5),
+    ("PreToolUse", "/codex/event", 5),
+    ("PostToolUse", "/codex/event", 5),
 ];
 
 /// Run at app start (on its own thread). Only if Codex is installed (its folder exists):
@@ -148,6 +156,12 @@ mod tests {
         let p = &v["hooks"]["PermissionRequest"][0]["hooks"][0];
         assert!(p["commandWindows"].as_str().unwrap().starts_with("curl.exe "));
         assert!(p["command"].as_str().unwrap().ends_with("/codex/permission"));
+        // live Agents feed: quick, non-blocking
+        for ev in ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse"] {
+            let h = &v["hooks"][ev][0]["hooks"][0];
+            assert!(h["command"].as_str().unwrap().ends_with("/codex/event"), "{ev}");
+            assert_eq!(h["timeout"], 10);
+        }
         let backup = std::fs::read_to_string(f.with_extension("json.notchy-backup")).unwrap();
         assert_eq!(backup, original);
     }

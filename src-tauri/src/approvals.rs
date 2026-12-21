@@ -163,6 +163,14 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
         // permission (PreToolUse comes through here too). Empty body = "no opinion". The one
         // exception: after a tool (PostToolUse), hand over what you typed in the notch while
         // it worked, as extra context (reply.rs). Still instant.
+        // Codex's live Agents feed (codex_hooks.rs). Instant, empty answer = no opinion.
+        (true, "/codex/event") => {
+            let event = input["hook_event_name"].as_str().unwrap_or("");
+            if let Some(key) = session_key("Codex", &input) {
+                crate::agents::update(&app, &key, "Codex", event, &input);
+            }
+            None
+        }
         (true, "/event") => {
             let event = input["hook_event_name"].as_str().unwrap_or("");
             if matches!(event, "SessionStart" | "UserPromptSubmit") {
@@ -496,6 +504,11 @@ pub(crate) fn summarize(input: &Value) -> String {
     };
     let line = match tool {
         "Bash" | "PowerShell" => format!("Run: {}", s("command")),
+        // Codex's own shell tool names; its command may be a list ["bash", "-lc", "cargo test"].
+        "shell" | "exec_command" | "local_shell" | "container.exec" => format!("Run: {}", match &ti["command"] {
+            Value::Array(a) => a.iter().rev().find_map(Value::as_str).unwrap_or("").to_string(),
+            _ => [s("command"), s("cmd")].into_iter().find(|c| !c.is_empty()).unwrap_or_default(),
+        }),
         // Codex file edits: tool_input.command is the whole patch; show the first file.
         "apply_patch" => patch_file(&s("command")),
         "Write" => format!("Create {}", file("file_path")),
@@ -583,5 +596,13 @@ mod tests {
         assert!(!tools.contains(&"Bash"));
         assert_eq!(edits_answer("Codex"), json!({ "behavior": "allow" }));
         assert_eq!(serde_json::from_str::<Decision>("\"edits\"").unwrap(), Decision::Edits);
+    }
+
+    #[test]
+    fn approvals_codex_shell_summary() {
+        let run = |ti: Value| summarize(&json!({ "tool_name": "shell", "tool_input": ti }));
+        assert_eq!(run(json!({ "command": ["bash", "-lc", "cargo test"] })), "Run: cargo test");
+        assert_eq!(run(json!({ "cmd": "npm run build" })), "Run: npm run build");
+        assert_eq!(summarize(&json!({ "tool_name": "exec_command", "tool_input": { "command": "dir" } })), "Run: dir");
     }
 }
