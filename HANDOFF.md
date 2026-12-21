@@ -1,6 +1,13 @@
 # Handoff
 
-_Last updated 2026-12-21 (media-seek built on its branch, waiting for the owner's Windows test + "approve")_
+_Last updated 2026-12-21 (owner approved: media-seek merged to main)_
+
+## Merged to main (2026-12-21, "approve seek merge")
+- claude/media-seek: drag/click the song bar to jump (Media tab + Home card). Checked on merged
+  main: seek/themes/motion tests, 61 Rust tests, all demos × 3 themes no errors, Windows check.
+- Owner to test on Windows: YouTube in Chrome/Edge, Spotify, letting go outside the notch.
+- Known: tests/clip.py fails (expects 14 tab buttons, finds 10) since the tab changes; the app
+  is fine, the test needs updating. Open: Agents "Open" button.
 
 ## Merged to main (2026-12-21, "approve agents merge")
 - claude/agents-reply: reply box + held Stop, MCP server (ask_user, post_status, read_messages,
