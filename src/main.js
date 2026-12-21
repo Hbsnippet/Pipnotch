@@ -263,7 +263,9 @@ function render() {
   if (SIZES[m][1] < 100) $(".ctx").classList.remove("show"); // no room for the menu
   if (state.alert) {
     const icon = state.alert.icon || "✳";
-    $(".alert-text").innerHTML = `<b>${icon}</b>${escapeHtml(state.alert.text)}`;
+    // lead (project) shrinks first, so "asks a question" stays readable (styles.css).
+    const lead = state.alert.lead ? `<span class="al-lead">${escapeHtml(state.alert.lead)}</span><span class="al-sep">·</span>` : "";
+    $(".alert-text").innerHTML = `<b>${icon}</b>${lead}<span class="al-msg">${escapeHtml(state.alert.text)}</span>`;
   }
 }
 
@@ -746,11 +748,22 @@ document.querySelectorAll("[data-decision]").forEach((btn) =>
   })
 );
 
+// Claude's own notification texts are long ("Claude needs your permission to use
+// AskUserQuestion"): say it short, the pill already names the agent. Anything else as is
+// (CSS cuts it to one line with "…" anyway).
+function alertWords(msg) {
+  const m = String(msg || "");
+  const tool = /needs your permission to use\s+(.+)$/i.exec(m)?.[1]?.trim();
+  if (tool) return tool === "AskUserQuestion" ? "asks a question" : tool === "Bash" ? "wants to run a command" : `wants to use ${tool}`;
+  if (/waiting for your input|needs your (attention|input)/i.test(m)) return "waiting for you";
+  if (/^has a question/i.test(m)) return "asks a question";
+  return m;
+}
 // "Claude finished" / "Claude needs you" pops up for a few seconds.
 listen("claude-alert", (a) => {
   if (!state.settings.claude_alerts) return;
-  const text = a.kind === "done" ? `${a.project} · Finished` : `${a.project} · ${a.message}`;
-  state.alert = { text, until: Date.now() + 5000 };
+  const text = a.kind === "done" ? "Finished" : alertWords(a.message);
+  state.alert = { lead: a.project, text, until: Date.now() + 5000 };
   if (a.kind === "done") companion.hop();
   render();
 });
@@ -2390,6 +2403,9 @@ if (!tauri && demo) {
     };
   }
   if (demo === "alert") state.alert = { text: "api-server · Finished", until: Date.now() + 9e9 };
+  // alert-long: a very long project + Claude's long wording → one line, ends in "…".
+  if (demo === "alert-long") state.alert = { until: Date.now() + 9e9, lead: "Claude · my-really-long-project-folder-name-2026",
+    text: alertWords("Claude needs your permission to use AskUserQuestion") };
   if (demo === "approval") {
     state.approvals.push({
       id: 1, project: "api-server", tool: "Bash",

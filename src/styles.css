@@ -200,6 +200,15 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   transform: scaleY(0.25); transition: background 0.6s;
 }
 .alert-text { display: none; font-weight: 500; }
+/* Always ONE line inside the pill: long project / tool names end in "…" (owner's bug: the
+   text wrapped and spilled out under the pill). */
+.compact[data-mode="alert"] { min-width: 0; padding: 0 14px; }
+.compact[data-mode="alert"] .alert-text { min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.compact[data-mode="alert"] .alert-text:has(.al-lead) { display: flex; align-items: center; }
+.al-lead { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.al-sep { flex: none; margin: 0 5px; }
+.al-msg { flex: 0 1 auto; min-width: 0; max-width: 75%; overflow: hidden; text-overflow: ellipsis; }
+.alert-text:has(.al-lead) .al-msg { flex: none; }
 
 .compact[data-mode="playing"] { justify-content: space-between; padding: 0 9px 0 5px; }
 .compact[data-mode="playing"] .mini-art,
