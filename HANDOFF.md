@@ -37,6 +37,21 @@ Owner's bug (Claude desktop Code tab, local): Claude's built-in AskUserQuestion 
   Unknown: whether the desktop app's own dialog also closes when the notch answers (the
   terminal's did). Tell me if it stays.
 
+## Codex live status (2026-12-21, branch `claude/agents-desktop`, NOT merged yet)
+- Owner's test: Codex desktop app working ("Approve for me" on) → Agents tab "No agents
+  running". Cause: Notchy only had Codex PermissionRequest + Stop hooks, so a working Codex sent
+  nothing (and with Approve-for-me it never asks).
+- Fix: codex_hooks.rs adds SessionStart, UserPromptSubmit, PreToolUse, PostToolUse → curl →
+  `/codex/event` (approvals.rs, answered at once, never decides). `summarize` knows Codex shell
+  tool names (shell / exec_command / local_shell, command as a list). Tests: 69 pass, clippy 0.
+- Owner must: restart Notchy (writes the new hooks), then in Codex TRUST the changed hooks once
+  (Codex won't run new/changed hooks until trusted; if the app never asks, run `codex` once in a
+  terminal → hooks review). Only LOCAL Codex chats can be seen: a chat running in Codex's cloud
+  environment ("Edit environment" button in the owner's screenshot) runs on OpenAI's machines,
+  where no hook on the PC can see it.
+- Not verified: Codex isn't installed here; exact Codex hook field names for prompt/tool come
+  from its source (same as Claude's).
+
 ## Merged to main (2026-12-21, "merge agents-desktop to main")
 - claude/agents-desktop (section below): reply after a finished Claude turn (wake hook), ✕ +
   chips, markdown answers, Claude chat app MCP bridge, "All edits". main had no new commits, so
