@@ -30,7 +30,7 @@ const SIZES = {
   clip: [530, 244], quick: [460, 232], capture: [460, 164],
   phone: [460, 196],
   usage: [460, 200],
-  agents: [460, 158], // 206 tall while sessions exist (list + live card), see render()
+  agents: [460, 158], // 242 tall while sessions exist (list + live card + reply box), see render()
   counting: [170, 24],
   approval: [480, 124],
 };
@@ -209,7 +209,7 @@ function render() {
   SIZES.usage[1] = setup ? (setup.length > 1 ? 200 : 158)
     : found ? Math.min(200, 64 + 46 * found) : 200;
   // Agents tab: list + live card need a fixed 206 px; the empty message fits in 158.
-  SIZES.agents[1] = agentRows().length ? 206 : 158;
+  SIZES.agents[1] = agentRows().length ? 242 : 158;
   // Media tab grows a little when the song has lyrics (two lines under the player).
   const hasLyrics = !!(lyr.lines?.length && state.settings.lyrics !== false && music()?.duration_ms > 0);
   SIZES.playing[0] = hasLyrics ? LYRIC_WIDTH : 200;
@@ -1616,7 +1616,10 @@ function escapeHtml(s) {
 // `agents` event whenever a hook arrives; nothing here polls. The only timer is a 1 s
 // tick for the "elapsed" clocks, and it runs only while the tab is open AND an agent
 // is working, so idle CPU stays ~0.
-const agents = { list: [], tick: 0, key: "", sel: "" }; // sel = session shown in the big card
+const agents = { list: [], tick: 0, key: "", sel: "", drafts: {}, shown: "", hint: null };
+// sel = session shown in the big card. drafts = what you typed per session (the box is shared).
+// shown = the session the reply box is showing now. hint = short note after Send {text, until}.
+const replyBox = { form: $(".ag-reply"), input: $(".ag-input"), hint: $(".ag-hint"), send: $(".ag-send") }; // reply box (below)
 const AGENT_DONE_TTL = 10 * 60 * 1000; // same as DONE_TTL_MS in agents.rs
 // Rows worth showing: Rust drops old sessions only when the next event comes, so hide
 // "done"/"idle" ones older than 10 min here too.
@@ -1635,15 +1638,23 @@ function agentElapsed(a) {
 }
 const AGENT_LABEL = { working: "Working", waiting: "Needs you", done: "Done", idle: "Ready" };
 
+// "0:42" left until `until` (unix ms), "" when over.
+function agentLeft(until) {
+  const s = Math.ceil((until - Date.now()) / 1000);
+  return s > 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "";
+}
+const agentHeld = (a) => a && a.hold_until > Date.now();
+
 function renderAgents(m) {
   const showing = m === "agents";
   const rows = agentRows();
   const live = rows.some((a) => a.state === "working" || a.state === "waiting");
   // Small dot on the tab icon while something runs, so you notice from other tabs.
   $(".tabs [data-tab='agents']").classList.toggle("live", live);
-  // The elapsed ticker: on only while it's needed.
-  if (showing && live && !agents.tick) agents.tick = setInterval(render, 1000);
-  if ((!showing || !live) && agents.tick) { clearInterval(agents.tick); agents.tick = 0; }
+  // The 1 s ticker (elapsed clocks, reply countdowns): on only while it's needed.
+  const ticking = live || rows.some(agentHeld) || (agents.hint && agents.hint.until > Date.now());
+  if (showing && ticking && !agents.tick) agents.tick = setInterval(render, 1000);
+  if ((!showing || !ticking) && agents.tick) { clearInterval(agents.tick); agents.tick = 0; }
   if (!showing) return;
   // Which session the right card shows: the one you clicked, else the first that needs you,
   // else the first working one, else the newest.
@@ -1653,10 +1664,11 @@ function renderAgents(m) {
   // running time is NOT in the key: rebuilding every second restarted the spinner and the
   // pulsing dots (a visible hitch), so the 1 s tick only rewrites the time text below.
   const key = JSON.stringify([sel?.key, rows.map((a) => [a.key, a.state, a.step, a.steps, a.prompt, a.folder,
-    a.added, a.removed, a.until])]);
+    a.added, a.removed, a.until, a.ask?.id, agentHeld(a)])]);
+  renderReplyBox(sel);
   if (key === agents.key) {
     const el = $(".ag-elapsed");
-    if (el && sel && sel.state !== "idle") el.textContent = agentElapsed(sel);
+    if (el && sel && sel.state !== "idle") el.textContent = sel.ask ? agentLeft(sel.ask.until) : agentElapsed(sel);
     return;
   }
   agents.key = key;
@@ -1672,7 +1684,7 @@ function renderAgents(m) {
   // Left: one small card per session (click to show it on the right).
   $(".ag-list").innerHTML = rows.map((a) => `<button class="ag-item${a === sel ? " on" : ""}"
       data-key="${escapeHtml(a.key)}" data-state="${a.state}" title="${escapeHtml(a.agent + " · " + (a.prompt || a.folder))}">
-      <b>${escapeHtml(a.folder || a.agent)}</b>
+      <b>${escapeHtml(agentName(a))}</b>
       <span><span class="ag-dot"></span>${escapeHtml(a.agent)} · ${(AGENT_LABEL[a.state] || "").toLowerCase()}</span>
     </button>`).join("");
   // Right: the live card. Earlier steps are ticked off, the current one spins (or asks).
@@ -1682,7 +1694,18 @@ function renderAgents(m) {
   const nowIcon = { working: `<span class="ag-spin"></span>`, waiting: `<span class="ag-ask">!</span>`,
     done: `<span class="ag-ok"></span>`, idle: `<span class="ag-dot"></span>` }[a.state] || "";
   const nowText = a.state === "waiting" ? `Needs you: ${a.step}` : a.step;
-  $(".ag-detail").innerHTML = `<div class="ag-card" data-state="${a.state}">
+  // It asked you something (Notchy's ask_user tool): the question + quick answers.
+  if (a.ask) {
+    $(".ag-detail").innerHTML = `<div class="ag-card" data-state="waiting" data-ask>
+        <div class="ag-top"><div class="ag-head">
+          <div class="ag-label">${escapeHtml(a.agent)} asks · <span class="ag-elapsed">${agentLeft(a.ask.until)}</span></div>
+          <div class="ag-prompt">${escapeHtml(a.ask.question)}</div>
+        </div></div>
+        <div class="ag-opts">${a.ask.options.map((o) => `<button class="ag-opt" data-id="${a.ask.id}" title="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join("")}</div>
+      </div>`;
+    return;
+  }
+  $(".ag-detail").innerHTML = `<div class="ag-card" data-state="${a.state}"${agentHeld(a) ? " data-held" : ""}>
       <div class="ag-top">
         <div class="ag-head">
           <div class="ag-label">${escapeHtml(a.agent)}${time}</div>
@@ -1701,6 +1724,95 @@ $(".ag-list").addEventListener("click", (e) => {
   if (!item) return;
   agents.sel = item.dataset.key;
   render();
+});
+
+// Row name: the folder, else the first words of your prompt (desktop-app chats have no
+// project folder), else just the agent.
+function agentName(a) {
+  if (a.folder) return a.folder;
+  const words = (a.prompt || "").split(/\s+/).filter(Boolean).slice(0, 4).join(" ");
+  return words || a.agent;
+}
+
+// ---------- Reply from the notch (src-tauri/src/reply.rs) ----------
+// One box under the card, for the chosen session. Where your text goes:
+// - it asked you (ask_user card): your answer;
+// - its finished turn is held open (countdown): it keeps going with your text;
+// - it's working: queued, it gets it at its next step (or when it stops);
+// - it already finished: too late (box off), unless Settings → Agents → "Wait for a reply".
+// Typing makes the notch take the keyboard only while the box is used (startTyping), and
+// tells Rust you're drafting, so a turn ending right then waits up to 60 s for your Send.
+function replyMode(a) {
+  if (!a) return "off";
+  if (a.agent === "Antigravity") return "agy";
+  if (a.ask) return "ask";
+  if (agentHeld(a)) return "held";
+  if (a.state === "working" || a.state === "waiting") return "busy";
+  return "late";
+}
+function renderReplyBox(a) {
+  const { form, input, hint, send } = replyBox;
+  const key = a?.key || "";
+  if (key !== agents.shown) {
+    // Other session chosen: keep each one's draft.
+    if (agents.shown) agents.drafts[agents.shown] = input.value;
+    input.value = agents.drafts[key] || "";
+    agents.shown = key;
+  }
+  const mode = replyMode(a);
+  const who = a?.agent || "the agent";
+  input.placeholder = {
+    ask: "Type your answer…", held: `Reply to keep ${who} going…`, busy: `Message ${who}…`,
+    agy: "Reply in Antigravity", late: `${who} finished · reply in its window`, off: "",
+  }[mode];
+  const off = mode === "agy" || mode === "late" || mode === "off";
+  input.disabled = off && !input.value;
+  send.disabled = off || !input.value.trim();
+  form.classList.toggle("live", mode === "held" || mode === "ask");
+  const note = agents.hint && agents.hint.until > Date.now() ? agents.hint.text : "";
+  hint.textContent = note
+    || (mode === "held" ? agentLeft(a.hold_until)
+    : mode === "busy" && a.queued?.length ? `${a.queued.length} to send`
+    : "");
+}
+function replyFlash(text) {
+  agents.hint = { text, until: Date.now() + 2500 };
+  render();
+}
+replyBox.input.addEventListener("pointerdown", () => {
+  startTyping(replyBox.input);
+  if (agents.shown) invoke("agent_drafting", { key: agents.shown, on: true });
+});
+replyBox.input.addEventListener("input", () => {
+  agents.drafts[agents.shown] = replyBox.input.value;
+  replyBox.send.disabled = !replyBox.input.value.trim() || ["agy", "late", "off"].includes(replyMode(agents.list.find((a) => a.key === agents.shown)));
+});
+replyBox.input.addEventListener("keydown", (e) => { if (e.key === "Escape") replyBox.input.blur(); });
+replyBox.input.addEventListener("blur", () => {
+  stopTyping();
+  // Left empty = not replying: a turn held for you can stop now. With text we keep the
+  // hold (you may come back to press Send); it still ends by itself after 60 s.
+  if (agents.shown && !replyBox.input.value.trim()) invoke("agent_drafting", { key: agents.shown, on: false });
+});
+// Pressing Send must not take the focus away first (that would end a held turn).
+replyBox.send.addEventListener("pointerdown", (e) => e.preventDefault());
+replyBox.form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const key = agents.shown, text = replyBox.input.value.trim();
+  if (!key || !text) return;
+  const sent = tauri ? await invoke("agent_send", { key, text }) : "queued";
+  if (sent === "late") { replyFlash("Too late"); return; }
+  replyBox.input.value = "";
+  agents.drafts[key] = "";
+  invoke("agent_drafting", { key, on: false });
+  replyFlash({ sent: "Sent", answered: "Answered", queued: "Next step" }[sent] || "Sent");
+});
+// Quick answers on an ask_user card.
+$(".ag-detail").addEventListener("click", (e) => {
+  const b = e.target.closest(".ag-opt");
+  if (!b) return;
+  invoke("agent_answer", { id: Number(b.dataset.id), text: b.textContent });
+  replyFlash("Answered");
 });
 
 // Open src/index.html in a normal browser with ?demo=<state> (list in CLAUDE.md, Home ones
@@ -1801,6 +1913,22 @@ if (!tauri && demo) {
       { id: "opencode", name: "OpenCode", found: true, block_tokens: 0, week_tokens: 6.5e5, week_cost: 1.84, last_active: now - 90000,
         meters: [{ label: "5h", kind: "time", tokens: 0 }, { label: "week", pct: 40, real: false, tokens: 6.5e5 }] },
     ] };
+  }
+  if (demo === "agents-reply" || demo === "agents-held") {
+    const t = Date.now();
+    const base = { steps: [], until: 0, updated: t, added: 0, removed: 0, queued: [], hold_until: 0, ask: null };
+    agents.list = [
+      { ...base, key: "Claude:1", agent: "Claude", folder: "notchy", prompt: "Add a reply box to the Agents card",
+        step: "Thinking…", state: "waiting", since: t - 312000, added: 86, removed: 12,
+        ask: { id: 1, question: "Should the reply box also show on the small pill when a turn finishes?",
+          options: ["Yes, show it", "No, tab only", "Ask me later"], until: t + 97000 } },
+      { ...base, key: "Codex:2", agent: "Codex", folder: "api-server", prompt: "Make the login tests pass",
+        step: "Finished", steps: ["Edit auth.rs", "Run: cargo test"], state: "done", since: t - 200000, until: t - 3000,
+        hold_until: t + 42000, added: 18, removed: 4 },
+      { ...base, key: "Claude:3", agent: "Claude", folder: "", prompt: "Summarise yesterday's meeting notes", step: "Read notes.md",
+        state: "working", since: t - 41000, queued: ["Keep it under 10 lines"] },
+    ];
+    if (demo === "agents-held") { agents.sel = "Codex:2"; agents.drafts["Codex:2"] = "Now add a test for the expired token"; }
   }
   if (demo === "agents") {
     const t = Date.now();

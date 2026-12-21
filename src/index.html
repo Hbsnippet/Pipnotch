@@ -225,6 +225,13 @@
     <div class="view agents">
       <div class="ag-list"></div>
       <div class="ag-detail"></div>
+      <!-- Reply box: talk back to the chosen agent (src-tauri/src/reply.rs). Static (not
+           rebuilt by renderAgents) so what you type survives live updates. -->
+      <form class="ag-reply" autocomplete="off">
+        <input class="ag-input" maxlength="2000" spellcheck="false" aria-label="Reply to the agent" />
+        <span class="ag-hint" aria-live="polite"></span>
+        <button class="ag-send" type="submit" aria-label="Send" data-tip="Send (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      </form>
     </div>
 
     <!-- Expanded on hover: "Convert" tab (PDF + picture tools). Drop files on

@@ -171,6 +171,39 @@ function showAll() {
   showHotkeys();
 }
 
+// ---------- Agents: add Notchy's MCP tools to Claude Code / Codex (mcp.rs) ----------
+const MCP_AGENTS = [["claude", "Claude Code"], ["codex", "Codex"]];
+function showMcp(st) {
+  // Browser preview: pretend both are installed, Claude added.
+  st = st || { claude: true, codex: false, paste: "When you need my input or a decision, ask me with the notchy ask_user tool (it pops up on my screen). Between steps, call notchy read_messages to see if I sent you guidance." };
+  document.getElementById("mcp-paste").textContent = st.paste;
+  document.getElementById("mcp-rows").innerHTML = MCP_AGENTS.map(([id, name]) => {
+    const on = st[id];
+    const sub = on == null ? "Not found on this PC" : on ? "Added. New sessions can ask you in the notch." : "Not added yet";
+    const btn = on == null ? "" : `<button class="ghost" data-mcp="${id}" data-on="${on ? 0 : 1}">${on ? "Remove" : "Add Notchy"}</button>`;
+    return `<div class="row static"><span><b>${name}</b><small>${sub}</small></span>${btn}</div>`;
+  }).join("");
+}
+document.getElementById("mcp-rows").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-mcp]");
+  if (!b) return;
+  b.disabled = true;
+  b.textContent = "…";
+  try {
+    showMcp(await invoke("mcp_set", { who: b.dataset.mcp, on: b.dataset.on === "1" }));
+  } catch (err) {
+    b.disabled = false;
+    b.textContent = "Try again";
+    b.title = String(err);
+  }
+});
+document.getElementById("mcp-copy").addEventListener("click", (e) => {
+  navigator.clipboard?.writeText(document.getElementById("mcp-paste").textContent);
+  e.target.textContent = "Copied";
+  setTimeout(() => (e.target.textContent = "Copy"), 1400);
+});
+invoke("mcp_status").then(showMcp);
+
 // ---------- Sidebar pages ----------
 const nav = document.getElementById("nav");
 function openPage(id) {

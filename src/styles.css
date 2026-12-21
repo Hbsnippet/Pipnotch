@@ -659,10 +659,12 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 /* ---------- Agents tab (renderAgents in main.js) ----------
    Design "B" (design/samples/agents-b.png): sessions on the left, the chosen one's live card
    on the right. Colours only from tokens; Sorbet paints .ag-card pastel (themes/sorbet.css). */
-.view.agents { padding: 42px 14px 10px; display: grid; grid-template-columns: 138px 1fr; gap: 8px; }
-.view.agents.empty { grid-template-columns: 1fr; }
-.view.agents.empty .ag-list { display: none; }
-.ag-list { display: flex; flex-direction: column; gap: 6px; max-height: 152px; overflow-y: auto; scrollbar-width: none; }
+/* 42 top + 152 card + 8 gap + 30 reply + 10 bottom = 242 = SIZES.agents with sessions (main.js) */
+.view.agents { padding: 42px 14px 10px; display: grid; grid-template-columns: 138px 1fr;
+  grid-template-rows: 152px 30px; gap: 8px; }
+.view.agents.empty { grid-template-columns: 1fr; grid-template-rows: auto; }
+.view.agents.empty :is(.ag-list, .ag-reply) { display: none; }
+.ag-list { grid-row: 1 / 3; display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; scrollbar-width: none; }
 .ag-item {
   --st: var(--t3);
   flex: none; text-align: left; font: inherit; color: var(--t2); cursor: pointer;
@@ -704,6 +706,35 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .ag-ask { flex: none; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center;
   font: 800 9px/1 var(--font-ui, sans-serif); background: var(--warn); color: var(--a-ink); }
 .ag-empty { height: 104px; }
+
+/* Question from the agent (ask_user): quick answers as chips */
+.ag-opts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: auto; }
+.ag-opt { font: inherit; font-size: 11px; font-weight: 650; color: var(--t1); cursor: pointer;
+  padding: 4px 10px; border-radius: 999px; background: var(--s2); border: 1px solid var(--hair);
+  transition: background 0.15s, transform 0.15s var(--soft); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-opt:hover { background: var(--s3); }
+.ag-opt:active { transform: scale(0.96); }
+.ag-card[data-ask] .ag-prompt { -webkit-line-clamp: 3; }
+.ag-card[data-held] .ag-label { color: var(--a1); }
+
+/* Reply box (reply.rs): text field + round send button under the card */
+.ag-reply { grid-column: 2; position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ag-input { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; border: 1px solid var(--hair); outline: 0;
+  border-radius: 999px; background: var(--s1); color: var(--t1); font-family: inherit; font-size: 12px; font-weight: 500;
+  padding: 0 64px 0 12px; transition: background 0.15s, border-color 0.15s; }
+.ag-input::placeholder { color: var(--t3); }
+.ag-input:focus { background: var(--s2); border-color: var(--s4); }
+.ag-input:disabled { opacity: 0.6; cursor: default; }
+.ag-reply.live .ag-input:not(:focus) { border-color: color-mix(in srgb, var(--a1) 55%, transparent); }
+.ag-hint { position: absolute; right: 40px; font-size: 10px; font-weight: 650; color: var(--t3);
+  pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ag-reply.live .ag-hint { color: var(--a1); }
+.ag-send { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
+  background: var(--a1); color: var(--a-ink); transition: transform 0.15s var(--soft), opacity 0.15s; }
+.ag-send svg { width: 15px; height: 15px; }
+.ag-send:hover { transform: scale(1.06); }
+.ag-send:active { transform: scale(0.94); }
+.ag-send:disabled { opacity: 0.35; cursor: default; transform: none; }
 /* small dot on the tab icon while an agent works (like .needs on AI usage) */
 .tabs [data-tab="agents"].live::before {
   content: ""; position: absolute; top: 2px; right: 5px; width: 5px; height: 5px;
