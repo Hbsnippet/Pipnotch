@@ -107,6 +107,7 @@ pub fn resolve_approval(id: u64, decision: Decision, app: AppHandle) {
 }
 
 pub fn start(app: AppHandle) {
+    let _ = crate::agents::APP.set(app.clone());
     std::thread::spawn(move || {
         let server = match Server::http(("127.0.0.1", PORT)) {
             Ok(s) => s,
@@ -134,6 +135,12 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
     let path = req.url().to_string();
     let is_post = *req.method() == Method::Post;
 
+    // MCP (mcp.rs): Notchy's own tools for agents (ask_user, post_status, read_messages).
+    if path == "/mcp" {
+        crate::mcp::respond(req);
+        return;
+    }
+
     let mut body = String::new();
     let _ = req.as_reader().take(1_000_000).read_to_string(&mut body);
     let input: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
@@ -141,14 +148,22 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
     let reply: Option<Value> = match (is_post, path.as_str()) {
         (true, "/permission") => permission(&app, &input, "Claude"),
         (true, "/codex/permission") => permission(&app, &input, "Codex"),
-        // Live Agents tab. Answer at once with an empty body = "no opinion": this hook must
-        // never block Claude or decide a permission (PreToolUse comes through here too).
+        // Live Agents tab. Answer at once: this hook must never block Claude or decide a
+        // permission (PreToolUse comes through here too). Empty body = "no opinion". The one
+        // exception: after a tool (PostToolUse), hand over what you typed in the notch while
+        // it worked, as extra context (reply.rs). Still instant.
         (true, "/event") => {
-            if let Some(key) = session_key("Claude", &input) {
-                let event = input["hook_event_name"].as_str().unwrap_or("");
-                crate::agents::update(&app, &key, "Claude", event, &input);
+            let event = input["hook_event_name"].as_str().unwrap_or("");
+            if matches!(event, "SessionStart" | "UserPromptSubmit") {
+                debug_log(&input);
             }
-            None
+            match session_key("Claude", &input) {
+                Some(key) => {
+                    crate::agents::update(&app, &key, "Claude", event, &input);
+                    if event == "PostToolUse" { crate::reply::on_post_tool(&key) } else { None }
+                }
+                None => None,
+            }
         }
         (true, "/agy/pretool") => Some(agy_pretool(&app, &input)),
         (true, "/agy/stop") => {
@@ -181,16 +196,19 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
         (true, "/stop") | (true, "/codex/stop") => {
             let agent = if path.starts_with("/codex") { "Codex" } else { "Claude" };
             // The turn is over: any card still open for it was abandoned.
-            if let Some(key) = session_key(agent, &input) {
-                app.state::<Approvals>().drop_session(&key);
-                crate::agents::update(&app, &key, agent, "Stop", &input);
+            let key = session_key(agent, &input);
+            if let Some(key) = &key {
+                app.state::<Approvals>().drop_session(key);
+                crate::agents::update(&app, key, agent, "Stop", &input);
             }
             let _ = app.emit("claude-alert", json!({
                 "kind": "done",
                 "project": project_name(&input, agent),
                 "message": "Finished",
             }));
-            None
+            // Reply from the notch (reply.rs): usually answers at once (= stop as usual);
+            // holds the turn open only while you type a reply / if Settings asks for it.
+            key.and_then(|k| crate::reply::stop_answer(crate::reply::on_stop(&k)))
         }
         (false, "/health") => Some(json!({ "ok": true })),
         (true, "/statusline") => {
@@ -218,6 +236,19 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
     let text = reply.map(|v| v.to_string()).unwrap_or_default();
     let header = Header::from_bytes("Content-Type", "application/json").unwrap();
     let _ = req.respond(Response::from_string(text).with_header(header));
+}
+
+/// The owner's "folder is empty" report: some clients send the folder elsewhere. Keep the
+/// last SessionStart/UserPromptSubmit's shape in %TEMP%\notchy-agents-debug.json: the
+/// field names, the folder fields and what we made of them. Never the prompt text.
+fn debug_log(input: &Value) {
+    let keys: Vec<&String> = input.as_object().map(|o| o.keys().collect()).unwrap_or_default();
+    let info = json!({
+        "event": input["hook_event_name"], "keys": keys, "cwd": input["cwd"],
+        "workspace": input["workspace"], "folder": crate::agents::folder_name(input),
+        "prompt_starts_with_tag": input["prompt"].as_str().is_some_and(|p| p.trim_start().starts_with('<')),
+    });
+    let _ = std::fs::write(std::env::temp_dir().join("notchy-agents-debug.json"), info.to_string());
 }
 
 /// Tools whose real question isn't "yes or no", so a notch click can't answer it:

@@ -46,6 +46,10 @@ fn settings_file() -> PathBuf {
         .join("settings.json")
 }
 
+/// Stop may be held open while you type a reply in the notch (reply.rs, at most
+/// `reply::MAX_WAIT_SECS` / `reply::DRAFT_HOLD` = 60 s). Notchy answers at once otherwise.
+pub(crate) const STOP_TIMEOUT: u32 = 90;
+
 /// The hooks Notchy needs: (event, matcher, path, timeout in seconds).
 /// Same as hooks/claude-settings.json in the repo. 600 s = how long a prompt may wait.
 /// The last five only feed the live Agents tab (agents.rs): Notchy answers them at once
@@ -53,7 +57,7 @@ fn settings_file() -> PathBuf {
 const HOOKS: [(&str, Option<&str>, &str, u32); 8] = [
     ("PermissionRequest", Some("*"), "/permission", 600),
     ("Notification", None, "/notify", 5),
-    ("Stop", None, "/stop", 5),
+    ("Stop", None, "/stop", STOP_TIMEOUT),
     ("SessionStart", None, "/event", 5),
     ("UserPromptSubmit", None, "/event", 5),
     ("PreToolUse", Some("*"), "/event", 5),
@@ -78,6 +82,15 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
         let list = hooks.entry(event).or_insert_with(|| json!([]));
         let Some(list) = list.as_array_mut() else { continue }; // odd shape: don't touch
         if list.iter().any(|e| has_our_hook(e, "url")) {
+            // Already there. Older Notchy versions gave Stop only 5 s: raise our own entry's
+            // time limit (only the number, nothing else of it).
+            for h in list.iter_mut().filter_map(|e| e["hooks"].as_array_mut()).flatten() {
+                let ours = h["url"].as_str().is_some_and(|u| u.contains(PORT_MARK));
+                if ours && h["timeout"].as_u64().is_some_and(|t| t < timeout as u64) {
+                    h["timeout"] = json!(timeout);
+                    changed = true;
+                }
+            }
             continue;
         }
         let mut entry = Map::new();
@@ -157,6 +170,7 @@ mod tests {
         assert_eq!(install_into(&f), Ok(false)); // second run: nothing to do
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
         assert_eq!(v["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"], 600);
+        assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["timeout"], STOP_TIMEOUT);
         assert!(v["hooks"]["Stop"][0]["hooks"][0]["url"].as_str().unwrap().ends_with("/stop"));
         assert!(v["hooks"]["PreToolUse"][0]["hooks"][0]["url"].as_str().unwrap().ends_with("/event"));
         assert!(v["statusLine"]["command"].as_str().unwrap().contains("/statusline"));
@@ -192,5 +206,17 @@ mod tests {
         std::fs::write(&f, "{ oops").unwrap();
         assert!(install_into(&f).is_err());
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "{ oops");
+    }
+
+    #[test]
+    fn hooks_old_stop_timeout_raised() {
+        let f = tmp("stop-upgrade");
+        let old = r#"{"hooks":{"Stop":[{"hooks":[{"type":"http","url":"http://127.0.0.1:47821/stop","timeout":5}]}]}}"#;
+        std::fs::write(&f, old).unwrap();
+        assert_eq!(install_into(&f), Ok(true));
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v["hooks"]["Stop"].as_array().unwrap().len(), 1);
+        assert_eq!(v["hooks"]["Stop"][0]["hooks"][0]["timeout"], STOP_TIMEOUT);
+        assert_eq!(install_into(&f), Ok(false));
     }
 }

@@ -2,6 +2,8 @@ mod antigravity_hooks;
 mod audio_level;
 mod hotkeys;
 mod agents;
+mod mcp;
+mod reply;
 mod approvals;
 mod claude_hooks;
 mod codex_hooks;
@@ -73,6 +75,11 @@ pub fn run() {
             media::media_control,
             approvals::resolve_approval,
             agents::agents_list,
+            reply::agent_send,
+            reply::agent_answer,
+            reply::agent_drafting,
+            mcp::mcp_status,
+            mcp::mcp_set,
             guard::ready,
             guard::set_typing,
             settings::get_settings,

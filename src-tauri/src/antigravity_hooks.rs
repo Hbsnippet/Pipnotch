@@ -145,6 +145,7 @@ pub fn cli(args: &[String]) -> Option<i32> {
         }
         Some("--agy-unhook") => {
             let _ = uninstall_from(&hooks_file());
+            crate::mcp::uninstall(); // also take Notchy out of Claude Code / Codex MCP configs
             Some(0)
         }
         _ => None,

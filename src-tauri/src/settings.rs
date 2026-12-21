@@ -54,6 +54,9 @@ pub struct Settings {
     /// Tabs the user turned off (ids like "phone", "usage"). Home can't be hidden.
     pub tabs_configured: bool,
     pub hidden_tabs: Vec<String>,
+    /// Agents tab: after an agent finishes, keep its turn open this many seconds so you
+    /// can reply from the notch (reply.rs). 0 = off (only while you're typing a reply).
+    pub agent_reply_wait: u32,
 }
 
 impl Default for Settings {
@@ -83,6 +86,7 @@ impl Default for Settings {
             snow: true,
             companion: "pip".into(),
             shortcuts: crate::hotkeys::defaults(),
+            agent_reply_wait: 0,
         }
     }
 }

@@ -24,7 +24,7 @@ use crate::claude_hooks::{curl_command, has_our_hook, load_json, save_json};
 /// (event, Notchy path, timeout seconds). 600 s = how long an approval may wait.
 const HOOKS: [(&str, &str, u32); 2] = [
     ("PermissionRequest", "/codex/permission", 600),
-    ("Stop", "/codex/stop", 5),
+    ("Stop", "/codex/stop", crate::claude_hooks::STOP_TIMEOUT), // may wait for your reply (reply.rs)
 ];
 
 /// Run at app start (on its own thread). Only if Codex is installed (its folder exists):
@@ -59,16 +59,26 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
     for (event, path, timeout) in HOOKS {
         let list = hooks.entry(event).or_insert_with(|| json!([]));
         let Some(list) = list.as_array_mut() else { continue }; // odd shape: don't touch
-        if list.iter().any(|e| has_our_hook(e, "command")) {
-            continue;
-        }
         // No "matcher" = every tool. "commandWindows" is used instead of "command" on Windows.
-        list.push(json!({ "hooks": [{
+        let want = json!({
             "type": "command",
             "command": curl_command(path, timeout, false),
             "commandWindows": curl_command(path, timeout, true),
             "timeout": timeout + 5,
-        }]}));
+        });
+        if list.iter().any(|e| has_our_hook(e, "command")) {
+            // Already there: bring OUR entry up to date (older versions gave Stop 5 s).
+            // Codex then asks you once to trust the changed hook again.
+            for h in list.iter_mut().filter_map(|e| e["hooks"].as_array_mut()).flatten() {
+                let ours = h["command"].as_str().is_some_and(|c| c.contains(crate::claude_hooks::PORT_MARK));
+                if ours && *h != want {
+                    *h = want.clone();
+                    changed = true;
+                }
+            }
+            continue;
+        }
+        list.push(json!({ "hooks": [want] }));
         changed = true;
     }
     if changed {
@@ -104,6 +114,21 @@ mod tests {
         assert!(p["command"].as_str().unwrap().ends_with("/codex/permission"));
         let backup = std::fs::read_to_string(f.with_extension("json.notchy-backup")).unwrap();
         assert_eq!(backup, original);
+    }
+
+    #[test]
+    fn codex_old_stop_hook_upgraded() {
+        let f = tmp("upgrade");
+        let old = json!({ "hooks": { "Stop": [{ "hooks": [{ "type": "command",
+            "command": curl_command("/codex/stop", 5, false), "commandWindows": curl_command("/codex/stop", 5, true), "timeout": 10 }] }] } });
+        std::fs::write(&f, old.to_string()).unwrap();
+        assert_eq!(install_into(&f), Ok(true));
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        let stop = &v["hooks"]["Stop"];
+        assert_eq!(stop.as_array().unwrap().len(), 1); // replaced, not doubled
+        assert!(stop[0]["hooks"][0]["commandWindows"].as_str().unwrap().contains("-m 90 "));
+        assert_eq!(stop[0]["hooks"][0]["timeout"], 95);
+        assert_eq!(install_into(&f), Ok(false));
     }
 
     #[test]

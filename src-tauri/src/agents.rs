@@ -10,7 +10,7 @@
 //! dropped the next time any event arrives (the notch also hides stale "done" rows).
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -52,6 +52,25 @@ pub struct Session {
     /// Lines added / removed by file edits in this session.
     pub added: u32,
     pub removed: u32,
+    /// Two-way (reply.rs): messages you typed in the notch that the agent hasn't got yet.
+    /// They go out at its next step (Claude, PostToolUse), when it stops, or when it calls
+    /// Notchy's `read_messages` tool.
+    pub queued: Vec<String>,
+    /// While the agent's finished turn is held open for your reply: until when (unix ms).
+    /// 0 = not held (a reply can't reach it, it's back at its own prompt).
+    pub hold_until: u64,
+    /// A question the agent asked with Notchy's `ask_user` tool (mcp.rs), waiting for you.
+    pub ask: Option<Ask>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Ask {
+    pub id: u64,
+    pub question: String,
+    /// Up to 4 quick answers shown as buttons (may be empty: type the answer).
+    pub options: Vec<String>,
+    /// When we stop waiting (unix ms), for the countdown.
+    pub until: u64,
 }
 
 #[derive(Default)]
@@ -61,7 +80,7 @@ pub struct Agents {
 
 /// Move the current step into the "done" list (if it was a real tool step) and show `next`.
 /// The same step twice in a row (PreToolUse then its PermissionRequest) is kept once.
-fn new_step(s: &mut Session, next: String) {
+pub(crate) fn new_step(s: &mut Session, next: String) {
     if s.step == next {
         return;
     }
@@ -75,6 +94,9 @@ fn new_step(s: &mut Session, next: String) {
 }
 
 static AGENTS: Mutex<Option<Agents>> = Mutex::new(None);
+/// Set once at start (approvals::start), so reply.rs / mcp.rs can send the new list to the
+/// notch without carrying an AppHandle around (and tests can run without one).
+pub static APP: OnceLock<AppHandle> = OnceLock::new();
 
 pub fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
@@ -90,6 +112,29 @@ pub fn update(app: &AppHandle, key: &str, agent: &str, event: &str, input: &Valu
         agents.list()
     };
     let _ = app.emit("agents", list);
+}
+
+/// Change one session (made if missing) with `f`, then send the new list to the notch.
+/// Used by reply.rs / mcp.rs. Returns what `f` returns.
+pub fn edit<R>(key: &str, agent: &str, f: impl FnOnce(&mut Session) -> R) -> R {
+    let (r, list) = {
+        let mut guard = AGENTS.lock().unwrap();
+        let agents = guard.get_or_insert_with(Agents::default);
+        agents.apply(key, agent, "Touch", &Value::Null, now_ms());
+        let r = f(agents.map.get_mut(key).unwrap());
+        (r, agents.list())
+    };
+    if let Some(app) = APP.get() {
+        let _ = app.emit("agents", list);
+    }
+    r
+}
+
+/// Look at the sessions without changing them (reply.rs picks the one an MCP call is for).
+pub fn with_list<R>(f: impl FnOnce(&[Session]) -> R) -> R {
+    let guard = AGENTS.lock().unwrap();
+    let list = guard.as_ref().map(|a| a.list()).unwrap_or_default();
+    f(&list)
 }
 
 /// The notch asks once at start (and after a reload) for the current list.
@@ -120,6 +165,9 @@ impl Agents {
                 updated: now,
                 added: 0,
                 removed: 0,
+                queued: Vec::new(),
+                hold_until: 0,
+                ask: None,
             });
         }
         let s = self.map.get_mut(key).unwrap();
@@ -145,7 +193,12 @@ impl Agents {
                 }
             }
             "UserPromptSubmit" => {
-                s.prompt = short(input["prompt"].as_str().unwrap_or(""), 80);
+                // Some clients put hidden <system-reminder>…</system-reminder> blocks in
+                // front of your text: never show those. Nothing real left = keep the old one.
+                let p = clean_prompt(input["prompt"].as_str().unwrap_or(""));
+                if !p.is_empty() {
+                    s.prompt = short(&p, 80);
+                }
                 s.state = "idle".into(); // force a fresh turn timer
                 start_turn(s);
                 s.step = "Thinking…".into();
@@ -221,12 +274,48 @@ pub fn folder_key(agent: &str, input: &Value) -> String {
 }
 
 /// "C:\\code\\api-server" -> "api-server". Home folder and the desktop app's throwaway
-/// "scratch-…" folders -> "" (the notch shows just the agent's name then).
-fn folder_name(input: &Value) -> String {
-    let cwd = input["cwd"].as_str().unwrap_or("");
-    let name = cwd.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or("");
+/// "scratch-…" folders -> "" (the notch then names the row after your prompt, main.js).
+/// Worktrees the desktop app makes ("…\\api-server\\.claude\\worktrees\\brave-otter" or
+/// "…\\.claude-worktrees\\api-server\\brave-otter") -> the project, "api-server".
+/// Some clients send the folder elsewhere, so also try `workspace.current_dir` /
+/// `workspace_roots[0]` (Antigravity's) when `cwd` is missing.
+pub(crate) fn folder_name(input: &Value) -> String {
+    let cwd = ["cwd", "current_dir"].iter().find_map(|k| input[k].as_str().filter(|c| !c.is_empty()))
+        .or_else(|| input["workspace"]["current_dir"].as_str())
+        .or_else(|| input["workspace_roots"][0].as_str())
+        .unwrap_or("");
+    let parts: Vec<&str> = cwd.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    let name = match parts.iter().rposition(|p| *p == "worktrees" || *p == ".claude-worktrees") {
+        Some(i) if parts[i] == ".claude-worktrees" => parts.get(i + 1).copied(),
+        Some(i) if i >= 2 && parts[i - 1] == ".claude" => Some(parts[i - 2]),
+        _ => parts.last().copied(),
+    }
+    .unwrap_or("");
     let is_home = !cwd.is_empty() && std::path::Path::new(cwd) == crate::usage::home_dir();
     if name.starts_with("scratch-") || is_home { String::new() } else { name.to_string() }
+}
+
+/// Your words without the hidden blocks some clients put in front: drops leading
+/// `<tag …>…</tag>` blocks (e.g. <system-reminder>, <ide_selection>). A slash command
+/// (<command-name>/review</command-name>) is shown as "/review". An unclosed tag at the
+/// start = nothing real left ("").
+pub(crate) fn clean_prompt(text: &str) -> String {
+    let mut rest = text.trim_start();
+    let mut command = "";
+    while rest.starts_with('<') {
+        let name: String = rest[1..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
+        if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            break; // "<3 this" or "< 5": real text
+        }
+        let close = format!("</{name}>");
+        let Some(end) = rest.find(&close) else { return command.to_string() };
+        if name == "command-name" {
+            let inner = &rest[..end];
+            command = inner.rsplit('>').next().unwrap_or("").trim();
+        }
+        rest = rest[end + close.len()..].trim_start();
+    }
+    if rest.is_empty() { command.to_string() } else { rest.to_string() }
 }
 
 /// One short line for the current step, e.g. "Edit hover.rs" (same wording as the
@@ -236,7 +325,7 @@ fn step_text(input: &Value) -> String {
 }
 
 /// First line, at most `max` characters ("…" when cut).
-fn short(text: &str, max: usize) -> String {
+pub(crate) fn short(text: &str, max: usize) -> String {
     let line = text.trim().lines().next().unwrap_or("").trim();
     if line.chars().count() > max {
         line.chars().take(max - 1).collect::<String>() + "…"
@@ -368,5 +457,32 @@ mod tests {
         // A new prompt starts a fresh list.
         a.apply(k, "Claude", "UserPromptSubmit", &json!({ "prompt": "again" }), 9000);
         assert!(one(&a).steps.is_empty());
+    }
+
+    #[test]
+    fn agents_prompt_without_hidden_tags() {
+        let wrapped = "<system-reminder>\nYou are in the desktop app.\n</system-reminder>\n<ide_selection a=\"1\">x</ide_selection>  fix the login bug\nmore";
+        assert_eq!(short(&clean_prompt(wrapped), 80), "fix the login bug");
+        assert_eq!(clean_prompt("<system-reminder>only this</system-reminder>"), "");
+        assert_eq!(clean_prompt("<system-reminder>never closed"), "");
+        assert_eq!(clean_prompt("<command-name>/review</command-name>\n<command-message>review</command-message>"), "/review");
+        assert_eq!(clean_prompt("<3 this app"), "<3 this app"); // not a tag
+        // Nothing real left: the card keeps the previous prompt, never shows a tag.
+        let mut a = Agents::default();
+        a.apply("Claude:t", "Claude", "UserPromptSubmit", &json!({ "prompt": "first" }), 1);
+        a.apply("Claude:t", "Claude", "UserPromptSubmit", &json!({ "prompt": "<system-reminder>x</system-reminder>" }), 2);
+        assert_eq!(one(&a).prompt, "first");
+    }
+
+    #[test]
+    fn agents_folder_fallbacks() {
+        let f = |v: Value| folder_name(&v);
+        assert_eq!(f(json!({ "cwd": "C:\\code\\api-server\\" })), "api-server");
+        assert_eq!(f(json!({ "cwd": "C:\\code\\api-server\\.claude\\worktrees\\brave-otter" })), "api-server");
+        assert_eq!(f(json!({ "cwd": "/home/me/.claude-worktrees/web/zen-lake" })), "web");
+        assert_eq!(f(json!({ "cwd": "C:\\Users\\me\\scratch-1234" })), "");
+        assert_eq!(f(json!({ "workspace": { "current_dir": "/x/notchy" } })), "notchy");
+        assert_eq!(f(json!({ "cwd": "" , "workspace_roots": ["/y/site"] })), "site");
+        assert_eq!(f(json!({})), "");
     }
 }
