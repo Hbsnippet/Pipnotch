@@ -199,3 +199,9 @@ select {
 .companion-note { margin-top: 8px; }
 .row small.warn { color: var(--warn); }
 .row small.ok { color: var(--a1); }
+/* Codex "Approve in Codex" (settings.js codexExtra) */
+.row small.tip { color: var(--t3); }
+.row .btns { display: flex; gap: 8px; margin: 8px 0 4px; }
+button.ghost.main { background: var(--a1); color: var(--a-ink); font-weight: 600; }
+button.ghost.main:hover { background: var(--a2); color: var(--a-ink); }
+button.ghost:disabled { opacity: 0.6; cursor: default; }

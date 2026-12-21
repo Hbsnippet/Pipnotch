@@ -9,6 +9,7 @@ mod question;
 mod approvals;
 mod claude_hooks;
 mod codex_hooks;
+mod codex_setup;
 mod claude_desktop;
 mod claude_connect;
 mod cli_login;
@@ -94,6 +95,8 @@ pub fn run() {
             mcp::mcp_set,
             agent_setup::agent_hooks_status,
             agent_setup::agent_hooks_set,
+            codex_setup::codex_trust_open,
+            codex_setup::codex_cli_download,
             guard::ready,
             guard::set_typing,
             settings::get_settings,
