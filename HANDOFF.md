@@ -1,6 +1,14 @@
 # Handoff
 
-_Last updated 2026-12-21 (Agents redesign + cleanup built on branch `claude/agents-reply`, NOT merged)_
+_Last updated 2026-12-21 (owner approved: agents-reply merged to main)_
+
+## Merged to main (2026-12-21, "approve agents merge")
+- claude/agents-reply: reply box + held Stop, MCP server (ask_user, post_status, read_messages,
+  add_tasks), Agents tab redesign (wide block per session, tokens, plan, steps, final answer),
+  5-min approval give-up, Settings → Agents switches, --unhook-all uninstall, agent mark by the pill.
+  Checked on merged main: 61 Rust tests, themes + motion, all demos × 3 themes no errors, Windows check.
+- Still open: "Open" button (bring the agent's window forward), Codex context size vs a real file.
+- claude/media-seek: plan written, WAITING for the owner's OK in its own session.
 
 ## Agents redesign + owner's queue (2026-12-21, branch `claude/agents-reply`, NOT merged)
 - Agents tab = ONE wide block (530 px) for the chosen session; with several sessions, chips on
