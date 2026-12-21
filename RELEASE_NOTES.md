@@ -1,3 +1,13 @@
+# Notchy v0.1.6
+
+## Changed
+- Codex now asks its questions in its own chat, like Claude. Its card in the notch shows live status,
+  steps, Allow/Deny and "Done" with its last message (read-only, no reply box).
+- Claude is unchanged: questions, reply box and Allow/Deny all work from the notch.
+- After updating, quit and reopen the Codex app once.
+
+---
+
 # Notchy v0.1.5
 
 ## Fixed
