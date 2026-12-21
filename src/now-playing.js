@@ -148,8 +148,10 @@ function selectProgress(view) {
   progressTrack = track;
   trackWidth = 0;
   lastFraction = undefined;
-  if (track && !track.firstChild) {
-    track.innerHTML = '<div class="elapsed"><svg viewBox="0 0 100 13" preserveAspectRatio="none"><path/><path/></svg></div>';
+  // `.elapsed` must stay the FIRST child (paintProgress reads it that way); the seek
+  // drag (main.js) may add `.seek-hit` / `.seek-tip` after it.
+  if (track && !track.querySelector(".elapsed")) {
+    track.insertAdjacentHTML("afterbegin", '<div class="elapsed"><svg viewBox="0 0 100 13" preserveAspectRatio="none"><path/><path/></svg></div>');
   }
 }
 

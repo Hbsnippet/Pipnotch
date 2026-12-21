@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated 2026-12-21 (owner approved: agents-reply merged to main)_
+_Last updated 2026-12-21 (media-seek built on its branch, waiting for the owner's Windows test + "approve")_
 
 ## Merged to main (2026-12-21, "approve agents merge")
 - claude/agents-reply: reply box + held Stop, MCP server (ask_user, post_status, read_messages,
@@ -8,7 +8,28 @@ _Last updated 2026-12-21 (owner approved: agents-reply merged to main)_
   5-min approval give-up, Settings → Agents switches, --unhook-all uninstall, agent mark by the pill.
   Checked on merged main: 61 Rust tests, themes + motion, all demos × 3 themes no errors, Windows check.
 - Still open: "Open" button (bring the agent's window forward), Codex context size vs a real file.
-- claude/media-seek: plan written, WAITING for the owner's OK in its own session.
+- claude/media-seek: built (see next section), NOT merged.
+
+## Drag the song bar to jump (2026-12-21, branch `claude/media-seek`, NOT merged)
+- Owner chose drag/click only (no ±10 s buttons). Works on the Media tab bar (`.progress`) and the
+  Home music card bar (`.wm-bar`, shows a small time label above the thumb while dragging).
+- media.rs: `MediaState.can_seek` (GSMTC `Controls().IsPlaybackPositionEnabled()`), command
+  `media_seek(position_ms)` → `TryChangePlaybackPositionAsync` (StartTime + ms × 10 000 ticks),
+  error "This player can't jump" if the player says no; wakes the poller. Non-Windows stub.
+- main.js "Drag (or click) the song bar": pointer capture; `seek.drag` keeps the notch open
+  (mode()) and clickable (set_pinned) even off the bar; thumb + time follow the pointer, Rust's
+  1 s updates don't fight it; ONE seek on release. Then `seek.hold`: the new spot shows at once,
+  stale "old spot" updates are ignored for 2.5 s (browsers are slow). Lyrics re-sync by themselves.
+- No `can_seek` (or no length) → class `can-seek` off → bar exactly as before.
+- styles.css: `.seek-hit` (invisible taller grab area), hover/drag thumb grows 1.25×, `.seek-tip`.
+  now-playing.js: `.elapsed` stays the first child of the bar.
+- Test: `python tests/seek.py` (mocked Tauri: drag, off-bar, past end, stale update, click,
+  can't-seek, Home bar; + `?demo=expanded` in 3 themes). Also passed: motion, themes, playing,
+  home, `cargo test -- --test-threads=1` (61), Windows `cargo check` + clippy clean.
+- Known, NOT from this branch: `tests/clip.py` fails on main too (expects 14 items, finds 10);
+  `cargo test` in parallel sometimes fails `pdf::tests::picture_tools` (shared temp folder).
+- Owner must test on Windows: YouTube in Chrome and in Edge (drag, click, lyrics follow), Spotify,
+  dragging off the notch and letting go outside it, a player that can't seek (bar acts as before).
 
 ## Agents redesign + owner's queue (2026-12-21, branch `claude/agents-reply`, NOT merged)
 - Agents tab = ONE wide block (530 px) for the chosen session; with several sessions, chips on

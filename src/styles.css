@@ -315,6 +315,23 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   transform: translateX(-50%); border: 2px solid var(--t1); background: var(--tone);
   box-shadow: 0 1px 3px #0004;
 }
+/* Drag/click to jump (main.js "Drag (or click) the song bar"). Only with .can-seek;
+   otherwise the bar is exactly as before. Nothing here changes layout. */
+.seek-hit, .seek-tip { display: none; }
+.song-track.can-seek { cursor: pointer; touch-action: none; }
+.song-track.can-seek .seek-hit {
+  display: block; position: absolute; left: -6px; right: -6px; top: -4px; bottom: -8px;
+}
+.song-track.can-seek::after { transition: transform .12s ease; }
+.song-track.can-seek:hover::after, .song-track.seeking::after { transform: translateX(-50%) scale(1.25); }
+.song-track.seeking { cursor: grabbing; }
+/* Time label above the thumb while dragging, only on Home (the Media tab has its time row). */
+.wm-bar.seeking .seek-tip {
+  display: block; position: absolute; left: var(--played); bottom: 12px; transform: translateX(-50%);
+  padding: 1px 5px; border-radius: 6px; pointer-events: none; white-space: nowrap;
+  font-size: 10px; font-variant-numeric: tabular-nums; color: var(--t1); background: var(--s3);
+}
+@media (prefers-reduced-motion: reduce) { .song-track.can-seek::after { transition: none; } }
 .times {
   display: flex; justify-content: space-between;
   font-size: 10.5px; color: var(--text-dim); margin-top: 4px;
