@@ -43,6 +43,9 @@ pub enum Decision {
     Allow,
     Always,
     Deny,
+    /// "All edits" (Claude, file-edit requests only): allow this one, and let Claude edit
+    /// files without asking for the rest of THIS session. Commands still ask.
+    Edits,
     /// Let the normal terminal prompt handle it.
     Terminal,
 }
@@ -58,6 +61,8 @@ pub struct ApprovalCard {
     /// One line describing the action, e.g. "Run: cargo test --workspace".
     pub summary: String,
     pub can_always: bool,
+    /// Show "All edits" instead of "Always" (Claude asking to edit a file).
+    pub can_edits: bool,
     /// The agent session asking ("Claude:abc"), so the Agents tab can show Allow/Deny in
     /// that session's block. "" when the agent sends no session id.
     pub key: String,
@@ -325,7 +330,7 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     let suggestions = input["permission_suggestions"].as_array().cloned().unwrap_or_default();
     let decision = ask(app, agent, project_name(input, agent),
         input["tool_name"].as_str().unwrap_or("Tool"), summarize(input), !suggestions.is_empty(),
-        key.clone());
+        agent == "Claude" && EDIT_TOOLS.contains(&tool), key.clone());
     // Answered in the notch: the agent carries on (Terminal = still waiting there).
     if let (Some(k), true) = (&key, decision != Decision::Terminal) {
         crate::agents::update(app, k, agent, "PermissionDone", input);
@@ -336,6 +341,7 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
         // "Always" = accept the rule Claude Code itself suggested,
         // e.g. "always allow `npm run lint` in this project".
         Decision::Always => json!({ "behavior": "allow", "updatedPermissions": suggestions }),
+        Decision::Edits => edits_answer(agent),
         Decision::Deny => json!({ "behavior": "deny", "message": "Denied from the notch." }),
         Decision::Terminal => return None,
     };
@@ -347,10 +353,28 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     }))
 }
 
+/// Claude's file-editing tools ("All edits" covers exactly these, never Bash).
+const EDIT_TOOLS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+
+/// "All edits": allow, plus session-only allow rules for the edit tools (destination
+/// "session" = kept in memory, gone when the session ends; nothing written to settings).
+/// NOT Claude's acceptEdits mode, which also auto-approves some file commands (mkdir, mv…).
+/// Codex never gets the button; if it ever came, a plain allow.
+fn edits_answer(agent: &str) -> Value {
+    if agent != "Claude" {
+        return json!({ "behavior": "allow" });
+    }
+    let rules: Vec<Value> = EDIT_TOOLS.iter().map(|t| json!({ "toolName": t })).collect();
+    json!({ "behavior": "allow", "updatedPermissions": [
+        { "type": "addRules", "rules": rules, "behavior": "allow", "destination": "session" }
+    ] })
+}
+
 /// Show a card in the notch and wait for a click (or WAIT_LIMIT → Terminal).
 /// `session`: see `session_key`; a newer card from the same session replaces older ones.
+#[allow(clippy::too_many_arguments)] // all plain card fields; a struct would only rename them
 fn ask(app: &AppHandle, agent: &str, project: String, tool: &str, summary: String,
-       can_always: bool, session: Option<String>) -> Decision {
+       can_always: bool, can_edits: bool, session: Option<String>) -> Decision {
     // Settings → Agents → "Ask me in the notch" off: answer in the agent's own window.
     if !app.state::<crate::settings::SettingsState>().0.lock().unwrap().approvals_in_notch {
         return Decision::Terminal;
@@ -366,7 +390,8 @@ fn ask(app: &AppHandle, agent: &str, project: String, tool: &str, summary: Strin
         project,
         tool: tool.to_string(),
         summary,
-        can_always,
+        can_always: can_always && !can_edits,
+        can_edits,
         key: session.clone().unwrap_or_default(),
     };
 
@@ -407,12 +432,12 @@ fn agy_pretool(app: &AppHandle, input: &Value) -> Value {
     step["cwd"] = cwd["cwd"].clone();
     crate::agents::update(app, &key, "Antigravity", "PermissionRequest", &step);
     // No session id from Antigravity, so its cards only close by click or timeout.
-    let decision = ask(app, "Antigravity", project, "run_command", summary, false, None);
+    let decision = ask(app, "Antigravity", project, "run_command", summary, false, false, None);
     if decision != Decision::Terminal {
         crate::agents::update(app, &key, "Antigravity", "PermissionDone", &cwd);
     }
     match decision {
-        Decision::Allow | Decision::Always => json!({ "decision": "auto_approve" }),
+        Decision::Allow | Decision::Always | Decision::Edits => json!({ "decision": "auto_approve" }),
         Decision::Deny => json!({ "decision": "deny", "reason": "The user denied this command." }),
         Decision::Terminal => json!({ "decision": "allow" }),
     }
@@ -544,5 +569,19 @@ mod tests {
         assert_eq!(a.pending(), 2);
         assert_eq!(session_key("Claude", &json!({ "session_id": "s1" })).as_deref(), Some("Claude:s1"));
         assert_eq!(session_key("Claude", &json!({})), None);
+    }
+
+    #[test]
+    fn approvals_all_edits_only_edit_tools() {
+        let v = edits_answer("Claude");
+        assert_eq!(v["behavior"], "allow");
+        let p = &v["updatedPermissions"][0];
+        assert_eq!((p["type"].as_str(), p["destination"].as_str(), p["behavior"].as_str()),
+            (Some("addRules"), Some("session"), Some("allow")));
+        let tools: Vec<&str> = p["rules"].as_array().unwrap().iter().map(|r| r["toolName"].as_str().unwrap()).collect();
+        assert_eq!(tools, EDIT_TOOLS);
+        assert!(!tools.contains(&"Bash"));
+        assert_eq!(edits_answer("Codex"), json!({ "behavior": "allow" }));
+        assert_eq!(serde_json::from_str::<Decision>("\"edits\"").unwrap(), Decision::Edits);
     }
 }

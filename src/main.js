@@ -732,6 +732,7 @@ function renderApproval() {
   const more = state.approvals.length - 1;
   $(".ask-more").textContent = more > 0 ? `+${more} more` : "";
   $(".always").classList.toggle("hidden", !card.can_always);
+  $(".edits").classList.toggle("hidden", !card.can_edits); // Claude file edits: "All edits" instead of Always
 }
 
 document.querySelectorAll("[data-decision]").forEach((btn) =>
@@ -1878,6 +1879,7 @@ function renderAgents(m) {
   $(".ag-btns").innerHTML = appr
     ? `<button class="ag-dec deny" data-dec="deny" data-id="${appr.id}">Deny</button>
        ${appr.can_always ? `<button class="ag-dec" data-dec="always" data-id="${appr.id}">Always</button>` : ""}
+       ${appr.can_edits ? `<button class="ag-dec" data-dec="edits" data-id="${appr.id}" title="Allow, and let Claude edit files without asking for the rest of this session (commands still ask)">All edits</button>` : ""}
        <button class="ag-dec allow" data-dec="allow" data-id="${appr.id}">Allow</button>`
     : a.ask ? a.ask.options.map((o) => `<button class="ag-opt" data-id="${a.ask.id}" title="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join("")
     : "";
@@ -2255,6 +2257,12 @@ if (!tauri && demo) {
     state.approvals.push({
       id: 1, project: "api-server", tool: "Bash",
       summary: "Run: cargo test --workspace", can_always: true,
+    });
+  }
+  if (demo === "approval-edits") {
+    state.approvals.push({
+      id: 1, agent: "Claude", project: "notchy", tool: "Edit",
+      summary: "Edit main.js", can_always: false, can_edits: true,
     });
   }
   if (demo === "approval-agy") {

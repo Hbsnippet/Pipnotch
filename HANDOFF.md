@@ -50,7 +50,14 @@ desktop app, not just terminals; the finished card felt "stuck".
    MCP entry should work there unchanged. Codex hooks are command-only, no asyncRewake → reply
    after a Codex turn only while you were typing (30 s hold). "Always" stays off for Codex
    (updatedPermissions makes Codex refuse). Unknown: how the app shows the trust prompt.
-- Checks: `cargo test -- --test-threads=1` 67 pass (new: reply_wakes_finished_turn,
+7. "All edits" button (parent's extra; idea from the old branch agents-reply-1797805167, NOT
+   its code): shown instead of "Always" only when CLAUDE asks to Edit/Write/MultiEdit/NotebookEdit
+   (`can_edits`), on the big card and in the Agents block. Answer = allow + `updatedPermissions`
+   `addRules` for exactly those 4 tools, `destination: "session"` (memory only, ends with the
+   session). Deliberately NOT `acceptEdits` mode (that also auto-approves mkdir/mv/cp commands).
+   Never for Codex/Antigravity/shell. Test `approvals_all_edits_only_edit_tools`, demo
+   `?demo=approval-edits` (`design/approval-edits.png`). Owner test F below.
+- Checks: `cargo test -- --test-threads=1` 68 pass (new: reply_wakes_finished_turn,
   reply_wake_released_and_timed_out, reply_claude_version, hooks_wake_path_follows_notchy,
   mcp_chat_config_add_remove, agents_linked_file_stays_in_project); Windows cargo check + clippy
   clean; themes.py + motion.py pass; new `tests/agents.py` (markdown cases, ✕, chip at 2 min on
@@ -67,6 +74,8 @@ desktop app, not just terminals; the finished card felt "stuck".
      in a chat: "use notchy ask_user to ask me yes or no" → buttons in the notch.
   E. Codex app: approve once if it asks to trust hooks; a command needing approval → Allow/Deny
      in the notch; Settings → Agents → Codex → Add Notchy → "use notchy post_status".
+  F. Claude asks to edit a file → "All edits" → later edits in THAT session don't ask; a shell
+     command still asks; a new session asks again.
 - Next: `tests/clip.py` still fails on main (expects 14 tab buttons); "Open" button idea.
 
 ## Merged to main (2026-12-21, "approve seek merge")
