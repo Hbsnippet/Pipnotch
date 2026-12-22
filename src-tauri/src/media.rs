@@ -42,6 +42,23 @@ pub struct MediaState {
 pub struct MediaCache {
     current: Mutex<Option<MediaState>>,
     worker: std::sync::OnceLock<std::thread::Thread>,
+    /// Check quickly until this moment (set by a click, see `check_soon`).
+    quick_until: Mutex<Option<std::time::Instant>>,
+}
+
+/// How long and how often to look after a click. Players answer a play/pause/skip within
+/// about 0.1-1 s; with the normal once-a-second check the notch could lag a whole second.
+const QUICK_FOR_MS: u64 = 1500;
+const QUICK_EVERY_MS: u64 = 120;
+
+/// After a click: check now, then often for a moment. Idle polling stays once a second.
+fn check_soon(app: &AppHandle) {
+    let cache = app.state::<MediaCache>();
+    *cache.quick_until.lock().unwrap() =
+        Some(std::time::Instant::now() + std::time::Duration::from_millis(QUICK_FOR_MS));
+    if let Some(worker) = cache.worker.get() {
+        worker.unpark();
+    }
 }
 
 #[tauri::command]
@@ -54,10 +71,7 @@ pub async fn media_control(app: AppHandle, action: String) -> Result<(), String>
     tauri::async_runtime::spawn_blocking(move || platform::control(&action))
         .await
         .map_err(|e| e.to_string())??;
-    // Refresh after a click without increasing the idle polling rate.
-    if let Some(worker) = app.state::<MediaCache>().worker.get() {
-        worker.unpark();
-    }
+    check_soon(&app);
     Ok(())
 }
 
@@ -68,9 +82,7 @@ pub async fn media_seek(app: AppHandle, position_ms: i64) -> Result<(), String> 
     tauri::async_runtime::spawn_blocking(move || platform::seek(position_ms.max(0)))
         .await
         .map_err(|e| e.to_string())??;
-    if let Some(worker) = app.state::<MediaCache>().worker.get() {
-        worker.unpark();
-    }
+    check_soon(&app);
     Ok(())
 }
 
@@ -192,6 +204,10 @@ pub fn start(app: AppHandle) {
             if playing_something {
                 let elapsed = track_start.elapsed().as_millis() as u64;
                 wait = art_try_at(tries).saturating_sub(elapsed).clamp(20, 1000);
+            }
+            let quick = *app.state::<MediaCache>().quick_until.lock().unwrap();
+            if quick.is_some_and(|t| std::time::Instant::now() < t) {
+                wait = wait.min(QUICK_EVERY_MS);
             }
             std::thread::park_timeout(std::time::Duration::from_millis(wait));
         }

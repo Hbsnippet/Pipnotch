@@ -133,6 +133,52 @@ with sync_playwright() as playwright:
         expect(page.locator(".wm-bar .seek-tip")).to_be_hidden()
     else:
         print("note: Home music card not on screen in this layout; skipped")
+    # ---- Play/pause: the button changes at once, whatever the player does ----
+    js('''() => {
+      window.toggles = []; window.real = {...song, track_id: '4', playing: true, updated_at_ms: Date.now()};
+      const old = __TAURI__.core.invoke;
+      __TAURI__.core.invoke = (cmd, args) =>
+        cmd === 'media_control' ? new Promise((ok, no) => toggles.push({ok, no}))
+        : cmd === 'get_media' ? Promise.resolve(real) : old(cmd, args);
+      state.tab = 'media'; events.media(real);
+    }''')
+    playing = lambda: js("state.media.playing")
+    if js("(async () => { invoke('media_control', {}); return toggles.length })()") == 1:
+        js("toggles.shift().ok()")
+    else:
+        raise AssertionError("mock not used by invoke()")
+    page.wait_for_function("mode() === 'expanded'")
+    page.wait_for_timeout(300)
+    click = lambda: js("document.querySelector('.controls .play').click()")
+    click()
+    assert playing() is False, "pause must show before the player answers"
+    js("events.media({...real})")  # late news from before the click
+    assert playing() is False
+    page.wait_for_timeout(50)
+    js("toggles.shift().ok()")
+    page.wait_for_timeout(50)
+    js("real = {...real, playing: false}; events.media(real)")
+    assert playing() is False and js("playHold === null")
+    # Quick double click: both count, one after the other, and it ends where it began.
+    click(); click()
+    page.wait_for_timeout(50)
+    assert playing() is False and js("toggles.length") == 1
+    js("toggles.shift().ok()")
+    page.wait_for_timeout(50)
+    js("events.media({...real, playing: true})")  # the in-between state must not flash
+    assert playing() is False and js("toggles.length") == 1
+    js("toggles.shift().ok()")
+    page.wait_for_timeout(50)
+    js("events.media({...real})")
+    assert js("playHold === null")
+    # The player refuses: the button goes back to the truth by itself.
+    click()
+    page.wait_for_timeout(50)
+    assert playing() is True
+    js("toggles.shift().no('x')")
+    page.wait_for_timeout(1700)
+    assert playing() is False and js("playHold === null")
+
     assert not errors, errors
     page.close()
 

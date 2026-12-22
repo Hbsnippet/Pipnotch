@@ -9,7 +9,7 @@ Notchy - Dynamic Notch
 ## Short description (≤ 270 characters, shown at the top)
 A small black notch at the top of your screen. Hover it to control music, run a timer, find
 something you copied, send files from your phone, convert PDFs and pictures, and keep an eye
-on your AI coding agents. Free, light and private: everything stays on your PC.
+on your AI coding agents. Free and light. No account, no ads, no tracking.
 
 ## Description
 Notchy puts a tiny notch at the top-centre of your screen. It stays out of the way and opens

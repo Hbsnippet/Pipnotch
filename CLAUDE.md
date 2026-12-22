@@ -46,7 +46,7 @@ black pill is drawn and clickable.
 - `hover.rs`: polls the cursor every 40 ms. The window ignores the mouse except inside the
   rect the frontend sends (`set_hit_rect`). It emits `hover`. `set_pinned` keeps it clickable.
 - `media.rs`: Windows GSMTC "now playing" (via the `windows` crate 0.61, same version as
-  Tauri). Polls every 1 s and emits `media`. `media_seek` jumps (song bar drag, main.js), `can_seek` says if allowed. Album art is sent only when the track changes.
+  Tauri). Polls every 1 s and emits `media`. `media_seek` jumps (song bar drag, main.js), `can_seek` says if allowed. Album art is sent only when the track changes. After a click `check_soon` polls every 120 ms for 1.5 s; play/pause shows at once in main.js (`togglePlay`, `playHold`).
   Non-Windows builds have a stub.
 - `approvals.rs`: tiny_http server on `127.0.0.1:47821`. Claude Code **http hooks** POST to
   `/permission` (held open until a click; the reply is `hookSpecificOutput.decision`),

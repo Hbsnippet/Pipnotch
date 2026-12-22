@@ -2,6 +2,14 @@
 
 _Last updated 2026-12-22 (branch `claude/store-msix`, based on main; NOT merged)_
 
+
+## v0.1.8 test build (2026-12-23, NOT merged, branch claude/zen-darwin-slds7y = store-msix + this)
+- Snappy play/pause: the button changes on click (main.js `togglePlay`/`playHold`), quick clicks queue,
+  and the real state is re-read 1.5 s later. media.rs `check_soon` polls fast for 1.5 s after a click.
+- Store texts: no "everything stays on your PC" claim; privacy policy names the cookie read + config edits.
+- Next: owner tests the MSIX (install, agents, phone, start with Windows), then says approve → merge.
+- Owner also reported "few things" lag, not yet named: look at the recording.
+
 ## Microsoft Store MSIX build (2026-12-22, branch `claude/store-msix`, NOT merged)
 Goal: launch FREE on the Microsoft Store. CI now also makes artifact `notchy-msix` (NSIS `notchy-windows`
 unchanged). Everything is in `store/` (README there = files + Partner Center steps) and `src-tauri/src/msix.rs`.

@@ -441,6 +441,11 @@ function setMedia(m) {
     if (Math.abs(livePos(m) - expected) > 2500) m = { ...m, position_ms: expected, updated_at_ms: Date.now() };
     else seek.hold = null;
   }
+  // Just after a play/pause click, the player's old state can still arrive: keep showing what
+  // was clicked until the player agrees, or the check in settleToggle() runs.
+  if (playHold && m?.track_id !== playHold.track_id) dropPlayHold();
+  if (playHold && m.playing === playHold.playing && !playHold.pending) dropPlayHold();
+  else if (playHold) m = { ...m, playing: playHold.playing, position_ms: livePos(state.media), updated_at_ms: Date.now() };
   state.media = m;
   render();
 }
@@ -615,10 +620,48 @@ function actionNote(message) {
   noteTimer = setTimeout(() => { el.textContent = ""; }, 2400);
 }
 
+// Play/pause changes the button the moment you click; Windows and the player catch up after.
+// playHold = what was clicked { track_id, playing, pending: calls still on their way }.
+let playHold = null;
+let playHoldTimer;
+let toggleQueue = Promise.resolve();
+function dropPlayHold() {
+  playHold = null;
+  clearTimeout(playHoldTimer);
+}
+// 1.5 s after the last click, ask Rust what is really playing. Needed because Rust only sends
+// changes: a player that ignored the click would otherwise leave the wrong icon up for good.
+function settleToggle() {
+  clearTimeout(playHoldTimer);
+  playHoldTimer = setTimeout(async () => {
+    const real = await invoke("get_media").catch(() => undefined);
+    if (!playHold || playHold.pending) return; // agreed meanwhile, or clicked again
+    dropPlayHold();
+    if (real !== undefined) setMedia(real);
+  }, 1500);
+}
+function togglePlay(before) {
+  const playing = !before.playing;
+  clearTimeout(playHoldTimer);
+  playHold = { track_id: before.track_id, playing, pending: (playHold?.pending || 0) + 1 };
+  state.media = { ...before, playing, position_ms: livePos(before), updated_at_ms: Date.now() };
+  render();
+  // One after the other, so quick double clicks all count and stay in order.
+  toggleQueue = toggleQueue.then(async () => {
+    let failed = false;
+    try { await invoke("media_control", { action: "toggle" }); } catch { failed = true; }
+    if (failed) actionNote("Playback unavailable · Check your player");
+    if (!playHold) return; // the song changed meanwhile
+    playHold.pending = Math.max(0, playHold.pending - 1);
+    if (!playHold.pending) settleToggle();
+  });
+}
+
 let skipTimer;
 let mediaPending = false;
 async function controlMedia(action) {
   const before = music();
+  if (action === "toggle" && tauri) { if (before) togglePlay(before); return; }
   if (!before || mediaPending) return;
   mediaPending = true;
   notch.classList.add("command-pending");
