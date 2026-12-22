@@ -130,5 +130,8 @@ black pill is drawn and clickable.
 - Colours: only from variables. `src/theme.css` = shared defaults/helpers + bundled fonts; one file
   per theme in `src/themes/` (sorbet = default, frost, champagne), list in `src/themes/index.js`,
   required tokens in `src/themes/tokens.js` (`python tests/themes.py` checks). No stray hex.
+- Microsoft Store: same CI run also makes artifact `notchy-msix` (store/build-msix.ps1, store/AppxManifest.xml;
+  unsigned for the Store + a test-signed copy). Packaged-only behaviour (alias exe path, Antigravity wrapper,
+  StartupTask, no Codex download) lives in `msix.rs`; check `msix::packaged()`. Store texts in store/.
 - Installer: GitHub Actions `Build Windows` on push to `main`, which uploads the artifact
   `notchy-windows` (NSIS `.exe`).

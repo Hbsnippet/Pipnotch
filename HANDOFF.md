@@ -1,5 +1,60 @@
 # Handoff
 
+_Last updated 2026-12-22 (branch `claude/store-msix`, based on main; NOT merged)_
+
+## Microsoft Store MSIX build (2026-12-22, branch `claude/store-msix`, NOT merged)
+Goal: launch FREE on the Microsoft Store. CI now also makes artifact `notchy-msix` (NSIS `notchy-windows`
+unchanged). Everything is in `store/` (README there = files + Partner Center steps) and `src-tauri/src/msix.rs`.
+1. **Package** (store/AppxManifest.xml, store/build-msix.ps1, run in build.yml with Windows PowerShell):
+   Identity Hbsnippet.Notchy-DynamicNotch / CN=EE4006E5-5A72-4BA1-B009-B4936CF38109, DisplayName
+   "Notchy - Dynamic Notch", PublisherDisplayName Hbsnippet, version = app version + ".0", x64, full trust,
+   MinVersion 10.0.17763.0 (1809: oldest that knows desktop6; WebView2 needs 1803+). Logos in store/assets
+   (make_assets.py from the app icon; scale-100/200/400 + targetsize/unplated) → one resources.pri (makepri,
+   packaging split removed) → makeappx pack (also schema-checks the manifest). Output: unsigned
+   `Notchy_<ver>_x64.msix` (Store upload) + `test/` = copy signed with a self-signed cert made in CI (same
+   Publisher CN; private key deleted, only .cer shipped) + Install.cmd / Install-Notchy-Test.ps1 / README.txt.
+2. **Runs differently only when packaged** (`msix::packaged()` = GetCurrentPackageFullName):
+   - Exe path in configs = alias `%LOCALAPPDATA%\Microsoft\WindowsApps\notchy.exe` (manifest
+     uap3:AppExecutionAlias), not the WindowsApps folder that changes every update: Claude `--claude-wake`
+     (claude_hooks), Claude chat `--mcp-stdio` (mcp.rs; new `chat_refresh` at startup rewrites an existing
+     entry's path, also for NSIS moves). Startup already rewrote the other two.
+   - Antigravity: hook = `cmd /d /c ~\.gemini\config\notchy-hook.cmd pretool|stop` (msix.rs `agy_wrapper`).
+     The .cmd runs the alias if it exists, else prints the same "carry on" JSON and exits 0 → after an MSIX
+     uninstall (no uninstaller hook!) Antigravity never blocks commands. The .cmd stays behind (harmless).
+   - Other leftovers after MSIX uninstall (documented in test README; turn agent switches off first to clean):
+     Claude http hooks + curl status line → fail quietly (non-blocking); wake hook → alias missing = a
+     non-blocking hook error; Codex curl hooks → "no answer" = normal; Codex/Claude MCP entry → "server failed
+     to start" notice only; AGENTS.md block asks Codex to call post_status → it fails, harmless.
+   - Start with Windows: HKCU Run is virtualized in a package → StartupTask "NotchyStartup" (manifest,
+     Enabled=false; settings.rs `apply_autostart` → `msix::set_startup`). Default setting is ON, so the app
+     turns it on at first start (same as NSIS). If the user disabled it in Task Manager, Windows refuses (logged).
+   - Codex CLI download (codex_setup.rs `download`): packaged → opens github.com/openai/codex/releases/latest
+     in the browser and returns a message instead. **Policy risk**: the NSIS build still downloads it.
+   - AppData: `desktop6:FileSystemWriteVirtualization=disabled` (rescap unvirtualizedResources) so
+     %APPDATA%\Claude\claude_desktop_config.json is the REAL file. Side effect: Notchy's own settings/WebView
+     data in AppData also stay after uninstall (same as NSIS). Justification text: store/capability-justification.md.
+     Home-dir files (~/.claude*, ~/.codex, ~/.gemini) are never virtualized; reads of other apps' AppData are fine.
+   - Network: internetClient, internetClientServer, privateNetworkClientServer + desktop2 firewall rule
+     TCP 47822 inbound, private networks only (phone tab).
+   - No self-update exists in the app (checked: no updater plugin) → nothing to turn off.
+3. **Store texts** (owner pastes): store/listing.md, store/privacy-policy.md (verified from code: no telemetry;
+   online only for lyrics lrclib.net, album art search, AI usage via the user's own saved sign-in to
+   Anthropic/OpenAI, sign-in pages, Codex download page), store/capability-justification.md.
+   **Review risks to know**: reading the Claude desktop app's cookie file for usage (claude_desktop.rs) and
+   editing other apps' config files may get questions in certification; the listing says "not affiliated".
+   WebView2 must be on the PC (Win 11 has it; old Win 10 might not: MSIX can't bundle the bootstrapper).
+Checks here: cargo test --lib 97 pass (new msix_* + antigravity_store_wrapper_command); Windows clippy 0
+warnings; themes/motion/agents/seek pass; manifest well-formed (xmllint); CI makeappx/makepri/signtool OK
+(CI run 51163542460: notchy-windows + notchy-msix, single resources.pri, test copy signed).
+NOT verified (needs the real PC): installing the test MSIX; alias stdin/stdout piping for hooks; StartupTask;
+firewall rule; Claude chat config write going to the real file.
+Owner test (Win 11 + Win 10): uninstall normal Notchy → artifact notchy-msix → test\Install.cmd → open
+"Notchy - Dynamic Notch". Check: notch shows; Settings → Start with Windows on → reboot → starts; Agents: a
+Claude Code task (Allow/Deny + finish pill), Codex, Antigravity run_command (approve in notch); Claude chat
+app switch → restart chat app → tools show; Phone tab: QR → send a photo from phone; Convert: merge 2 PDFs;
+Codex Connect without Codex → browser opens download page. Then uninstall the MSIX → Antigravity commands
+still run (no block).
+
 _Last updated 2026-12-22 (branch `claude/agent-alert`, based on main; NOT merged)_
 
 ## Alert pill: right agent, right colour, never mixed (2026-12-22, branch `claude/agent-alert`, NOT merged)
