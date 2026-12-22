@@ -69,7 +69,8 @@ black pill is drawn and clickable.
 - `src/home.js` + `src/widgets.js`: Home tab (state `home`) widgets, Customise picker, right-click
   menu. `system.rs`: `sys_stats` (CPU/RAM/net/battery), `open_settings`, `quit_app`.
 - `src/tools.js`: the one list of Convert-tab tools (ids, labels, icons), shared by main.js and
-  settings.js. Settings `notch_tools` = the 4 shown; the rest sit behind "More".
+  settings.js. Settings `notch_tools` = the 4 shown first; 5 more follow, the rest sit behind "More" (two rows, 234px).
+- Hover zone: `sendHitRect` (main.js) keeps the old zone when a page shrinks away from the mouse.
 - `pdf.rs`: Convert tab tools (PDF: images→PDF, merge, split, compress, rotate, PDF→images;
   pictures: to JPG/PNG/WebP, resize, shrink) with `lopdf` + `image`,
   all offline. Commands `pdf_pick` (file picker via tauri-plugin-dialog), `pdf_run`,

@@ -444,6 +444,8 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
   overflow: hidden; text-overflow: ellipsis;
 }
 .tool-grid.compact svg { width: 17px; height: 17px; }
+/* The normal Convert page: 5 big buttons per row, 2 rows (234px, toolLayout in main.js). */
+.tool-grid.two-rows { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @keyframes pulse { 50% { opacity: 0.3; } }
 
 .tool-status {

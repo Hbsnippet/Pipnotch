@@ -3,9 +3,11 @@
 _Last updated 2026-12-22 (branch `claude/store-msix`, based on main; NOT merged)_
 
 
-## v0.1.9 test build (2026-12-23, NOT merged, branch claude/zen-darwin-slds7y = store-msix + this)
+## v0.1.10 test build (2026-12-23, NOT merged, branch claude/zen-darwin-slds7y = store-msix + this)
 - Snappy play/pause: the button changes on click (main.js `togglePlay`/`playHold`), quick clicks queue,
   and the real state is re-read 1.5 s later. media.rs `check_soon` polls fast for 1.5 s after a click.
+- Convert page closed itself when opened from Shortcuts (smaller page = mouse outside). Now two rows of
+  tools (234px) + `sendHitRect` keeps the old hover zone until the mouse reaches the new page (Phone too).
 - Pop-ups are shorter: finished 2.5 s, screenshot/phone/convert 2 s, "needs you" still 5 s; they end on
   time (`armAlertEnd`) instead of on the next 1 s clock tick.
 - Store texts: no "everything stays on your PC" claim; privacy policy names the cookie read + config edits.

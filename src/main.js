@@ -25,7 +25,7 @@ const SIZES = {
   alert: [290, 24],
   charge: [178, 24], // plug-in pop-up: battery + "Charging" + %
   expanded: [460, 140],
-  tools: [460, 164], // grows when "More" shows all tools (see toolLayout)
+  tools: [460, 234], // two rows, as tall as Shortcuts; changes when "More" shows all tools (see toolLayout)
   timer: [460, 200], // timer left + to-do list right
   clip: [530, 244], quick: [460, 232], capture: [460, 164],
   phone: [460, 196],
@@ -239,7 +239,7 @@ function render() {
     // open just from the mouse passing near the top of the screen.
     const small = h < 60;
     sizeNotch(m, w, h, small);
-    invoke("set_hit_rect", { rect: { x: (WIN_W - w) / 2 - markW, y: small ? TOP : 0, w: w + markW, h: small ? h : h + TOP } });
+    sendHitRect({ x: (WIN_W - w) / 2 - markW, y: small ? TOP : 0, w: w + markW, h: small ? h : h + TOP }, small);
   }
   // Only tell Rust when it actually changes (not on every tab switch).
   if (pinned !== lastPinned) {
@@ -272,6 +272,33 @@ function render() {
     el.innerHTML = `<b>${icon}</b>${lead}<span class="al-msg">${escapeHtml(state.alert.text)}</span>`;
   }
 }
+
+// ---------- Hover zone (hover.rs) ----------
+// Clicking a button can open a SMALLER page (Shortcuts → Phone). The mouse is then below the
+// new page without having moved, and the notch used to close under it. So when a page shrinks
+// away from the mouse, the old zone stays active until the mouse reaches the new page (then
+// the zone fits it again) or leaves the old zone (then the notch closes as usual).
+const mouse = { x: -1, y: -1 };
+let hitRect = null;      // what Rust has now
+let hitSmall = true;
+let waitingRect = null;  // the real, smaller zone, while the old one is kept
+const inRect = (r) => mouse.x >= r.x && mouse.x <= r.x + r.w && mouse.y >= r.y && mouse.y <= r.y + r.h;
+function sendHitRect(rect, small) {
+  waitingRect = null;
+  if (!small && !hitSmall && hitRect && state.hovering && inRect(hitRect) && !inRect(rect)) {
+    waitingRect = rect;
+    const x = Math.min(rect.x, hitRect.x), y = Math.min(rect.y, hitRect.y);
+    rect = { x, y, w: Math.max(rect.x + rect.w, hitRect.x + hitRect.w) - x, h: Math.max(rect.y + rect.h, hitRect.y + hitRect.h) - y };
+  }
+  hitRect = rect;
+  hitSmall = small;
+  invoke("set_hit_rect", { rect });
+}
+for (const type of ["pointermove", "pointerdown"]) document.addEventListener(type, (e) => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  if (waitingRect && inRect(waitingRect)) sendHitRect(waitingRect, false);
+}, true);
 
 // ---------- Agent alert pill ----------
 // [mark] "Claude finished" · what it finished. Small ORIGINAL marks (CLAUDE.md: no real
@@ -1106,15 +1133,21 @@ function fits(tool, paths) {
 // Which buttons the Convert tab shows, and how tall the notch must be.
 //  - files dropped: only the tools that fit them
 //  - "More" open:   every tool + "Less"
-//  - normally:      the 4 tools chosen in Settings + "More"
-// Up to 5 buttons: one row of big buttons (164px, like before).
-// More than 5: a grid of small tiles, 5 per row. Each row is 46px + 6px gap;
+//  - normally:      two rows of big buttons: the 4 tools chosen in Settings, then the next
+//    ones from the list, + "More". 234px, so the page is not smaller than Shortcuts (232px),
+//    where its "Convert" button sits at the bottom.
+// Files dropped, up to 5 buttons: one row of big buttons (164px).
+// Else more than 5: a grid of small tiles, 5 per row. Each row is 46px + 6px gap;
 // 84px = tabs on top + status line + padding. Must match styles.css.
 function toolLayout() {
   let ids;
   if (state.staged.length) ids = TOOLS.filter((t) => fits(t.id, state.staged)).map((t) => t.id);
   else if (state.toolsMore) ids = [...TOOLS.map((t) => t.id), "less"];
-  else ids = [...notchTools(state.settings.notch_tools), "more"];
+  else {
+    const first = notchTools(state.settings.notch_tools);
+    const rest = TOOLS.map((t) => t.id).filter((id) => !first.includes(id));
+    return { ids: [...first, ...rest.slice(0, 9 - first.length), "more"], compact: false, twoRows: true, height: 234 };
+  }
   const compact = ids.length > 5;
   const height = compact ? 84 + 52 * Math.ceil(ids.length / 5) : 164;
   return { ids, compact, height };
@@ -1122,12 +1155,13 @@ function toolLayout() {
 
 // Rebuild the buttons only when the list changes (keeps hover states calm).
 let gridKey = "";
-function buildToolGrid({ ids, compact }) {
+function buildToolGrid({ ids, compact, twoRows }) {
   const key = ids.join() + compact;
   if (key === gridKey) return;
   gridKey = key;
   const grid = $(".tool-grid");
   grid.classList.toggle("compact", compact);
+  grid.classList.toggle("two-rows", !!twoRows);
   grid.innerHTML = ids.map((id) => {
     const t = toolById[id] || MORE_BUTTONS[id];
     return `<button data-tool="${id}" title="${escapeHtml(t.title)}">` +

@@ -93,7 +93,7 @@ with sync_playwright() as playwright:
     transition("timer", 460, 200)
     transition("quick", 460, 208)
     # The optional tabs use the same click handler when launched from Shortcuts.
-    transition("tools", 460, 164)
+    transition("tools", 460, 234)
     transition("phone", 460, 196)
     transition("capture", 460, 164)
     transition("usage", 460, 200)
@@ -133,6 +133,31 @@ with sync_playwright() as playwright:
         anchors = page.evaluate("positions()")
         transition(True, 460, 140)
         transition(False, width, 24)
+    # Clicking a button that opens a SMALLER page must not leave the mouse outside the notch:
+    # the old hover zone stays until the mouse reaches the new page.
+    # (Hiding 4+ tabs = the tallest Shortcuts page (240): its last button is below other pages.)
+    page.evaluate("hide => { events.settings({...state.settings, hidden_tabs: hide}); events.hover(true); state.tab = 'quick'; render(); }", ["capture", "phone", "tools"])
+    page.wait_for_function("mode() === 'quick'")
+    page.wait_for_timeout(500)
+    kept = 0
+    in_hit = "([x, y]) => x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h"
+    for name, tall, hide in [("tools", 234, ["capture", "phone", "tools"]), ("phone", 196, ["capture", "phone", "tools"]),
+                             ("usage", 200, ["media", "timer", "phone", "usage"])]:
+        page.evaluate("hide => events.settings({...state.settings, hidden_tabs: hide})", hide)
+        page.evaluate("state.tab = 'quick'; render()")
+        page.wait_for_timeout(450)
+        box = page.evaluate("""t => { const r = document.querySelector('.quick [data-launch="' + t + '"]').getBoundingClientRect();
+            return [r.x + r.width / 2, r.bottom - 3]; }""", name)
+        page.mouse.move(*box)
+        page.mouse.down()
+        page.mouse.up()
+        page.wait_for_function("m => mode() === m", arg=name)
+        page.wait_for_timeout(450)
+        kept += page.evaluate("waitingRect !== null")
+        assert page.evaluate(in_hit, box), (name, box, page.evaluate("hit"))
+        page.mouse.move(box[0], 100, steps=3)  # onto the new page: the zone fits it again
+        assert page.evaluate("hit.h") == tall + 8, (name, page.evaluate("hit"))
+    assert kept, "no page needed the kept zone: this test checks nothing"
     assert not errors, errors
     browser.close()
 server.shutdown()
