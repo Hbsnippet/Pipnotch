@@ -338,15 +338,15 @@ with sync_playwright() as p:
       events['agents']([row('Claude:e', 'Claude', 'working'), row('Codex:f', 'Codex', 'done')]); }""")
     p = page.evaluate(PILL)
     assert p["key"] == "Codex:f" and p["agent"] == "codex" and p["mark"] == p["codex"] and "Ship it" in p["text"], p
-    # "finished" leaves after 3.5 s by itself, "needs you" stays its full 5 s
+    # "finished" leaves after 2.5 s by itself, "needs you" stays its full 5 s
     left = "Math.round((state.alert.until - state.alert.at) / 100)"
     page.evaluate("""() => { alertQueue.length = 0; state.alert = null;
       events['claude-alert']({ kind: 'waiting', agent: 'Claude', key: 'Claude:g', message: 'Claude needs your permission to use Bash' }); }""")
     assert page.evaluate(left) == 50
     page.evaluate("""() => { alertQueue.length = 0; state.alert = null;
       events['claude-alert']({ kind: 'done', agent: 'Codex', key: 'Codex:h', detail: 'x' }); }""")
-    assert page.evaluate(left) == 35
-    page.wait_for_timeout(3000)
+    assert page.evaluate(left) == 25
+    page.wait_for_timeout(2000)
     assert page.evaluate("state.alert !== null")
     page.wait_for_timeout(700)  # no extra second from the once-a-second clock
     assert page.evaluate("state.alert === null")

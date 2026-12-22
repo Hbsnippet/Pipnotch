@@ -304,9 +304,9 @@ function renderAgentAlert(al) {
 // Each keeps its own data, so "Codex finished" can never get Claude's mark or text.
 const alertQueue = [];
 const AGENT_ALERT_MS = 5000;  // "needs you": stays longer, it wants an answer
-const AGENT_DONE_MS = 3500;   // "finished": just news
-const NOTE_MS = 3000;         // small good news: screenshot saved, file from the phone...
-const AGENT_ALERT_MIN_MS = 2500; // a queued one waits at most this long after the shown one appeared
+const AGENT_DONE_MS = 2500;   // "finished": just news
+const NOTE_MS = 2000;         // small good news: screenshot saved, file from the phone...
+const AGENT_ALERT_MIN_MS = 2000; // a queued one waits at most this long after the shown one appeared
 function showAlert(al) {
   state.alert = { ...al, at: Date.now(), until: Date.now() + (al.kind === "done" ? AGENT_DONE_MS : AGENT_ALERT_MS) };
 }
