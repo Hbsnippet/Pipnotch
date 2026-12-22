@@ -409,10 +409,7 @@ pub fn ask(key: &str, question: &str, options: Vec<String>, wait: Duration) -> O
         s.wait_until = now_ms() + wait.as_millis() as u64;
     });
     if let Some(app) = agents::APP.get() {
-        use tauri::Emitter;
-        let _ = app.emit("claude-alert", json!({
-            "kind": "waiting", "project": agent, "message": format!("Asks: {}", agents::short(question, 60)),
-        }));
+        agents::alert(app, "waiting", &agent, Some(key), &agent, &format!("Asks: {}", agents::short(question, 60)));
     }
     let answer = rx.recv_timeout(wait).ok();
     waiters(|w| { w.asks.remove(&id); });

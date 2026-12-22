@@ -19,4 +19,6 @@
   --warn: #e8c48c;
   --danger: #f07c70;
   --tint: 0%;      /* how much accent bleeds into cards */
+  --agent-claude: #eea478; /* alert pill: Claude = warm orange */
+  --agent-codex: #8fb6f2;  /* alert pill: Codex = blue */
 }

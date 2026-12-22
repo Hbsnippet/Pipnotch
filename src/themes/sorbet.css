@@ -58,6 +58,7 @@
   --a-ink: #1b1c1e;
   --warn: #e3c58a; --danger: #ec8a80;
   --tint: 0%;
+  --agent-claude: #eea478; --agent-codex: #8fb6f2;   /* alert pill: warm orange / blue */
 }
 
 /* ---- The cards ---- */

@@ -7,6 +7,7 @@ const THEME_TOKENS = [
   "--t1", "--t2", "--t3",                             // text
   "--a1", "--a2", "--a3", "--a-ink",                  // one accent family
   "--warn", "--danger", "--tint",
+  "--agent-claude", "--agent-codex",                  // alert pill: which agent
 ];
 // Shared defaults in theme.css (a theme may override): --fg, --font-ui, --grain*.
 // Optional: --font-dot (timer digits; falls back to the normal font).

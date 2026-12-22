@@ -250,6 +250,33 @@ pub fn update(app: &AppHandle, key: &str, agent: &str, event: &str, input: &Valu
     }
 }
 
+/// The pop-up on the small pill ("Claude finished · fix login bug", main.js `claude-alert`).
+/// Every alert carries its OWN agent + session key + detail, so when two agents finish at
+/// once the notch can queue them and never paint one's text with the other's mark/colour.
+pub fn alert(app: &AppHandle, kind: &str, agent: &str, key: Option<&str>, project: &str, message: &str) {
+    let detail = key.map(alert_detail).unwrap_or_default();
+    let _ = app.emit("claude-alert", alert_json(kind, agent, key, project, message, &detail));
+}
+
+/// What that session was doing: your last prompt (shortened), "" if unknown. The notch only
+/// shows it when it fits on the pill's one line.
+fn alert_detail(key: &str) -> String {
+    let guard = AGENTS.lock().unwrap();
+    guard.as_ref().and_then(|a| a.map.get(key)).map(|s| short(&s.prompt, 80)).unwrap_or_default()
+}
+
+pub(crate) fn alert_json(kind: &str, agent: &str, key: Option<&str>, project: &str, message: &str, detail: &str) -> Value {
+    serde_json::json!({
+        "kind": kind,
+        "agent": agent,
+        // no session id (e.g. an old hook): one per agent, still never mixed with another agent
+        "key": key.map(str::to_string).unwrap_or_else(|| format!("{agent}:?")),
+        "project": project,
+        "message": message,
+        "detail": detail,
+    })
+}
+
 /// Change one session (made if missing) with `f`, then send the new list to the notch.
 /// Used by reply.rs / mcp.rs. Returns what `f` returns.
 pub fn edit<R>(key: &str, agent: &str, f: impl FnOnce(&mut Session) -> R) -> R {
@@ -778,6 +805,19 @@ fn diff_lines(old: &str, new: &str) -> (u32, u32) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn agents_alert_carries_its_own_agent_and_session() {
+        // Two agents finishing together: each pop-up names its own agent + session, so the
+        // notch (main.js pushAgentAlert) can queue them and never mix mark/colour/text.
+        let c = alert_json("done", "Claude", Some("Claude:1"), "web", "Finished", "Fix the login bug");
+        let x = alert_json("done", "Codex", Some("Codex:2"), "Codex · api", "Finished", "");
+        assert_eq!((c["agent"].as_str(), c["key"].as_str(), c["detail"].as_str()), (Some("Claude"), Some("Claude:1"), Some("Fix the login bug")));
+        assert_eq!((x["agent"].as_str(), x["key"].as_str(), x["kind"].as_str()), (Some("Codex"), Some("Codex:2"), Some("done")));
+        // no session id: still one key per agent, never shared between agents
+        assert_eq!(alert_json("waiting", "Codex", None, "", "", "")["key"], "Codex:?");
+        assert_ne!(alert_json("waiting", "Claude", None, "", "", "")["key"], "Codex:?");
+    }
 
     fn one(a: &Agents) -> Session {
         a.list().into_iter().next().unwrap()
