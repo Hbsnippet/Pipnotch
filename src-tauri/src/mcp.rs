@@ -557,7 +557,8 @@ pub fn mcp_set(who: String, on: bool) -> Result<Status, String> {
         }
         "chat" => {
             // The chat app reads this file when it starts: the user restarts it (Settings says so).
-            let exe = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+            // Store build: the stable alias path (msix.rs), not the versioned package folder.
+            let exe = crate::msix::exe_string();
             for f in chat_files() {
                 chat_edit(&f, &exe, on)?;
             }
@@ -625,6 +626,23 @@ pub(crate) fn chat_edit(file: &Path, exe: &str, on: bool) -> Result<bool, String
         save_json(file, &root, existed)?;
     }
     Ok(changed)
+}
+
+/// App start: if our chat-app entry is there, point it at the current exe path again
+/// (Notchy moved, or the Store build: alias path). Never adds it if the user hasn't.
+pub fn chat_refresh() {
+    let exe = crate::msix::exe_string();
+    if exe.is_empty() {
+        return;
+    }
+    for f in chat_files() {
+        let ours = load_json(&f).is_ok_and(|(v, _)| {
+            v["mcpServers"][NAME]["args"].as_array().is_some_and(|a| a.iter().any(|x| x == STDIO_ARG))
+        });
+        if ours {
+            let _ = chat_edit(&f, &exe, true);
+        }
+    }
 }
 
 fn chat_has() -> bool {

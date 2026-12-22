@@ -132,6 +132,14 @@ pub fn load(app: &AppHandle) {
 }
 
 fn apply_autostart(app: &AppHandle, on: bool) {
+    // Store build: the Run key would land in the package's private registry copy and do
+    // nothing, so use the package's StartupTask (msix.rs, AppxManifest.xml).
+    if crate::msix::packaged() {
+        if let Err(e) = crate::msix::set_startup(on) {
+            eprintln!("notchy: couldn't change start-with-Windows: {e}");
+        }
+        return;
+    }
     let autolaunch = app.autolaunch();
     let is_on = autolaunch.is_enabled().unwrap_or(false);
     let result = match (on, is_on) {

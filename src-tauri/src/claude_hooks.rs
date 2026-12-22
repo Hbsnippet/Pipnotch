@@ -85,8 +85,8 @@ fn is_wake(h: &Value) -> bool {
 
 /// Returns Ok(true) if the file was changed.
 pub fn install_into(file: &Path) -> Result<bool, String> {
-    let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    install_with(file, &exe)
+    // Store build: the stable alias path (msix.rs), so the hook survives Store updates.
+    install_with(file, &crate::msix::exe_string())
 }
 
 /// `exe` = this notchy.exe ("" = don't add the wake hook).

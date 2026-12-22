@@ -92,6 +92,7 @@ pub fn at_startup(app: &AppHandle) {
     if on("antigravity") {
         crate::antigravity_hooks::install();
     }
+    crate::mcp::chat_refresh();
 }
 
 /// Take Notchy out of one agent: its hooks, and (Claude/Codex) the Notchy MCP entry.

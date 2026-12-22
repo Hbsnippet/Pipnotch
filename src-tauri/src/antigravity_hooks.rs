@@ -65,8 +65,14 @@ fn hooks_file() -> PathBuf {
 }
 
 /// The hook command for one event, e.g. `C:\...\notchy.exe --agy-hook pretool`.
+/// Store build: `exe` is the safety wrapper notchy-hook.cmd (msix.rs), started through
+/// cmd.exe so it runs the same from cmd, PowerShell or directly.
 fn command(exe: &str, kind: &str) -> String {
-    format!("{exe} --agy-hook {kind}")
+    if exe.trim_matches('"').to_ascii_lowercase().ends_with(".cmd") {
+        format!("cmd /d /c {exe} {kind}")
+    } else {
+        format!("{exe} --agy-hook {kind}")
+    }
 }
 
 /// What our entry should look like for this exe path.
@@ -111,8 +117,14 @@ pub fn uninstall_from(file: &Path) -> Result<bool, String> {
 /// cmd, PowerShell or directly. Paths with spaces (e.g. "C:\Users\Jo Smith\...") break the
 /// unquoted form, and a quoted path breaks in PowerShell, so on Windows we use the short
 /// 8.3 name (C:\Users\JOSMIT~1\...) which has no spaces. Last resort: quotes.
+/// Store build (MSIX): the wrapper script instead of the exe, see msix.rs (it keeps
+/// Antigravity working even after Notchy is uninstalled, which has no uninstall hook).
 fn exe_for_command() -> Option<String> {
-    let exe = std::env::current_exe().ok()?;
+    let exe = if crate::msix::packaged() {
+        crate::msix::agy_wrapper().map_err(|e| eprintln!("notchy: Antigravity wrapper: {e}")).ok()?
+    } else {
+        std::env::current_exe().ok()?
+    };
     let s = exe.to_string_lossy().to_string();
     if !s.contains(' ') {
         return Some(s);

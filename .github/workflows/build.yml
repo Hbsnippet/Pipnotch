@@ -1,5 +1,6 @@
 # Builds the Windows installer on GitHub's Windows machines.
 # Download it from: Actions tab -> latest run -> Artifacts -> notchy-windows.
+# The same run also makes the Microsoft Store package: artifact notchy-msix (store/build-msix.ps1).
 # Publishing a GitHub Release (e.g. v0.1.0) builds again and attaches the installer to it.
 name: Build Windows
 
@@ -32,6 +33,15 @@ jobs:
         with:
           name: notchy-windows
           path: src-tauri/target/release/bundle/nsis/*.exe
+      # Microsoft Store package (MSIX) from the same notchy.exe. Windows PowerShell 5.1:
+      # it has the certificate commands the test-signed copy needs.
+      - name: Build Store package (MSIX)
+        shell: powershell
+        run: ./store/build-msix.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notchy-msix
+          path: store/out/
       - name: Attach installer to the release (release events only)
         if: github.event_name == 'release'
         shell: bash

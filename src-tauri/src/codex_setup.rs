@@ -24,6 +24,9 @@ use std::path::{Path, PathBuf};
 #[cfg_attr(not(windows), allow(dead_code))]
 const RELEASE_URL_PREFIX: &str = "https://github.com/openai/codex/releases/download/";
 #[cfg_attr(not(windows), allow(dead_code))]
+/// Official Codex releases page (Store build opens it instead of downloading).
+#[cfg(windows)]
+const PAGE_URL: &str = "https://github.com/openai/codex/releases/latest";
 const LATEST_API: &str = "https://api.github.com/repos/openai/codex/releases/latest";
 
 /// What the Settings button learns before downloading (shown as "≈ N MB").
@@ -194,6 +197,12 @@ fn latest_asset() -> Result<Asset, String> {
 /// Download → check SHA-256 → unpack into a fresh folder → swap it into place.
 #[cfg(windows)]
 fn download(dir: &Path) -> Result<PathBuf, String> {
+    // Store build: Store rules don't like apps that download programs, so open OpenAI's
+    // official download page in the browser instead (the user installs Codex themselves).
+    if crate::msix::packaged() {
+        let _ = std::process::Command::new("explorer.exe").arg(PAGE_URL).spawn();
+        return Err("Opened the official Codex download page in your browser. Install Codex, then try again.".into());
+    }
     let a = latest_asset()?;
     let parent = dir.parent().ok_or("No app-data folder")?;
     std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;

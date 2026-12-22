@@ -1,4 +1,5 @@
 mod agent_setup;
+mod msix;
 mod antigravity_hooks;
 mod audio_level;
 mod hotkeys;
