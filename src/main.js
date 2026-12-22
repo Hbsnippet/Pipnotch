@@ -261,12 +261,88 @@ function render() {
   selectProgress(m);
   startProgressLoop();
   if (SIZES[m][1] < 100) $(".ctx").classList.remove("show"); // no room for the menu
-  if (state.alert) {
+  if (state.alert?.agent) renderAgentAlert(state.alert);
+  else if (state.alert) {
+    const el = $(".alert-text");
+    delete el.dataset.agent;
     const icon = state.alert.icon || "✳";
     // lead (project) shrinks first, so "asks a question" stays readable (styles.css).
     const lead = state.alert.lead ? `<span class="al-lead">${escapeHtml(state.alert.lead)}</span><span class="al-sep">·</span>` : "";
-    $(".alert-text").innerHTML = `<b>${icon}</b>${lead}<span class="al-msg">${escapeHtml(state.alert.text)}</span>`;
+    el.innerHTML = `<b>${icon}</b>${lead}<span class="al-msg">${escapeHtml(state.alert.text)}</span>`;
   }
+}
+
+// ---------- Agent alert pill ----------
+// [mark] "Claude finished" · what it finished. Small ORIGINAL marks (CLAUDE.md: no real
+// logos/branding): a soft rounded sparkle for Claude, rounded code brackets for Codex, a dot
+// for any other agent. Colour = the agent's theme token (--agent-claude / --agent-codex).
+const AGENT_MARKS = {
+  claude: `<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" d="M8 1.8Q8.9 7.1 14.2 8 8.9 8.9 8 14.2 7.1 8.9 1.8 8 7.1 7.1 8 1.8Z"/></svg>`,
+  codex: `<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5.6 3.8 2.2 8l3.4 4.2M10.4 3.8 13.8 8l-3.4 4.2"/></svg>`,
+  other: `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.2" fill="currentColor"/></svg>`,
+};
+const agentKind = (agent) => (agent === "Claude" || agent === "Claude chat" ? "claude" : agent === "Codex" ? "codex" : "other");
+// Room for text inside the 290 px alert pill (styles.css: 14 px padding each side).
+const ALERT_TEXT_W = SIZES.alert[0] - 28;
+// Built ONLY from this one alert's own data (agent, title, detail): two alerts are never mixed.
+function renderAgentAlert(al) {
+  const el = $(".alert-text");
+  const kind = agentKind(al.agent);
+  el.dataset.agent = kind;
+  el.dataset.key = al.key;
+  el.innerHTML = `<span class="al-mark">${AGENT_MARKS[kind]}</span><span class="al-title"><b>${escapeHtml(al.agent)}</b> ${escapeHtml(al.title)}</span>` +
+    (al.detail ? `<span class="al-detail"><span class="al-sep">·</span>${escapeHtml(al.detail)}</span>` : "");
+  // The detail shows only if the WHOLE line fits; else it's dropped entirely (owner: no "…",
+  // nothing past the pill). Measured against the pill's fixed text room, not the live width,
+  // so the grow animation from the small pill can't make it guess wrong.
+  const d = el.querySelector(".al-detail");
+  if (d && el.scrollWidth > ALERT_TEXT_W) d.remove();
+}
+
+// Agent alerts take turns: one per session key waits in the queue while another shows.
+// Each keeps its own data, so "Codex finished" can never get Claude's mark or text.
+const alertQueue = [];
+const AGENT_ALERT_MS = 5000;
+const AGENT_ALERT_MIN_MS = 2500; // a queued one waits at most this long after the shown one appeared
+function showAlert(al) {
+  state.alert = { ...al, at: Date.now(), until: Date.now() + AGENT_ALERT_MS };
+}
+function pushAgentAlert(al) {
+  const cur = state.alert;
+  if (cur?.key && cur.key !== al.key && Date.now() < cur.until) {
+    const i = alertQueue.findIndex((q) => q.key === al.key);
+    if (i >= 0) alertQueue[i] = al; else alertQueue.push(al); // newest news of that session
+    cur.until = Math.min(cur.until, Math.max(Date.now(), cur.at + AGENT_ALERT_MIN_MS));
+    return;
+  }
+  showAlert(al); // same session (newer news replaces it) or nothing agent-ish on screen
+}
+// The shown alert is over: the next queued one (if any) gets its own full turn.
+function nextAlert() {
+  const al = alertQueue.shift();
+  if (al) showAlert(al); else state.alert = null;
+}
+// One session's alert is no longer wanted: only THAT one goes; the others stay as they are.
+function dropAlert(key, onlyWaiting = false) {
+  const gone = (a) => a.key === key && (!onlyWaiting || a.kind === "waiting");
+  for (let i = alertQueue.length - 1; i >= 0; i--) if (gone(alertQueue[i])) alertQueue.splice(i, 1);
+  if (state.alert && gone(state.alert)) nextAlert();
+}
+// Turns a claude-alert event into the pill's data (kept per alert, see pushAgentAlert).
+function agentAlert(a) {
+  const agent = a.agent || "Claude";
+  const done = a.kind === "done";
+  // "needs you · run a command": the title already says it wants you, "wants to" is noise.
+  let detail = done ? a.detail : alertWords(a.message).replace(/^wants to /, "");
+  // Finished with no prompt known: the project folder ("Codex · web" → "web") instead.
+  if (done && !detail) {
+    const p = String(a.project || "");
+    detail = p === agent ? "" : p.startsWith(agent + " · ") ? p.slice(agent.length + 3) : p;
+  }
+  const key = a.key || agent + ":?";
+  return { agent, key, kind: done ? "done" : "waiting",
+    title: done ? "finished" : "needs you", detail: String(detail || "").trim(),
+    sawWaiting: !done && agents.list.some((x) => x.key === key && x.state === "waiting") };
 }
 
 // ---------- Clock ----------
@@ -296,7 +372,7 @@ function tickClock() {
   }
   // Alerts expire on their own.
   if (state.alert && Date.now() >= state.alert.until) {
-    state.alert = null;
+    nextAlert();
     render();
   }
   // A finished PDF job was shown long enough: let the notch close.
@@ -780,8 +856,7 @@ function alertWords(msg) {
 // "Claude finished" / "Claude needs you" pops up for a few seconds.
 listen("claude-alert", (a) => {
   if (!state.settings.claude_alerts) return;
-  const text = a.kind === "done" ? "Finished" : alertWords(a.message);
-  state.alert = { lead: a.project, text, until: Date.now() + 5000 };
+  pushAgentAlert(agentAlert(a));
   if (a.kind === "done") companion.hop();
   render();
 });
@@ -1871,7 +1946,19 @@ function agentRows() {
 // Codex cards never show a question or its chips (owner, v0.1.5): Rust gives Codex no
 // ask_user any more; this drops one that would still slip through, so nothing looks clickable.
 const agentsIn = (list) => (list || []).map((a) => a.agent === "Codex" && (a.ask || a.quiz) ? { ...a, ask: null, quiz: null } : a);
-listen("agents", (list) => { agents.list = agentsIn(list); render(); });
+listen("agents", (list) => {
+  agents.list = agentsIn(list);
+  // A "needs you" alert whose session WAS waiting and has moved on (you answered in its own
+  // window): drop just that one. Alerts never seen waiting (e.g. "waiting for your input"
+  // after a finished turn) simply time out as before.
+  for (const a of [state.alert, ...alertQueue]) {
+    if (a?.kind !== "waiting") continue;
+    const s = agents.list.find((x) => x.key === a.key);
+    if (s?.state === "waiting") a.sawWaiting = true;
+    else if (s && a.sawWaiting) dropAlert(a.key, true);
+  }
+  render();
+});
 invoke("agents_list").then((list) => { if (list) { agents.list = agentsIn(list); render(); } });
 
 // 75 s -> "1:15", 3725 s -> "1:02:05"
@@ -2164,6 +2251,7 @@ const X_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 function agentDismiss(key) {
   agents.list = agents.list.filter((a) => a.key !== key);
   if (agents.peek === key) agents.peek = "";
+  dropAlert(key); // its pop-up goes too (only its own)
   if (tauri) invoke("agent_dismiss", { key });
   render();
 }
@@ -2568,6 +2656,18 @@ if (!tauri && demo) {
   // alert-long: a very long project + Claude's long wording → one line, ends in "…".
   if (demo === "alert-long") state.alert = { until: Date.now() + 9e9, lead: "Claude · my-really-long-project-folder-name-2026",
     text: alertWords("Claude needs your permission to use AskUserQuestion") };
+  // Agent alert pill: own mark + colour per agent; -long drops the detail (too long for one
+  // line); -both = two agents finishing together → shown one after the other, never mixed.
+  if (demo === "agents-pill-claude") showAlert(agentAlert({ kind: "done", agent: "Claude", key: "Claude:1", detail: "Fix the login bug" }));
+  if (demo === "agents-pill-codex") showAlert(agentAlert({ kind: "waiting", agent: "Codex", key: "Codex:2", message: "Codex needs your permission to use Bash" }));
+  if (demo === "agents-pill-long") showAlert(agentAlert({ kind: "done", agent: "Claude", key: "Claude:3",
+    detail: "Refactor the whole payment module and add tests for every edge case" }));
+  if (demo.startsWith("agents-pill-")) state.hovering = false;
+  if (demo.startsWith("agents-pill-") && demo !== "agents-pill-both") state.alert.until = Date.now() + 9e9;
+  if (demo === "agents-pill-both") {
+    pushAgentAlert(agentAlert({ kind: "done", agent: "Claude", key: "Claude:1", detail: "Fix the login bug" }));
+    pushAgentAlert(agentAlert({ kind: "done", agent: "Codex", key: "Codex:2", detail: "Update the README" }));
+  }
   if (demo === "approval") {
     state.approvals.push({
       id: 1, project: "api-server", tool: "Bash",

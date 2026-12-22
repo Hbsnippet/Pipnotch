@@ -209,6 +209,17 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .al-sep { flex: none; margin: 0 5px; }
 .al-msg { flex: 0 1 auto; min-width: 0; max-width: 75%; overflow: hidden; text-overflow: ellipsis; }
 .alert-text:has(.al-lead) .al-msg { flex: none; }
+/* Agent alert: [mark] "Claude finished" · detail. ONE line, never "…": main.js drops the
+   detail when the line is too long (renderAgentAlert). Colour per agent from theme tokens. */
+.alert-text[data-agent="claude"] { --ag: var(--agent-claude); }
+.alert-text[data-agent="codex"] { --ag: var(--agent-codex); }
+.alert-text[data-agent="other"] { --ag: var(--a1); }
+.compact[data-mode="alert"] .alert-text[data-agent] { display: flex; align-items: center; text-overflow: clip; }
+.alert-text[data-agent] > span { flex: none; }
+.al-mark { display: inline-flex; width: 13px; height: 13px; margin-right: 7px; color: var(--ag); }
+.al-mark svg { width: 100%; height: 100%; display: block; }
+.alert-text[data-agent] .al-title b { color: var(--ag); margin: 0; font-weight: 600; }
+.al-detail { color: var(--t2); }
 
 .compact[data-mode="playing"] { justify-content: space-between; padding: 0 9px 0 5px; }
 .compact[data-mode="playing"] .mini-art,

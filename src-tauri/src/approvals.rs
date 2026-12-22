@@ -222,24 +222,18 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
                 let cwd = agy_cwd(&input);
                 let key = crate::agents::folder_key("Antigravity", &cwd);
                 crate::agents::update(&app, &key, "Antigravity", "Stop", &cwd);
-                let _ = app.emit("claude-alert", json!({
-                    "kind": "done",
-                    "project": project_name(&agy_cwd(&input), "Antigravity"),
-                    "message": "Finished",
-                }));
+                let project = project_name(&agy_cwd(&input), "Antigravity");
+                crate::agents::alert(&app, "done", "Antigravity", Some(&key), &project, "Finished");
             }
             Some(json!({ "decision": "stop" })) // = let the turn end normally
         }
         (true, "/notify") => {
             let msg = input["message"].as_str().unwrap_or("Claude needs you").to_string();
-            if let Some(key) = session_key("Claude", &input) {
-                crate::agents::update(&app, &key, "Claude", "Notification", &input);
+            let key = session_key("Claude", &input);
+            if let Some(key) = &key {
+                crate::agents::update(&app, key, "Claude", "Notification", &input);
             }
-            let _ = app.emit("claude-alert", json!({
-                "kind": "waiting",
-                "project": project_name(&input, "Claude"),
-                "message": msg,
-            }));
+            crate::agents::alert(&app, "waiting", "Claude", key.as_deref(), &project_name(&input, "Claude"), &msg);
             None
         }
         (true, "/stop") | (true, "/codex/stop") => {
@@ -255,11 +249,7 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
                 app.state::<Approvals>().drop_session(key);
                 crate::agents::update(&app, key, agent, "Stop", &input);
             }
-            let _ = app.emit("claude-alert", json!({
-                "kind": "done",
-                "project": project_name(&input, agent),
-                "message": "Finished",
-            }));
+            crate::agents::alert(&app, "done", agent, key.as_deref(), &project_name(&input, agent), "Finished");
             // Reply from the notch (reply.rs): usually answers at once (= stop as usual);
             // holds the turn open only while you type a reply / if Settings asks for it.
             key.and_then(|k| crate::reply::stop_answer(crate::reply::on_stop(&k)))
@@ -389,11 +379,8 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     // No big approval card and nothing pinned: the notch closes as usual meanwhile.
     if let (true, Some(k)) = (tool == "AskUserQuestion" && agent == "Claude", &key) {
         let first = input["tool_input"]["questions"][0]["question"].as_str().unwrap_or("");
-        let _ = app.emit("claude-alert", json!({
-            "kind": "waiting",
-            "project": project_name(input, agent),
-            "message": format!("Asks: {}", crate::agents::short(first, 60)),
-        }));
+        let message = format!("Asks: {}", crate::agents::short(first, 60));
+        crate::agents::alert(app, "waiting", agent, Some(k), &project_name(input, agent), &message);
         let live = app.state::<crate::settings::SettingsState>().0.lock().unwrap().approvals_in_notch;
         let updated = crate::question::ask(k, &input["tool_input"], WAIT_LIMIT, live)?;
         return Some(json!({
@@ -405,11 +392,8 @@ fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     }
     if needs_own_dialog(tool) {
         // Empty reply = "no decision": the Claude app shows its own dialog as usual.
-        let _ = app.emit("claude-alert", json!({
-            "kind": "waiting",
-            "project": project_name(input, agent),
-            "message": own_dialog_message(input, agent),
-        }));
+        let message = own_dialog_message(input, agent);
+        crate::agents::alert(app, "waiting", agent, key.as_deref(), &project_name(input, agent), &message);
         return None;
     }
 

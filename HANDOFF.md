@@ -1,5 +1,40 @@
 # Handoff
 
+_Last updated 2026-12-22 (branch `claude/agent-alert`, based on main; NOT merged)_
+
+## Alert pill: right agent, right colour, never mixed (2026-12-22, branch `claude/agent-alert`, NOT merged)
+Owner: when an agent finishes, the small alert pill must say "Claude finished" / "Codex finished" with the
+agent's mark + colour, then what it finished only if it fits on one line (else drop it, no "…"). Two agents
+alerting together mixed them. Done:
+1. **Backend** (agents.rs `alert` / `alert_json`): every `claude-alert` now carries `agent`, `key` (session,
+   or "<Agent>:?" if unknown) and `detail` (that session's last prompt, ≤80 chars). All 6 emit sites
+   (approvals.rs /notify, /stop, /codex/stop, /agy/stop, AskUserQuestion, own-dialog; reply.rs ask_user) use it.
+2. **Pill** (main.js `renderAgentAlert`, styles.css "Agent alert"): [mark] **Agent** finished · detail.
+   Waiting = "needs you · run a command" ("wants to" dropped to fit). Detail measured against the pill's
+   fixed text room (`ALERT_TEXT_W` = 290 − 28), so the grow animation can't fool it; too long → removed.
+   Size unchanged (SIZES.alert 290×24).
+3. **Marks**: our own small SVGs (`AGENT_MARKS`), NOT the real logos (CLAUDE.md no branding): soft rounded
+   4-point sparkle = Claude, rounded `< >` brackets = Codex, dot = others (Antigravity, accent colour).
+4. **Colours**: new tokens `--agent-claude` (warm orange) / `--agent-codex` (blue) in tokens.js, base.css and
+   all 3 themes. Mark + agent name use them; detail uses --t2.
+5. **No mixing** (main.js `pushAgentAlert` / `nextAlert` / `dropAlert`): an alert from another session while
+   one shows → queued (one per session, newest wins); the shown one keeps ≥2.5 s, then the next gets its own
+   5 s. Each alert is drawn only from its own data. ✕ on a card drops only that session's alert. A "needs you"
+   whose session was seen waiting and moved on (answered in its own window) is dropped; others untouched.
+   Non-agent alerts (timer, clips…) work as before.
+Demos: agents-pill-claude, agents-pill-codex, agents-pill-long, agents-pill-both. Screenshots:
+`design/alert-pill-themes.png` (rows sorbet/frost/champagne; claude, codex needs-you, long → detail dropped),
+`design/alert-pill-both-codex.png` (the "both" demo after Claude's turn: Codex alone).
+Checks here: cargo test --lib 94 pass (new agents_alert_carries_its_own_agent_and_session); Windows clippy 0
+warnings; themes.py, motion.py, seek.py, agents.py (new pill block: mark+colour per agent, long dropped and
+inside the pill, two alerts queued never mixed, dismiss clears only its own) pass; 22 alert/agents/approval
+demos × 3 themes: 0 JS errors.
+NOT verified (needs the real PC): real hooks from Claude + Codex finishing at the same moment.
+Owner test (Windows): run a Claude Code task and a Codex task; when each ends, the pill shows its own mark +
+colour ("Claude finished · <your prompt>" orange, "Codex finished · …" blue). Finish both close together → one
+after the other, never mixed. A very long prompt → just "Claude finished". Ask for a shell command →
+"Codex needs you · run a command" (blue).
+
 _Last updated 2026-12-21 (branch `claude/codex-no-ask`, based on main; NOT merged)_
 
 ## Codex asks in its own chat, not the notch (2026-12-21, branch `claude/codex-no-ask`, NOT merged)

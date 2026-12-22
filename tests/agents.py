@@ -275,14 +275,81 @@ with sync_playwright() as p:
     assert page.evaluate("document.querySelector(\".ag-chip[data-key='Codex:x2']\").dataset.state") == "done"
     page.close()
 
+    # ---- alert pill: own mark + colour per agent, long detail dropped, two alerts never mixed ----
+    page = b.new_page(viewport={"width": 700, "height": 300})
+    page.on("pageerror", lambda e: errors.append(f"pill: {e}"))
+    page.add_init_script(MOCK)
+    page.goto(url)
+    page.wait_for_timeout(400)
+    PILL = """() => { const e = document.querySelector('.alert-text'), m = e.querySelector('.al-mark');
+      const n = document.querySelector('#notch').getBoundingClientRect(), r = e.getBoundingClientRect();
+      const tok = (v) => { const d = document.createElement('i'); d.style.color = `var(${v})`; document.body.append(d);
+        const c = getComputedStyle(d).color; d.remove(); return c; };
+      return { mode: document.querySelector('#notch').className, agent: e.dataset.agent, key: e.dataset.key,
+        text: e.innerText.replace(/\\s+/g, ' '), mark: m && getComputedStyle(m).color,
+        title: getComputedStyle(e.querySelector('.al-title b')).color, claude: tok('--agent-claude'), codex: tok('--agent-codex'),
+        detail: !!e.querySelector('.al-detail'), fits: e.scrollWidth <= ALERT_TEXT_W && r.right <= n.right && r.left >= n.left,
+        oneLine: r.height <= n.height && r.top >= n.top && r.bottom <= n.bottom, queue: alertQueue.map(q => q.key) }; }"""
+    page.evaluate("""() => { state.settings.claude_alerts = true; state.hovering = false; state.tab = 'home';
+      events['claude-alert']({ kind: 'done', agent: 'Claude', key: 'Claude:a', project: 'web', detail: 'Fix the login bug' });
+      events['claude-alert']({ kind: 'done', agent: 'Codex', key: 'Codex:b', project: 'Codex · api', detail: 'Update the README' }); }""")
+    page.wait_for_timeout(300)
+    p = page.evaluate(PILL)
+    assert "alert" in p["mode"] and p["agent"] == "claude" and p["key"] == "Claude:a", p
+    assert p["mark"] == p["claude"] == p["title"] and p["claude"] != p["codex"], p
+    assert p["text"].startswith("Claude finished") and "Fix the login bug" in p["text"] and "Codex" not in p["text"] and "README" not in p["text"], p
+    assert p["queue"] == ["Codex:b"] and p["fits"] and p["oneLine"], p
+    # the first one gets its short turn, then Codex shows ALONE with its own mark/colour/text
+    page.evaluate("() => { state.alert.until = 0; tickClock(); }")
+    p = page.evaluate(PILL)
+    assert p["agent"] == "codex" and p["key"] == "Codex:b" and p["mark"] == p["codex"] == p["title"], p
+    assert p["text"].startswith("Codex finished") and "Update the README" in p["text"] and "Claude" not in p["text"] and "login" not in p["text"], p
+    assert p["queue"] == [], p
+    # long detail: dropped entirely (no "…"), the line stays inside the pill
+    page.evaluate("""() => { events['claude-alert']({ kind: 'done', agent: 'Claude', key: 'Claude:c',
+      detail: 'Refactor the whole payment module and add tests for every single edge case we found' }); }""")
+    page.wait_for_timeout(200)
+    page.evaluate("() => { state.alert.until = 0; tickClock(); }")  # Codex:b's turn ends → Claude:c
+    p = page.evaluate(PILL)
+    assert p["key"] == "Claude:c" and not p["detail"] and p["text"] == "Claude finished" and p["fits"] and p["oneLine"], p
+    assert "…" not in p["text"], p
+    # needs-you alert: Codex mark/colour; a same-session update replaces it (no duplicate in the queue)
+    page.evaluate("""() => { state.alert.until = 0; tickClock();
+      events['claude-alert']({ kind: 'waiting', agent: 'Codex', key: 'Codex:d', message: 'Codex needs your permission to use Bash' }); }""")
+    page.wait_for_timeout(200)
+    p = page.evaluate(PILL)
+    assert p["agent"] == "codex" and p["text"].startswith("Codex needs you") and p["mark"] == p["codex"] and p["fits"], p
+    # clearing one session's alert leaves the other's alone (and its colour)
+    page.evaluate("""() => {
+      events['claude-alert']({ kind: 'waiting', agent: 'Claude', key: 'Claude:e', message: 'Claude needs your permission to use Bash' });
+      events['claude-alert']({ kind: 'waiting', agent: 'Codex', key: 'Codex:d', message: 'Codex needs your permission to use Edit' }); }""")
+    assert page.evaluate("alertQueue.map(q => q.key)") == ["Claude:e"]
+    page.evaluate("() => agentDismiss('Codex:d')")
+    p = page.evaluate(PILL)
+    assert p["key"] == "Claude:e" and p["agent"] == "claude" and p["mark"] == p["claude"] and "Codex" not in p["text"], p
+    page.evaluate("() => agentDismiss('Codex:zzz')")  # someone else's: nothing changes
+    assert page.evaluate(PILL)["key"] == "Claude:e"
+    # answered in Claude's own window: its "needs you" goes, nothing else is touched
+    page.evaluate("""() => { events['claude-alert']({ kind: 'done', agent: 'Codex', key: 'Codex:f', detail: 'Ship it' });
+      const row = (key, agent, st) => ({ key, agent, folder: 'x', prompt: 'p', step: '', steps: [], state: st, since: 1, until: 0,
+        updated: Date.now(), added: 0, removed: 0, queued: [], hold_until: 0, wake_until: 0, answer: '', tokens: 0, context_max: 0,
+        plan_done: 0, plan_total: 0, wait_until: 0 });
+      events['agents']([row('Claude:e', 'Claude', 'waiting'), row('Codex:f', 'Codex', 'done')]);
+      events['agents']([row('Claude:e', 'Claude', 'working'), row('Codex:f', 'Codex', 'done')]); }""")
+    p = page.evaluate(PILL)
+    assert p["key"] == "Codex:f" and p["agent"] == "codex" and p["mark"] == p["codex"] and "Ship it" in p["text"], p
+    page.close()
+
     # ---- demos × themes ----
     for theme in ["sorbet", "frost", "champagne"]:
-        for demo in ["agents-wake", "agents-chip", "agents-done", "agents", "agents-held", "agents-empty", "agents-question", "agents-question-ro"]:
+        for demo in ["agents-pill-claude", "agents-pill-codex", "agents-pill-long", "agents-pill-both", "agents-wake", "agents-chip", "agents-done", "agents", "agents-held", "agents-empty", "agents-question", "agents-question-ro"]:
             pg = b.new_page(viewport={"width": 700, "height": 300}, device_scale_factor=2)
             pg.on("pageerror", lambda e, d=demo: errors.append(f"{d}: {e}"))
             pg.goto(f"{url}?demo={demo}&theme={theme}")
             pg.wait_for_timeout(700)
-            if demo in ("agents-wake", "agents-chip", "agents-question"):
+            if demo.startswith("agents-pill-"):
+                pg.screenshot(path=str(shots / f"{demo}-{theme}.png"), clip={"x": 180, "y": 0, "width": 340, "height": 50})
+            elif demo in ("agents-wake", "agents-chip", "agents-question"):
                 pg.screenshot(path=str(shots / f"{demo}-{theme}.png"), clip={"x": 60, "y": 0, "width": 580, "height": 230})
             pg.close()
     b.close()

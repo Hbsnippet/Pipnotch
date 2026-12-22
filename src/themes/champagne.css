@@ -9,4 +9,5 @@
   --a-ink: #1a130a;
   --warn: #f0c070; --danger: #ef7c66;
   --tint: 5%;
+  --agent-claude: #f09a62; --agent-codex: #93b6ee;   /* alert pill: warm orange / blue */
 }
