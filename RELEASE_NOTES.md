@@ -1,3 +1,12 @@
+# Notchy v0.1.7
+
+## New
+- The finish pill shows who finished: an orange mark for "Claude finished", a blue mark for "Codex finished"
+  (and "needs you" alerts the same way). What it finished is added only when it fits on one line.
+- Two agents finishing together no longer mix on the pill: their alerts show one after the other.
+
+---
+
 # Notchy v0.1.6
 
 ## Changed

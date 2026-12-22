@@ -278,6 +278,10 @@ AUMID `OpenAI.Codex_…!App`), no public `codex` alias. So the button uses path 
   run a command → Allow/Deny in the notch.
 - Not done: the downloaded copy isn't removed by the uninstaller unless app data is deleted.
 
+## v0.1.7 (2026-12-22)
+- Merged claude/agent-alert (agents::alert with agent+session+detail, pushAgentAlert queue, own SVG marks,
+  --agent-claude/--agent-codex tokens). Owner publishes v0.1.7 on github.com.
+
 ## v0.1.6 (2026-12-21)
 - Merged claude/codex-no-ask (Codex MCP gets only post_status + add_tasks via /mcp?agent=codex or
   clientInfo; no reply box/chips/hold for Codex). Owner publishes v0.1.6 on github.com.
