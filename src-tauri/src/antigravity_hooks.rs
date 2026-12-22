@@ -225,6 +225,15 @@ mod tests {
     }
 
     #[test]
+    fn antigravity_store_wrapper_command() {
+        // Store build: the wrapper .cmd runs through cmd.exe, plain path or quoted.
+        assert_eq!(command(r"C:\U\.gemini\config\notchy-hook.cmd", "pretool"),
+            r"cmd /d /c C:\U\.gemini\config\notchy-hook.cmd pretool");
+        assert_eq!(command(r#""C:\Jo S\notchy-hook.cmd""#, "stop"), r#"cmd /d /c "C:\Jo S\notchy-hook.cmd" stop"#);
+        assert_eq!(command("/a/notchy", "stop"), "/a/notchy --agy-hook stop");
+    }
+
+    #[test]
     fn antigravity_hooks_add_update_remove() {
         let f = tmp("keep");
         let original = r#"{"other":{"Stop":[{"type":"command","command":"beep"}]}}"#;

@@ -35,7 +35,14 @@ Copy-Item "$store\assets\*.png" "$layout\Assets"
 
 # 2. resources.pri: lets Windows pick the right logo size (scale-200, targetsize-32...).
 Run makepri.exe @('createconfig', '/cf', "$out\priconfig.xml", '/dq', 'en-US', '/pv', '10.0.0', '/o')
+# One resources.pri with every size: drop the <packaging> part, which would split sizes into
+# resources.scale-200.pri etc. (only used by bundles; a single .msix reads resources.pri only).
+$cfg = [xml](Get-Content "$out\priconfig.xml")
+$pk = $cfg.SelectSingleNode('/resources/packaging')
+if ($pk) { [void]$pk.ParentNode.RemoveChild($pk); $cfg.Save("$out\priconfig.xml") }
 Run makepri.exe @('new', '/pr', $layout, '/cf', "$out\priconfig.xml", '/mn', "$layout\AppxManifest.xml", '/of', "$layout\resources.pri", '/o')
+
+Get-ChildItem "$layout\*.pri" | ForEach-Object { Write-Host "PRI: $($_.Name)" }
 
 # 3. The Store package (unsigned). makeappx also checks the manifest against the schema.
 $msix = "$out\Notchy_${ver}_x64.msix"
