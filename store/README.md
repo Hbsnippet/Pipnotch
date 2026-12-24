@@ -35,8 +35,11 @@ agents?" is answered with Connect. The privacy policy says so: keep code and pol
    Privacy policy URL: https://github.com/Hbsnippet/pipnotch/blob/main/store/privacy-policy.md
    Website: https://github.com/Hbsnippet/pipnotch · Support: https://github.com/Hbsnippet/pipnotch/issues
    (so no private email is shown). Leave the product declarations as they are.
-4. **Age ratings**: app type = utility / productivity; no violence, no chat or content sharing
-   between users, no location sharing, no purchases, no web browser.
+4. **Age ratings**: app type = "All Other App Types" (utilities and tools). Nothing in the package itself; no chat or
+   content sharing between users, no location sharing, no purchases, no rewards/crypto, no web browser.
+   Content that isn't in the download: **Yes** (song lyrics from lrclib.net, on by default, NOT filtered), and it can
+   include violence, sexual references, strong language and drug references: **Yes** to each. If lyrics ever get a
+   filter or go off/away, redo the questionnaire.
 5. **Packages**: upload `Pipnotch_<ver>_x64.msix` from the `pipnotch-msix` artifact (unzip first).
    Partner Center checks it; the Identity must match exactly (it does).
 6. **Store listings** → English: paste from `listing.md`; add the 7 screenshots.
