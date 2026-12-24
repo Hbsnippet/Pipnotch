@@ -65,7 +65,7 @@ pub struct Session {
     pub steps: Vec<String>,
     /// "working", "waiting" (needs you), "done" (turn finished) or "idle" (just opened).
     pub state: String,
-    /// While "waiting": when that stops counting as "needs you" (unix ms), the time Notchy
+    /// While "waiting": when that stops counting as "needs you" (unix ms), the time Pipnotch
     /// gives up on an approval. Past it with no news, the notch shows it as working again,
     /// so a question answered somewhere we never heard about can't leave a stuck "!".
     pub wait_until: u64,
@@ -80,7 +80,7 @@ pub struct Session {
     pub removed: u32,
     /// Two-way (reply.rs): messages you typed in the notch that the agent hasn't got yet.
     /// They go out at its next step (Claude, PostToolUse), when it stops, or when it calls
-    /// Notchy's `read_messages` tool.
+    /// Pipnotch's `read_messages` tool.
     pub queued: Vec<String>,
     /// While the agent's finished turn is held open for your reply: until when (unix ms).
     /// 0 = not held (a reply can't reach it, it's back at its own prompt).
@@ -91,7 +91,7 @@ pub struct Session {
     /// This session has a working wake hook (seen once), so the turn is never held open.
     #[serde(skip)]
     pub wakeable: bool,
-    /// A question the agent asked with Notchy's `ask_user` tool (mcp.rs), waiting for you.
+    /// A question the agent asked with Pipnotch's `ask_user` tool (mcp.rs), waiting for you.
     pub ask: Option<Ask>,
     /// Claude's own multiple-choice question (AskUserQuestion, question.rs), if one is open.
     pub quiz: Option<crate::question::Quiz>,
@@ -324,7 +324,7 @@ pub fn agent_dismiss(key: String, app: AppHandle) {
     let _ = app.emit("agents", list);
 }
 
-/// A file the agent's answer links to, if Notchy may show it: it exists and sits inside that
+/// A file the agent's answer links to, if Pipnotch may show it: it exists and sits inside that
 /// session's project folder (relative links are read from there). Never outside it.
 pub(crate) fn linked_file(cwd: &str, link: &str) -> Option<std::path::PathBuf> {
     if cwd.is_empty() {

@@ -2,7 +2,7 @@
 <html lang="en" data-theme="sorbet">
 <head>
   <meta charset="utf-8" />
-  <title>Notchy</title>
+  <title>Pipnotch</title>
   <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="clip.css" />
@@ -283,12 +283,26 @@
       </div>
     </div>
 
+    <!-- First start: "Connect your AI agents?" (agent_setup.rs). Only shown when Claude Code,
+         Codex, Antigravity or the Claude app is on this PC. Before the answer Pipnotch
+         changes no agent file and uses no saved sign-in. Text filled in renderWelcome(). -->
+    <div class="view welcome">
+      <div class="wl-title"><span class="wl-pip" aria-hidden="true"></span>Connect your AI agents?</div>
+      <p class="wl-text">See their work, answer Allow or Deny here and check your live limits.</p>
+      <p class="wl-small"></p>
+      <div class="ask-buttons">
+        <span class="wl-undo">Change it any time in Settings</span>
+        <button data-welcome="no" class="second">Not now</button>
+        <button data-welcome="yes" class="allow">Connect</button>
+      </div>
+    </div>
+
     <!-- Right-click menu (home.js). Drawn inside the notch: the window only takes
          clicks over the notch, so a menu outside it couldn't be clicked. -->
     <div class="ctx">
       <button data-act="customise"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>Customise Home</button>
       <button data-act="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
-      <button data-act="quit" class="ctx-quit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10"/></svg>Quit Notchy</button>
+      <button data-act="quit" class="ctx-quit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10"/></svg>Quit Pipnotch</button>
     </div>
   </div>
 

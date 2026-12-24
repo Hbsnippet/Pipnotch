@@ -2,7 +2,7 @@
 <html lang="en" data-theme="sorbet">
 <head>
   <meta charset="utf-8" />
-  <title>Notchy Settings</title>
+  <title>Pipnotch Settings</title>
   <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="settings.css" />
   <link rel="stylesheet" href="companion-motion.css" />
@@ -39,7 +39,7 @@
         <h1><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17m10-10 2.1-2.1"/></svg>General</h1>
         <div class="card">
           <h3>Startup</h3>
-          <label class="row"><span><b>Start with Windows</b><small>Open Notchy when you sign in</small></span><input type="checkbox" data-key="launch_at_startup" /></label>
+          <label class="row"><span><b>Start with Windows</b><small>Open Pipnotch when you sign in</small></span><input type="checkbox" data-key="launch_at_startup" /></label>
           <h3>Behaviour</h3>
           <label class="row"><span><b>Hide in full screen</b><small>Get out of the way of games and videos</small></span><input type="checkbox" data-key="hide_in_fullscreen" /></label>
           <label class="row"><span><b>Auto-hide</b><small>Show the little companion and clock at rest. Hover to open.</small></span><input type="checkbox" data-key="auto_hide" /></label>
@@ -117,9 +117,10 @@
         <h1><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 10l3 2-3 2M12 15h5"/></svg>Agents</h1>
         <div class="card">
           <h3>AI agents</h3>
-          <p class="note">Notchy hooks into these agents so they show up live and can ask you in the notch. Turn one off to take Notchy back out of its files (only Notchy's own entries; yours stay). Start a new agent session after a change.</p>
+          <p class="note">Pipnotch hooks into these agents so they show up live and can ask you in the notch. Turn one off to take Pipnotch back out of its files (only Pipnotch's own entries; yours stay). Start a new agent session after a change.</p>
           <div id="hook-rows"></div>
           <label class="row"><span><b>Ask me in the notch</b><small>Approval cards (Allow / Deny) in the notch. Off: the agent asks in its own window.</small></span><input type="checkbox" data-key="approvals_in_notch" /></label>
+          <label class="row"><span><b>Live plan limits</b><small>Uses the sign-ins Claude and Codex saved on this PC to ask them for your limits. Off: estimates from the logs on this PC.</small></span><input type="checkbox" data-key="limits_ok" /></label>
         </div>
         <div class="card">
           <h3>Reply from the notch</h3>
@@ -129,7 +130,7 @@
               <option value="0">Off</option><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option>
             </select></label>
           <h3>Questions in the notch</h3>
-          <p class="note">Add Notchy's tools to your agent so it can ask you questions with buttons (ask_user), read what you typed (read_messages) and show its status. Only on this PC. Start a new agent session after adding.</p>
+          <p class="note">Add Pipnotch's tools to your agent so it can ask you questions with buttons (ask_user), read what you typed (read_messages) and show its status. Only on this PC. Start a new agent session after adding.</p>
           <div id="mcp-rows"></div>
           <div class="row static"><span><b>Tell your agent</b><small id="mcp-paste"></small></span><button class="ghost" id="mcp-copy">Copy</button></div>
         </div>
@@ -151,7 +152,7 @@
         <h1><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>About</h1>
         <div class="card about">
           <img src="notchy.svg" width="56" height="56" alt="">
-          <div><b>Notchy</b><small id="about-version">Version</small><small>A notch for Windows 11. Everything runs on this PC.</small></div>
+          <div><b>Pipnotch</b><small id="about-version">Version</small><small>A notch for Windows 11. Everything runs on this PC.</small></div>
         </div>
       </section>
 
@@ -159,7 +160,7 @@
     </main>
 
     <footer class="foot">
-      <span class="brand"><img src="notchy.svg" width="22" height="22" alt=""><span id="version">Notchy</span></span>
+      <span class="brand"><img src="notchy.svg" width="22" height="22" alt=""><span id="version">Pipnotch</span></span>
       <button class="ghost" id="reset">Reset</button>
       <span class="status" id="saved">Changes save instantly</span>
     </footer>

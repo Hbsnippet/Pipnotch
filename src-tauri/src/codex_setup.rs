@@ -1,4 +1,4 @@
-//! Settings → Agents → Codex → "Approve in Codex": one click to get Notchy's hooks trusted.
+//! Settings → Agents → Codex → "Approve in Codex": one click to get Pipnotch's hooks trusted.
 //!
 //! Why this exists: Codex silently SKIPS hooks until you approve them once in Codex's own
 //! "Hooks need review" screen (codex-rs/tui/src/startup_hooks_review.rs: "Review hooks /
@@ -9,10 +9,10 @@
 //!   1. `codex` already on PATH (npm / winget / install script)? → open it in a console.
 //!   2. Otherwise, only after the user clicks "Download": fetch the OFFICIAL Windows build
 //!      from github.com/openai/codex releases (latest), check its SHA-256 against the digest
-//!      GitHub publishes for that file, unpack it into Notchy's own app-data folder, and open
+//!      GitHub publishes for that file, unpack it into Pipnotch's own app-data folder, and open
 //!      it in a console.
 //!
-//! Either way Codex shows its own review screen and the USER approves. Notchy never writes
+//! Either way Codex shows its own review screen and the USER approves. Pipnotch never writes
 //! `trusted_hash` itself: that would skip Codex's safety check.
 //! The console starts in the home folder; Codex may also ask to sign in / trust the folder
 //! first (its own screens). Settings re-reads trust when its window gets focus again.
@@ -70,7 +70,7 @@ pub fn pick_asset(release: &serde_json::Value, target: &str) -> Result<Asset, St
         .ok_or_else(|| format!("The latest Codex release has no {name}."))?;
     let url = a["browser_download_url"].as_str().unwrap_or_default();
     if !url.starts_with(RELEASE_URL_PREFIX) || url.contains("..") {
-        return Err("That download isn't from github.com/openai/codex, so Notchy won't use it.".into());
+        return Err("That download isn't from github.com/openai/codex, so Pipnotch won't use it.".into());
     }
     let sha = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).unwrap_or_default();
     if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -102,7 +102,7 @@ pub fn sha256_file(path: &Path) -> Result<String, String> {
     Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Where Notchy keeps its own copy: <app local data>\codex-cli\codex-<target>.exe
+/// Where Pipnotch keeps its own copy: <app local data>\codex-cli\codex-<target>.exe
 fn own_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     use tauri::Manager;
     app.path().app_local_data_dir().map(|d| d.join("codex-cli")).map_err(|e| e.to_string())
@@ -113,7 +113,7 @@ fn own_exe(dir: &Path) -> PathBuf {
 }
 
 /// The Codex terminal app to open: on PATH first, else anywhere cli_login::find looks
-/// (npm folder, registry PATH…), else Notchy's downloaded copy.
+/// (npm folder, registry PATH…), else Pipnotch's downloaded copy.
 fn find_cli(app: &tauri::AppHandle) -> Option<Launch> {
     if crate::cli_login::on_path("codex") {
         return Some(Launch::Path);
@@ -128,7 +128,7 @@ fn find_cli(app: &tauri::AppHandle) -> Option<Launch> {
     downloaded(app).map(Launch::Exe)
 }
 
-/// Notchy's own downloaded Codex CLI ("Approve in Codex" → Download), if it's there.
+/// Pipnotch's own downloaded Codex CLI ("Approve in Codex" → Download), if it's there.
 /// Also used by the usage tab's Connect Codex when Codex isn't installed elsewhere.
 pub fn downloaded(app: &tauri::AppHandle) -> Option<PathBuf> {
     let exe = own_exe(&own_dir(app).ok()?);
@@ -221,7 +221,7 @@ fn download(dir: &Path) -> Result<PathBuf, String> {
             return Err("The download didn't finish. Try again.".to_string());
         }
         if sha256_file(&zip)? != a.sha256 {
-            return Err("The download didn't match OpenAI's checksum, so Notchy deleted it.".into());
+            return Err("The download didn't match OpenAI's checksum, so Pipnotch deleted it.".into());
         }
         std::fs::create_dir_all(&fresh).map_err(|e| e.to_string())?;
         let unpacked = crate::system::quiet_command(&sys_tool("tar.exe").to_string_lossy())
@@ -261,7 +261,7 @@ pub async fn codex_offer() -> Result<Offer, String> {
 }
 
 /// Usage tab's "Download · N MB" (only after the size was shown): fetch the official Codex
-/// into Notchy's own folder, then its normal browser sign-in (`codex login`).
+/// into Pipnotch's own folder, then its normal browser sign-in (`codex login`).
 /// Emits `cli-download` {who:"codex", pct:-1} while it downloads. Returns "browser".
 #[tauri::command]
 pub async fn codex_download(app: tauri::AppHandle) -> Result<String, String> {

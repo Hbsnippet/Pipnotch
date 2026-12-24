@@ -46,7 +46,7 @@ pub fn start(app: AppHandle) {
         };
         let notch = app.get_webview_window("notch").map(|w| crate::guard::raw_handle(&w));
         let mut m: Option<IAudioMeterInformation> = None;
-        // (Not `now() - 60 s`: Instant can't go below boot time, and Notchy starts right
+        // (Not `now() - 60 s`: Instant can't go below boot time, and Pipnotch starts right
         // after sign-in, so that subtraction could panic and kill this thread.)
         let mut found_at = Instant::now();
         let mut sent = (1.0f32, Instant::now()); // last level told to the page, and when

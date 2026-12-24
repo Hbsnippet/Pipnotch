@@ -1,10 +1,10 @@
 # Store listing (paste into Partner Center → Store listings → English)
 
 Plain text, no other brands' logos in the screenshots. Product names below are only used to
-say what Notchy works with (allowed), with the "not affiliated" line at the end.
+say what Pipnotch works with (allowed), with the "not affiliated" line at the end.
 
 ## Product name
-Notchy - Dynamic Notch
+Pipnotch - Dynamic Notch
 
 ## Short description (≤ 270 characters, shown at the top)
 A small black notch at the top of your screen. Hover it to control music, run a timer, find
@@ -12,7 +12,7 @@ something you copied, send files from your phone, convert PDFs and pictures, and
 on your AI coding agents. Free and light. No account, no ads, no tracking.
 
 ## Description
-Notchy puts a tiny notch at the top-centre of your screen. It stays out of the way and opens
+Pipnotch puts a tiny notch at the top-centre of your screen. It stays out of the way and opens
 when you move the mouse onto it.
 
 What it does:
@@ -31,7 +31,7 @@ What it does:
 
 Light by design: almost no CPU when idle, starts with Windows (you can turn that off).
 
-Notchy is an independent app and is not affiliated with or endorsed by any of the companies
+Pipnotch is an independent app and is not affiliated with or endorsed by any of the companies
 whose tools it works with.
 
 ## Features (Partner Center "Product features", one per line, ≤ 200 chars each)

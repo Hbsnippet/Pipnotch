@@ -1,4 +1,4 @@
-// Notchy frontend. Plain JavaScript, no framework.
+// Pipnotch frontend. Plain JavaScript, no framework.
 //
 // The Rust side sends us events:
 //   "hover"            -> true/false, cursor entered/left the notch
@@ -32,6 +32,7 @@ const SIZES = {
   usage: [460, 200],
   agents: [530, 158], // wide block per session; height from agentsHeight() (170/198, +54 open), see render()
   counting: [170, 24],
+  welcome: [480, 163], // first start, styles.css ".welcome"
   approval: [480, 128], // styles.css ".ask": 14 + head 18 + 9 + line 24 + 13 + buttons 34 + 16
 };
 
@@ -90,6 +91,7 @@ function applySettings(s) {
     clearLyrics();
   }
   state.settings = s;
+  if (s.agents_asked) state.intro = null; // answered (also when done in Settings → Agents)
   applyTheme(s);
   if (refreshArt) updateArtwork(state.media, true);
   // Tabs turned off in Settings disappear; if you were on one, go Home.
@@ -131,6 +133,8 @@ function mode() {
   // in its block (Allow/Deny in the bottom row) instead of the big approval card.
   const looking = (state.hovering && !state.dismissed) || state.typing;
   if (state.approvals.length && !(looking && state.tab === "agents" && agentApproval(agentSelected()))) return "approval";
+  // First start: "Connect your AI agents?" stays until it's answered (two buttons).
+  if (state.intro) return "welcome";
   if ((state.hovering && !state.dismissed) || state.dragging || seek.drag || state.shotBusy || state.typing || stayOpen() || hotkeyOpen()) {
     return state.tab === "media" ? "expanded" : state.tab;
   }
@@ -199,7 +203,7 @@ function render() {
   // While asking for approval or a PDF choice (or working on one), stay
   // clickable even if the mouse is away.
   // Dragging the song bar: stay clickable even if the pointer slides off the notch.
-  const pinned = !!seek.drag || m === "approval" || (m === "tools" && stayOpen()) || state.typing || hotkeyOpen();
+  const pinned = !!seek.drag || m === "approval" || m === "welcome" || (m === "tools" && stayOpen()) || state.typing || hotkeyOpen();
   // Convert tab: "More" closes again once the notch closes.
   if (m !== "tools") state.toolsMore = false;
   // Home is shorter without the shortcuts row (Wi-Fi, Bluetooth, recent apps).
@@ -902,6 +906,39 @@ function drawLevel() {
 }
 
 // ---------- Claude Code approvals ----------
+// ---------- First start: "Connect your AI agents?" ----------
+// Rust (agent_setup.rs agents_intro) gives the AI tools found on this PC, or nothing when
+// it was answered before / there are none. Until the answer it touches none of their files.
+function showWelcome(found) {
+  if (!found?.length) return;
+  state.intro = found;
+  const list = (a) => (a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a.at(-1) : a[0]);
+  const app = "the Claude app"; // desktop app only: no settings entry, just the limits
+  const files = found.filter((n) => n !== app);
+  // Own gradient id: the resting pill's Pip uses the same one, and is hidden right now.
+  $(".wl-pip").innerHTML = companionSvg("pip").replaceAll("g-pip", "g-wl-pip");
+  $(".wl-small").textContent = files.length
+    ? `Pipnotch adds a small entry to the settings of ${list(files)}` + // Antigravity has no limits to ask for
+      (files.some((n) => n !== "Antigravity") ? " and uses the sign-in saved on this PC to ask for your limits." : ".")
+    : `Pipnotch uses the sign-in ${app} saved on this PC to ask for your limits.`;
+  render();
+}
+$(".view.welcome").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-welcome]");
+  if (!b || !state.intro) return;
+  const connect = b.dataset.welcome === "yes";
+  state.intro = null; // close at once; Rust saves the answer and does the work
+  render();
+  try {
+    await invoke("agents_answer", { connect });
+    if (connect) state.alert = { text: "Connected · start a new agent session", until: Date.now() + 4000, icon: "✓" };
+  } catch (err) {
+    state.alert = { text: "Couldn't save that · try Settings → Agents", until: Date.now() + 5000, icon: "!" };
+  }
+  render();
+});
+invoke("agents_intro").then(showWelcome);
+
 listen("approval", (card) => {
   state.approvals.push(card);
   render();
@@ -927,7 +964,7 @@ function approvalWords(summary) {
 function renderApproval() {
   const card = state.approvals[0];
   if (!card) return;
-  // card.agent = "Claude", "Codex" or "Antigravity" (all send approvals to Notchy).
+  // card.agent = "Claude", "Codex" or "Antigravity" (all send approvals to Pipnotch).
   const agent = card.agent || "Claude";
   $(".ask-mark").innerHTML = buddySvg(agentBuddy({ agent }), "ag-buddy");
   $(".ask-agent").textContent = agent;
@@ -1537,7 +1574,7 @@ $(".task-add").addEventListener("submit", (e) => {
   typedDone = true; // the box keeps the keyboard, so you can add the next one straight away
   letGoWhenAway(false);
 });
-// A coding agent added to-dos with Notchy's MCP tool add_tasks (mcp.rs): newest on top,
+// A coding agent added to-dos with Pipnotch's MCP tool add_tasks (mcp.rs): newest on top,
 // with a short "Claude added 2 to-dos" pop-up.
 listen("add-tasks", ({ titles, agent }) => {
   if (!titles?.length) return;
@@ -1724,7 +1761,7 @@ function usageSetup() {
 }
 // Small dot on the AI usage tab icon while an account still needs connecting.
 function usageNeedsDot() {
-  return usageAccounts().some((a) => a.st === "connect");
+  return !!state.settings.limits_ok && usageAccounts().some((a) => a.st === "connect");
 }
 // What the status line under an account says on the setup screen.
 function connText(t, st, d) {
@@ -1743,10 +1780,10 @@ function connButton(t, st, d) {
   const c = usage.conn[t.id];
   const name = t.id === "claude" ? "Claude Code" : "Codex";
   if (c && c.kind === "wait") return `<button class="us-link" disabled title="${escapeHtml(c.text)}">Waiting…</button>`;
-  // Claude without Claude Code (e.g. only the Microsoft Store app): "Sign in" = Notchy's
+  // Claude without Claude Code (e.g. only the Microsoft Store app): "Sign in" = Pipnotch's
   // small email sign-in window (claude_connect.rs). No big download.
   if (c && c.kind === "email") {
-    return `<button class="us-link" data-email title="Opens a small Notchy window at claude.ai: type your email, then the code you get. Google sign-in needs Claude Code.">Sign in</button>`;
+    return `<button class="us-link" data-email title="Opens a small Pipnotch window at claude.ai: type your email, then the code you get. Google sign-in needs Claude Code.">Sign in</button>`;
   }
   // Codex not on this PC: offer OpenAI's OFFICIAL Codex CLI (codex_setup.rs; it's also what
   // "Approve in Codex" needs). Size is shown first; nothing downloads before the click.
@@ -1786,7 +1823,7 @@ $(".view.usage").addEventListener("click", async (e) => {
     }
     return;
   }
-  // Claude without Claude Code: Notchy's small email sign-in window. Every failure ends in
+  // Claude without Claude Code: Pipnotch's small email sign-in window. Every failure ends in
   // "Try again" with a reason: the window can't be made (Err), the user closes it or 1 h
   // passes (Rust emits account-connect-failed), or opening hangs (20 s guard below).
   const em = e.target.closest("[data-email]");
@@ -1798,7 +1835,7 @@ $(".view.usage").addEventListener("click", async (e) => {
         invoke("claude_connect_window"),
         new Promise((_, no) => setTimeout(() => no("The sign-in window didn't open"), 20000)),
       ]);
-      showConn("claude", "window", "Sign in in the Notchy window: email, then type the code");
+      showConn("claude", "window", "Sign in in the Pipnotch window: email, then type the code");
     } catch (err) {
       showConn("claude", "failed", String(err));
     }
@@ -1813,7 +1850,10 @@ $(".view.usage").addEventListener("click", async (e) => {
     // "browser" = the tool's own login started (console + your normal browser);
     // "nocli" = no command-line tool (even outside PATH).
     const where = await invoke(who === "claude" ? "claude_connect" : "codex_connect");
-    if (where === "nocli" && who === "claude") {
+    if (where === "connected") {
+      // The sign-in saved on this PC already works: "account-connected" does the rest.
+      delete usage.conn[who];
+    } else if (where === "nocli" && who === "claude") {
       // Claude: email sign-in window (button "Sign in"); no download.
       showConn("claude", "email", CLAUDE_EMAIL_TEXT);
     } else if (where === "nocli") {
@@ -1845,6 +1885,8 @@ function showConn(who, kind, text) {
 setTimeout(() => { if (!usage.data && !demo) loadUsage(); }, 6000);
 const NUDGED = "notchy.connectNudged";
 function maybeNudgeConnect() {
+  // Said "Not now" (or not asked yet): don't push the AI usage tab.
+  if (!state.settings.limits_ok) return;
   if (demo || localStorage.getItem(NUDGED) || !usageSettled() || !usageNeedsDot()) return;
   if (localStorage.getItem(SETUP_SKIP) === "1") return;
   localStorage.setItem(NUDGED, "1");
@@ -1964,7 +2006,7 @@ function renderUsage(m) {
             : "Idle";
         }
         const hint = t.id === "claude" ? `<div class="us-hint">Learning your limit after a few sessions…</div>` : "";
-        meters = `<div class="us-none" title="Claude doesn't save its real limit on your PC. After a few sessions Notchy can estimate it.">${escapeHtml(txt)}${hint}</div>`;
+        meters = `<div class="us-none" title="Claude doesn't save its real limit on your PC. After a few sessions Pipnotch can estimate it.">${escapeHtml(txt)}${hint}</div>`;
       }
       // Is this tool's % coming live from its account (covers PC + cloud + web + phone)?
       // Claude: the login check (footer has its Connect button). Codex: codex_login.rs.
@@ -2650,9 +2692,9 @@ if (!tauri && demo) {
     };
     if (demo === "phone") // ?demo=phone-empty shows the empty tray
       state.received = [
-        { kind: "file", name: "IMG_2041.jpg", detail: "3.2 MB · Downloads › Notchy", output: "x" },
+        { kind: "file", name: "IMG_2041.jpg", detail: "3.2 MB · Downloads › Pipnotch", output: "x" },
         { kind: "text", detail: "copied to clipboard" },
-        { kind: "file", name: "Lecture notes week 4.pdf", detail: "880 KB · Downloads › Notchy", output: "y" },
+        { kind: "file", name: "Lecture notes week 4.pdf", detail: "880 KB · Downloads › Pipnotch", output: "y" },
       ];
   }
   if (demo === "usage-empty") {
@@ -2821,6 +2863,9 @@ if (!tauri && demo) {
     pushAgentAlert(agentAlert({ kind: "done", agent: "Claude", key: "Claude:1", detail: "Fix the login bug" }));
     pushAgentAlert(agentAlert({ kind: "done", agent: "Codex", key: "Codex:2", detail: "Update the README" }));
   }
+  if (demo === "welcome") showWelcome(["Claude Code", "Codex", "Antigravity"]);
+  if (demo === "welcome-app") showWelcome(["the Claude app"]);
+  if (demo.startsWith("usage")) state.settings.limits_ok = true;
   if (demo === "approval") {
     state.approvals.push({
       id: 1, project: "api-server", tool: "Bash",

@@ -1,6 +1,6 @@
 //! Less memory while the notch is closed.
 //!
-//! Most of Notchy's memory is the Windows browser engine (WebView2) that draws the page.
+//! Most of Pipnotch's memory is the Windows browser engine (WebView2) that draws the page.
 //! Microsoft's own switch for "this view is not in use right now" is the memory target level:
 //! Low lets the engine drop caches and give pages back to Windows, scripts keep running
 //! (https://learn.microsoft.com/microsoft-edge/webview2/concepts/performance).

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Notchy's Microsoft Store package manifest (MSIX). CI fills in @VERSION@ (app version + ".0")
+  Pipnotch's Microsoft Store package manifest (MSIX). CI fills in @VERSION@ (app version + ".0")
   and packs it with notchy.exe + Assets\ (store/build-msix.ps1). Identity values come from
   Partner Center (reserved app) and must stay exactly as they are.
   Notes on each part: see store/README.md and src-tauri/src/msix.rs.
@@ -22,7 +22,7 @@
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Notchy - Dynamic Notch</DisplayName>
+    <DisplayName>Pipnotch - Dynamic Notch</DisplayName>
     <PublisherDisplayName>Hbsnippet</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>A small notch at the top of your screen: media, timer, clipboard, files from your phone, PDF tools and your AI agents.</Description>
@@ -44,7 +44,7 @@
   <Applications>
     <Application Id="Notchy" Executable="notchy.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Notchy - Dynamic Notch"
+        DisplayName="Pipnotch - Dynamic Notch"
         Description="A small notch at the top of your screen."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -53,7 +53,7 @@
           Wide310x150Logo="Assets\Wide310x150Logo.png"
           Square310x310Logo="Assets\Square310x310Logo.png"
           Square71x71Logo="Assets\Square71x71Logo.png"
-          ShortName="Notchy" />
+          ShortName="Pipnotch" />
       </uap:VisualElements>
       <Extensions>
         <!-- notchy.exe on a STABLE path (%LOCALAPPDATA%\Microsoft\WindowsApps\notchy.exe) for the
@@ -66,14 +66,14 @@
         <!-- "Start with Windows" for the Store build (the HKCU Run key doesn't work in a package).
              Off until the app turns it on (Settings → Start with Windows, msix.rs set_startup). -->
         <desktop:Extension Category="windows.startupTask" Executable="notchy.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="NotchyStartup" Enabled="false" DisplayName="Notchy" />
+          <desktop:StartupTask TaskId="NotchyStartup" Enabled="false" DisplayName="Pipnotch" />
         </desktop:Extension>
       </Extensions>
     </Application>
   </Applications>
 
   <Extensions>
-    <!-- Phone tab: let the phone reach Notchy's LAN server on home/work (private) networks only. -->
+    <!-- Phone tab: let the phone reach Pipnotch's LAN server on home/work (private) networks only. -->
     <desktop2:Extension Category="windows.firewallRules">
       <desktop2:FirewallRules Executable="notchy.exe">
         <desktop2:Rule Direction="in" IPProtocol="TCP" LocalPortMin="47822" LocalPortMax="47822" Profile="private" />

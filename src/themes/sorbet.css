@@ -3,7 +3,7 @@
    dot-matrix timer digits. Rules (THEME_SPEC.md): matte only, no gradients, no shine,
    no glass blur on cards; dark ink text on pastel, never white.
 
-   How it works: outside the cards Sorbet is a calm dark theme (Notchy's usual tokens).
+   How it works: outside the cards Sorbet is a calm dark theme (Pipnotch's usual tokens).
    Each CARD re-defines those same tokens (text → ink, surfaces → soft white rows,
    accent → dark pill), so everything inside a card turns dark-on-pastel by itself
    with no per-widget rules. This file loads AFTER styles.css so it wins on ties.
@@ -49,7 +49,7 @@
   --font-ui: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-dot: "Doto", "Inter", monospace;   /* dot-matrix timer digits (bundled) */
 
-  /* ---- Notchy's own tokens (outside the cards: shell, tabs, header, pill) ---- */
+  /* ---- Pipnotch's own tokens (outside the cards: shell, tabs, header, pill) ---- */
   --bg: #050506;
   --s1: #111113; --s2: #19191b; --s3: #232326; --s4: #2c2c30;
   --hair: rgba(255, 255, 255, 0.06);

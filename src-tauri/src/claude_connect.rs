@@ -27,6 +27,20 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 /// MUST be `async`: commands that start windows/processes must not block the UI thread.
 #[tauri::command]
 pub async fn claude_connect(app: AppHandle) -> Result<String, String> {
+    // First Connect click = the yes to use the saved sign-in. It may already work.
+    if crate::agent_setup::allow_limits(&app) {
+        use crate::claude_login::Login;
+        let app2 = app.clone();
+        let ok = tauri::async_runtime::spawn_blocking(move || {
+            let got = crate::claude_login::refresh(&crate::usage::claude_dir(&crate::usage::home_dir()), crate::usage::now());
+            let ok = matches!(got, Login::Ok | Login::Desktop);
+            if ok { crate::cli_login::emit_connected(&app2, "claude", true) }
+            ok
+        }).await.unwrap_or(false);
+        if ok {
+            return Ok("connected".into());
+        }
+    }
     // Found on the PC, else a copy Notchy 0.1.3 downloaded (that version had a Download
     // button), else "nocli": the tab then offers the email sign-in window.
     match crate::cli_login::find("claude").or_else(|| old_download(&app)) {
@@ -191,7 +205,7 @@ const HINT_JS: &str = r#"
     if (el || !document.body) return;
     el = document.createElement("div");
     el.id = "notchy-hint";
-    el.textContent = "Notchy: use email and type the code from the email here (the link opens your browser instead). " +
+    el.textContent = "Pipnotch: use email and type the code from the email here (the link opens your browser instead). " +
       "Google may not work in this window. Install Claude Code for one-click Google sign-in in your browser.";
     el.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483647;" +
       "padding:8px 12px;border-radius:10px;background:#111;color:#eee;font:12px/1.4 system-ui,sans-serif;" +

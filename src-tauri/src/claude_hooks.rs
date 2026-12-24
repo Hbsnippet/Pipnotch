@@ -1,4 +1,4 @@
-// Claude Code hook setup, done for the user: at every start Notchy adds its 3 hooks
+// Claude Code hook setup, done for the user: at every start Pipnotch adds its 3 hooks
 // (approvals, "Claude needs you", "Claude finished") to Claude Code's user settings:
 //   %USERPROFILE%\.claude\settings.json   (or $CLAUDE_CONFIG_DIR\settings.json)
 //
@@ -13,14 +13,14 @@
 //
 // Also the status line: Claude Code gives its status line command the REAL plan limits
 // (Pro/Max). Ours forwards that JSON to 127.0.0.1:47821/statusline with curl and prints
-// Notchy's reply ("Opus · 5h 23% · week 41%"). A user's OWN status line is never replaced.
+// Pipnotch's reply ("Opus · 5h 23% · week 41%"). A user's OWN status line is never replaced.
 
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
 pub(crate) const PORT_MARK: &str = "127.0.0.1:47821";
 
-/// A curl command that POSTs its stdin to Notchy and prints the reply (also used by
+/// A curl command that POSTs its stdin to Pipnotch and prints the reply (also used by
 /// codex_hooks.rs). curl.exe, not "curl": in PowerShell "curl" is a different command.
 /// "@-" = send stdin as the body; quoted so PowerShell doesn't read "@" as splatting.
 /// -m = give up after this many seconds. No -f: an empty reply is fine ("no decision").
@@ -47,12 +47,12 @@ fn settings_file() -> PathBuf {
 }
 
 /// Stop may be held open while you type a reply in the notch (reply.rs, at most
-/// `reply::MAX_WAIT_SECS` / `reply::DRAFT_HOLD` = 60 s). Notchy answers at once otherwise.
+/// `reply::MAX_WAIT_SECS` / `reply::DRAFT_HOLD` = 60 s). Pipnotch answers at once otherwise.
 pub(crate) const STOP_TIMEOUT: u32 = 90;
 
-/// The hooks Notchy needs: (event, matcher, path, timeout in seconds).
+/// The hooks Pipnotch needs: (event, matcher, path, timeout in seconds).
 /// Same as hooks/claude-settings.json in the repo. 600 s = how long a prompt may wait.
-/// The last five only feed the live Agents tab (agents.rs): Notchy answers them at once
+/// The last five only feed the live Agents tab (agents.rs): Pipnotch answers them at once
 /// with an empty body, so they never slow Claude down or change what it does.
 const HOOKS: [(&str, Option<&str>, &str, u32); 8] = [
     ("PermissionRequest", Some("*"), "/permission", 600),
@@ -65,7 +65,7 @@ const HOOKS: [(&str, Option<&str>, &str, u32); 8] = [
     ("SessionEnd", None, "/event", 5),
 ];
 
-/// Argument of Notchy's background Stop hook (reply.rs `wake_cli`): lets a reply from the
+/// Argument of Pipnotch's background Stop hook (reply.rs `wake_cli`): lets a reply from the
 /// notch start Claude's next turn after it finished. Also how we recognise our entry.
 pub const WAKE_ARG: &str = "--claude-wake";
 /// Time limit of the wake hook (s): above reply::WAKE_WAIT (10 min).
@@ -110,7 +110,7 @@ pub(crate) fn install_with(file: &Path, exe: &str) -> Result<bool, String> {
             hs.iter().any(|h| h["url"].as_str().is_some_and(|u| u.contains(PORT_MARK)))
         });
         if list.iter().any(ours_url) {
-            // Already there. Older Notchy versions gave Stop only 5 s: raise our own entry's
+            // Already there. Older Pipnotch versions gave Stop only 5 s: raise our own entry's
             // time limit (only the number, nothing else of it).
             for h in list.iter_mut().filter_map(|e| e["hooks"].as_array_mut()).flatten() {
                 let ours = h["url"].as_str().is_some_and(|u| u.contains(PORT_MARK));
@@ -132,7 +132,7 @@ pub(crate) fn install_with(file: &Path, exe: &str) -> Result<bool, String> {
         list.push(Value::Object(entry));
         changed = true;
     }
-    // The wake hook: added once; its path follows Notchy if it was moved / reinstalled.
+    // The wake hook: added once; its path follows Pipnotch if it was moved / reinstalled.
     if let Some(list) = hooks.entry("Stop").or_insert_with(|| json!([])).as_array_mut().filter(|_| !exe.is_empty()) {
         let mine = list.iter_mut().filter_map(|e| e["hooks"].as_array_mut()).flatten().find(|h| is_wake(h));
         match mine {
@@ -159,7 +159,7 @@ pub fn uninstall() -> Result<bool, String> {
     uninstall_from(&settings_file())
 }
 
-/// Take ONLY Notchy's entries back out: hook entries whose url points at 127.0.0.1:47821
+/// Take ONLY Pipnotch's entries back out: hook entries whose url points at 127.0.0.1:47821
 /// and our status line (never the user's own). Lists / the "hooks" object we emptied go
 /// too, so install → uninstall gives back the original settings. Same safety rules as
 /// install (broken file left alone, backup, temp file + rename). Ok(true) = changed.
@@ -182,7 +182,7 @@ pub fn uninstall_from(file: &Path) -> Result<bool, String> {
     Ok(changed)
 }
 
-/// The rule that lets Notchy's OWN MCP tools (ask_user, post_status, read_messages,
+/// The rule that lets Pipnotch's OWN MCP tools (ask_user, post_status, read_messages,
 /// add_tasks: server "notchy") run without an Allow/Deny prompt. Claude Code reads
 /// `permissions.allow` entries "mcp__<server>" as "every tool of that server". Only this one
 /// entry is added / removed; the list and the "permissions" object go only if WE emptied them.
@@ -273,7 +273,7 @@ pub(crate) fn save_json(file: &Path, root: &Value, existed: bool) -> Result<(), 
 }
 
 /// One entry of an event's list: { matcher?, hooks: [ {type, url|command, …} ] }.
-/// Ours = its `key` field ("url" for Claude, "command" for Codex) points at Notchy.
+/// Ours = its `key` field ("url" for Claude, "command" for Codex) points at Pipnotch.
 pub(crate) fn has_our_hook(entry: &Value, key: &str) -> bool {
     entry["hooks"].as_array().is_some_and(|hs| {
         hs.iter().any(|h| h[key].as_str().is_some_and(|u| u.contains(PORT_MARK)) || is_wake(h))

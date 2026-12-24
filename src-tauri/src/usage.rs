@@ -87,8 +87,13 @@ pub async fn usage_read(app: tauri::AppHandle) -> Usage {
     }
     // File reading can take a moment: keep it off the UI thread.
     tauri::async_runtime::spawn_blocking(|| {
-        let login = crate::claude_login::last();
-        Usage { login: login.as_str(), codex_login: crate::codex_login::status(), ..read_all(&home_dir(), now()) }
+        // Not allowed to use the saved sign-ins (yet): "none" = the tab offers Connect.
+        let (login, codex_login) = if crate::claude_login::allowed() {
+            (crate::claude_login::last().as_str(), crate::codex_login::status())
+        } else {
+            ("none", "none")
+        };
+        Usage { login, codex_login, ..read_all(&home_dir(), now()) }
     })
     .await
     .unwrap_or(Usage { now: now(), tools: vec![], login: "", codex_login: "" })
@@ -299,9 +304,9 @@ fn put_real(t: &mut Tool, label: String, pct: f64, reset_at: Option<i64>, now: i
 
 // ---------- Claude Code: REAL limits from its status line ----------
 // Claude Code never writes its plan % to disk, but it hands it to the status line
-// command (`rate_limits` in the JSON on stdin, Pro/Max plans only). Notchy sets
+// command (`rate_limits` in the JSON on stdin, Pro/Max plans only). Pipnotch sets
 // that command up (claude_hooks.rs) to POST the JSON to /statusline, and
-// approvals.rs passes it here. Memory only: after a Notchy restart the bars are
+// approvals.rs passes it here. Memory only: after a Pipnotch restart the bars are
 // guesses again until Claude Code redraws its status line (after its next reply).
 
 /// Newest real numbers: (5h window, week window), each (used %, resets at unix secs
@@ -341,6 +346,11 @@ pub fn set_live(new: ClaudeLive) {
     let mut cur = CLAUDE_LIVE.lock().unwrap_or_else(|e| e.into_inner());
     cur.five = new.five.or(cur.five);
     cur.week = new.week.or(cur.week);
+}
+
+/// The live numbers are no longer allowed (Settings → Agents → Live plan limits off).
+pub fn clear_live() {
+    *CLAUDE_LIVE.lock().unwrap_or_else(|e| e.into_inner()) = ClaudeLive { five: None, week: None };
 }
 
 fn apply_live(t: &mut Tool, live: ClaudeLive, now: i64) {

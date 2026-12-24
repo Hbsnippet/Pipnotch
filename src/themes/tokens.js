@@ -1,5 +1,5 @@
 // Token contract: CSS variables EVERY theme file must set (tests/themes.py checks this).
-// Names follow Notchy's existing variables, which components already use everywhere.
+// Names follow Pipnotch's existing variables, which components already use everywhere.
 // THEME_SPEC.md's card tokens (--card-*, --ink, --row-*, ...) are Sorbet-only here:
 // in the other themes cards use the core surfaces, so they don't need them.
 const THEME_TOKENS = [

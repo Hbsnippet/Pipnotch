@@ -1,4 +1,4 @@
-//! Notchy as an MCP server, so coding agents can talk to you through the notch.
+//! Pipnotch as an MCP server, so coding agents can talk to you through the notch.
 //!
 //! Lives on the same local hook server (approvals.rs, 127.0.0.1:47821, path `/mcp`), using
 //! MCP's "streamable HTTP" transport in its simplest form: each JSON-RPC request is one
@@ -56,7 +56,7 @@ pub const PASTE_LINE: &str = "When you need my input or a decision, ask me with 
 /// Sent to the agent when it connects (MCP "instructions"), so it knows when to use us.
 /// Codex reads this too; with no approved hooks (no terminal), post_status is the ONLY way
 /// its card in the Agents tab learns anything, so it's asked for plainly.
-const INSTRUCTIONS: &str = "Notchy shows your work on a card in a small bar at the top of the user's screen. \
+const INSTRUCTIONS: &str = "Pipnotch shows your work on a card in a small bar at the top of the user's screen. \
 For every task: call post_status when you start, at each major step (a few words, e.g. \"Running the tests\"), \
 and once at the end with done: true and a one-line summary. \
 When you need a decision, a choice or any input from the user, call ask_user instead of ending your turn \
@@ -64,7 +64,7 @@ with a question: the user answers right there. Call read_messages now and then d
 may have sent you guidance.";
 
 /// The same for Codex: no ask_user / read_messages (see the top of this file).
-const CODEX_INSTRUCTIONS: &str = "Notchy shows your work on a card in a small bar at the top of the user's screen. \
+const CODEX_INSTRUCTIONS: &str = "Pipnotch shows your work on a card in a small bar at the top of the user's screen. \
 For every task: call post_status when you start, at each major step (a few words, e.g. \"Running the tests\"), \
 and once at the end with done: true and a one-line summary. Ask the user questions in your own chat as usual; \
 if you end your turn with a question, put that question in the done summary too.";
@@ -147,7 +147,7 @@ pub fn handle(body: &str, session: Option<&str>) -> Reply {
 }
 
 /// `forced` = the agent named in the url (`url_agent`); it wins over the session's name, so
-/// Codex keeps its short tool list even with a session id we no longer know (Notchy restarted).
+/// Codex keeps its short tool list even with a session id we no longer know (Pipnotch restarted).
 pub fn handle_for(body: &str, session: Option<&str>, forced: Option<&str>) -> Reply {
     let Ok(msg) = serde_json::from_str::<Value>(body) else {
         return rpc_reply(400, error(Value::Null, -32700, "Parse error"));
@@ -180,7 +180,7 @@ pub fn handle_for(body: &str, session: Option<&str>, forced: Option<&str>) -> Re
             let mut r = rpc_reply(200, ok(id, json!({
                 "protocolVersion": version,
                 "capabilities": { "tools": {} },
-                "serverInfo": { "name": NAME, "title": "Notchy", "version": env!("CARGO_PKG_VERSION") },
+                "serverInfo": { "name": NAME, "title": "Pipnotch", "version": env!("CARGO_PKG_VERSION") },
                 "instructions": if codex { CODEX_INSTRUCTIONS } else { INSTRUCTIONS },
             })));
             r.session = Some(sid);
@@ -228,13 +228,13 @@ fn tools() -> Value {
     // config line above (codex-rs core/src/mcp_tool_call.rs `requires_mcp_tool_approval`).
     let safe = json!({ "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false });
     let folder = json!({ "type": "string",
-        "description": "Name of your current working folder (e.g. \"api-server\"), so Notchy shows this on the right session." });
+        "description": "Name of your current working folder (e.g. \"api-server\"), so Pipnotch shows this on the right session." });
     json!([
         {
             "name": "ask_user",
             "title": "Ask the user",
             "annotations": safe.clone(),
-            "description": "Ask the user a question whenever you need a decision or input, instead of ending your turn with a question. It pops up in the Notchy bar at the top of their screen with optional quick-answer buttons and a text box. Returns their answer. Waits up to about 2 minutes; if they don't answer in time you get a note saying so (carry on with your best judgment or ask again later).",
+            "description": "Ask the user a question whenever you need a decision or input, instead of ending your turn with a question. It pops up in the Pipnotch bar at the top of their screen with optional quick-answer buttons and a text box. Returns their answer. Waits up to about 2 minutes; if they don't answer in time you get a note saying so (carry on with your best judgment or ask again later).",
             "inputSchema": { "type": "object", "properties": {
                 "question": { "type": "string", "description": "The question, short and clear." },
                 "options": { "type": "array", "items": { "type": "string" }, "maxItems": 4,
@@ -246,7 +246,7 @@ fn tools() -> Value {
             "name": "post_status",
             "title": "Show status",
             "annotations": safe.clone(),
-            "description": "Keep your card in the user's Notchy bar up to date. Call it when you start a task, at each major step (e.g. \"Running the tests\"), and once when the task is finished with done: true and a one-line summary (your final answer). If you end your turn by asking the user something in your chat, put that question in the done text too, so the bar shows it. Returns right away.",
+            "description": "Keep your card in the user's Pipnotch bar up to date. Call it when you start a task, at each major step (e.g. \"Running the tests\"), and once when the task is finished with done: true and a one-line summary (your final answer). If you end your turn by asking the user something in your chat, put that question in the done text too, so the bar shows it. Returns right away.",
             "inputSchema": { "type": "object", "properties": {
                 "text": { "type": "string", "description": "One short line: the step you're on, or (with done) what you did / the question you asked in your chat." },
                 "done": { "type": "boolean", "description": "true = the task is finished; text is the summary." },
@@ -257,14 +257,14 @@ fn tools() -> Value {
             "name": "read_messages",
             "title": "Read the user's messages",
             "annotations": safe.clone(),
-            "description": "Get messages the user typed to you in Notchy since you last checked (guidance or corrections sent while you work). Returns them oldest first, or says there are none.",
+            "description": "Get messages the user typed to you in Pipnotch since you last checked (guidance or corrections sent while you work). Returns them oldest first, or says there are none.",
             "inputSchema": { "type": "object", "properties": { "folder": folder } },
         },
         {
             "name": "add_tasks",
             "title": "Add to the user's to-do list",
             "annotations": safe.clone(),
-            "description": "Add items to the user's own to-do list in Notchy (Timer tab / Tasks widget), e.g. follow-ups they must do themselves after your work (\"Restart the server\", \"Review the PR\"). Doesn't wait for the user.",
+            "description": "Add items to the user's own to-do list in Pipnotch (Timer tab / Tasks widget), e.g. follow-ups they must do themselves after your work (\"Restart the server\", \"Review the PR\"). Doesn't wait for the user.",
             "inputSchema": { "type": "object", "properties": {
                 "titles": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 10,
                     "description": "One short line per to-do." },
@@ -332,7 +332,7 @@ fn task_titles(v: &Value) -> Vec<String> {
         .map(|t| crate::agents::short(t, 120)).filter(|t| !t.is_empty()).take(10).collect()
 }
 
-// ---------- adding Notchy to Claude Code / Codex ----------
+// ---------- adding Pipnotch to Claude Code / Codex ----------
 
 pub fn url() -> String {
     format!("http://{PORT_MARK}/mcp")
@@ -352,7 +352,7 @@ fn codex_config() -> PathBuf {
     codex_home().join("config.toml")
 }
 
-// ---------- Codex's global AGENTS.md: one short Notchy block ----------
+// ---------- Codex's global AGENTS.md: one short Pipnotch block ----------
 //
 // Checked in openai/codex (codex-rs/codex-home/src/instructions/mod.rs, 2026-12): every
 // Codex (terminal CLI, and app-server = desktop app / IDE) reads $CODEX_HOME/AGENTS.override.md
@@ -362,7 +362,7 @@ fn codex_config() -> PathBuf {
 
 const MD_START: &str = "<!-- notchy:start -->";
 const MD_END: &str = "<!-- notchy:end -->";
-const MD_BLOCK: &str = "Notchy (a status bar on my screen) is connected as the `notchy` MCP server. \
+const MD_BLOCK: &str = "Pipnotch (a status bar on my screen) is connected as the `notchy` MCP server. \
 In every task, call notchy post_status when you start, at each major step, and once at the end with done: true \
 and a one-line summary (if you end by asking me something, put that question in the summary). \
 Ask me questions in this chat as usual; use notchy post_status only for status.";
@@ -485,13 +485,13 @@ pub(crate) fn codex_edit(text: &str, on: bool) -> String {
         if !s.is_empty() {
             s.push_str("\n\n");
         }
-        // url ends in ?agent=codex: Notchy then hides ask_user / read_messages from Codex
+        // url ends in ?agent=codex: Pipnotch then hides ask_user / read_messages from Codex
         // (`url_agent`). tool_timeout_sec: Codex's default anyway, kept as before.
-        // default_tools_approval_mode = "approve": Notchy's own tools never need an
+        // default_tools_approval_mode = "approve": Pipnotch's own tools never need an
         // Allow/Deny (openai/codex config/src/mcp_types.rs, AppToolApproval::Approve). Without
         // it Codex asked "Codex wants to use post_status" in the notch itself (owner, v0.1.4).
         // Only for THIS server; the agent's shell commands / edits still ask as usual.
-        s.push_str(&format!("{CODEX_HEADER}\n# Added by Notchy (status in the notch)\nurl = \"{}?agent=codex\"\ntool_timeout_sec = 300\ndefault_tools_approval_mode = \"approve\"", url()));
+        s.push_str(&format!("{CODEX_HEADER}\n# Added by Pipnotch (status in the notch)\nurl = \"{}?agent=codex\"\ntool_timeout_sec = 300\ndefault_tools_approval_mode = \"approve\"", url()));
     }
     if !s.is_empty() {
         s.push('\n');
@@ -499,7 +499,7 @@ pub(crate) fn codex_edit(text: &str, on: bool) -> String {
     s
 }
 
-/// Which agents are installed, and whether Notchy is added to them (Settings → Agents).
+/// Which agents are installed, and whether Pipnotch is added to them (Settings → Agents).
 #[derive(serde::Serialize)]
 pub struct Status {
     pub claude: Option<bool>,
@@ -526,7 +526,7 @@ pub fn mcp_status() -> Status {
     }
 }
 
-/// Settings button: add (on) or remove Notchy for "claude" or "codex".
+/// Settings button: add (on) or remove Pipnotch for "claude" or "codex".
 #[tauri::command]
 pub fn mcp_set(who: String, on: bool) -> Result<Status, String> {
     match who.as_str() {
@@ -572,7 +572,7 @@ pub fn mcp_set(who: String, on: bool) -> Result<Status, String> {
 //
 // Its claude_desktop_config.json only starts local programs that talk JSON-RPC on stdin /
 // stdout. So we add `notchy.exe --mcp-stdio` there: a tiny bridge (`stdio_cli`) that
-// passes each line to the running Notchy's /mcp and prints the answer. Same tools.
+// passes each line to the running Pipnotch's /mcp and prints the answer. Same tools.
 
 /// Where the chat app keeps its config: %APPDATA%\Claude (normal install) and, for the
 /// Microsoft Store version, %LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude.
@@ -629,7 +629,7 @@ pub(crate) fn chat_edit(file: &Path, exe: &str, on: bool) -> Result<bool, String
 }
 
 /// App start: if our chat-app entry is there, point it at the current exe path again
-/// (Notchy moved, or the Store build: alias path). Never adds it if the user hasn't.
+/// (Pipnotch moved, or the Store build: alias path). Never adds it if the user hasn't.
 pub fn chat_refresh() {
     let exe = crate::msix::exe_string();
     if exe.is_empty() {
@@ -649,7 +649,7 @@ fn chat_has() -> bool {
     chat_files().iter().any(|f| load_json(f).is_ok_and(|(v, _)| v["mcpServers"][NAME].is_object()))
 }
 
-/// Settings switch / uninstaller: take Notchy out of the chat app's config(s).
+/// Settings switch / uninstaller: take Pipnotch out of the chat app's config(s).
 pub fn chat_remove() {
     for f in chat_files() {
         let _ = chat_edit(&f, "", false);
@@ -657,8 +657,8 @@ pub fn chat_remove() {
 }
 
 /// `notchy.exe --mcp-stdio` (started by the Claude chat app): one JSON-RPC message per line
-/// on stdin → POST to the running Notchy's /mcp → its answer as one line on stdout. Ends
-/// when the app closes stdin. Notchy not running → requests get a polite error.
+/// on stdin → POST to the running Pipnotch's /mcp → its answer as one line on stdout. Ends
+/// when the app closes stdin. Pipnotch not running → requests get a polite error.
 pub fn stdio_cli() -> i32 {
     use std::io::{BufRead, Write};
     let mut session: Option<String> = None;
@@ -677,7 +677,7 @@ pub fn stdio_cli() -> i32 {
                 (status != 202 && !body.trim().is_empty()).then_some(body)
             }
             None => serde_json::from_str::<Value>(&line).ok().and_then(|v| v.get("id").cloned()).map(|id| {
-                error(id, -32000, "Notchy isn't running. Start Notchy, then try again.").to_string()
+                error(id, -32000, "Pipnotch isn't running. Start Pipnotch, then try again.").to_string()
             }),
         };
         if let Some(a) = answer {
@@ -715,7 +715,7 @@ fn http_mcp(body: &str, session: Option<&str>) -> Option<(u16, Option<String>, S
     Some((status, sid, rest.to_string()))
 }
 
-/// Settings switch / uninstaller: take Notchy out of Claude Code's ~/.claude.json.
+/// Settings switch / uninstaller: take Pipnotch out of Claude Code's ~/.claude.json.
 pub fn claude_remove() -> Result<bool, String> {
     claude_edit(&claude_config(), false)
 }
@@ -731,7 +731,7 @@ pub fn codex_remove() {
     let _ = codex_md_set(false);
 }
 
-/// Is Notchy's MCP server in Codex's config.toml (= the "Basic" level works)?
+/// Is Pipnotch's MCP server in Codex's config.toml (= the "Basic" level works)?
 pub(crate) fn codex_mcp_on() -> bool {
     codex_has(&std::fs::read_to_string(codex_config()).unwrap_or_default())
 }
@@ -750,7 +750,7 @@ mod tests {
 
     /// Manual check with a REAL agent (the full app can't start on a headless Linux box):
     /// `cargo test --lib mcp_serve_for_real -- --ignored` serves /mcp on 47821 for 60 s, then
-    /// `claude mcp list` (with Notchy added) should say "notchy … ✓ Connected".
+    /// `claude mcp list` (with Pipnotch added) should say "notchy … ✓ Connected".
     #[test]
     #[ignore]
     fn mcp_serve_for_real() {
@@ -899,10 +899,10 @@ mod tests {
         let f = d.join("claude_desktop_config.json");
         let original = r#"{"mcpServers":{"files":{"command":"npx","args":["fs"]}},"globalShortcut":"Ctrl+Space"}"#;
         std::fs::write(&f, original).unwrap();
-        assert_eq!(chat_edit(&f, "C:\\Notchy\\notchy.exe", true), Ok(true));
-        assert_eq!(chat_edit(&f, "C:\\Notchy\\notchy.exe", true), Ok(false));
+        assert_eq!(chat_edit(&f, "C:\\Pipnotch\\notchy.exe", true), Ok(true));
+        assert_eq!(chat_edit(&f, "C:\\Pipnotch\\notchy.exe", true), Ok(false));
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
-        assert_eq!(v["mcpServers"]["notchy"], json!({ "command": "C:\\Notchy\\notchy.exe", "args": [STDIO_ARG] }));
+        assert_eq!(v["mcpServers"]["notchy"], json!({ "command": "C:\\Pipnotch\\notchy.exe", "args": [STDIO_ARG] }));
         assert_eq!(v["mcpServers"]["files"]["command"], "npx"); // theirs kept
         assert_eq!(chat_edit(&f, "", false), Ok(true));
         let back: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
@@ -963,9 +963,9 @@ mod tests {
         assert!(added.starts_with(original.trim_end()));
         // ?agent=codex: Codex gets the short tool list (no ask_user / read_messages).
         assert!(added.contains("url = \"http://127.0.0.1:47821/mcp?agent=codex\""));
-        // Notchy's own tools are pre-approved (no "Codex wants to use post_status" card).
+        // Pipnotch's own tools are pre-approved (no "Codex wants to use post_status" card).
         assert!(added.contains("default_tools_approval_mode = \"approve\""));
-        // An older Notchy's table (no approval line) is brought up to date.
+        // An older Pipnotch's table (no approval line) is brought up to date.
         let old_table = format!("{original}\n{CODEX_HEADER}\nurl = \"{}\"\n", url());
         assert!(codex_edit(&old_table, true).contains("default_tools_approval_mode"));
         assert!(codex_edit(&old_table, true).contains("/mcp?agent=codex\""), "v0.1.5 url brought up to date");
@@ -979,7 +979,7 @@ mod tests {
         assert_eq!(codex_edit(&codex_edit("", true), false), "");
     }
 
-    /// Manual: write Notchy's Codex setup (config.toml + AGENTS.md) into $CODEX_HOME, or with
+    /// Manual: write Pipnotch's Codex setup (config.toml + AGENTS.md) into $CODEX_HOME, or with
     /// NOTCHY_OFF=1 take it out again. Then e.g. `codex mcp list` / `codex debug prompt-input`.
     #[test]
     #[ignore]
@@ -1016,7 +1016,7 @@ mod tests {
             let want: &[&str] = if codex { &["post_status", "add_tasks"] } else { &["ask_user", "post_status", "read_messages", "add_tasks"] };
             assert_eq!(names(&v), want, "{path} {client}");
         }
-        // A Codex session id we don't know (Notchy restarted): the url flag still holds.
+        // A Codex session id we don't know (Pipnotch restarted): the url flag still holds.
         let (_, _, v) = post_to(port, "/mcp?agent=codex", &list, Some("notchy-gone-1"));
         assert_eq!(names(&v), ["post_status", "add_tasks"]);
         // Old tool list in Codex's memory: ask_user / read_messages are refused, not shown.

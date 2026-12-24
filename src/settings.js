@@ -200,7 +200,7 @@ function showHooks(rows) {
   lastHookRows = rows;
   if (rows.some((r) => r.id === "codex" && !r.fix)) codexFlow = null; // trusted now (or off): flow done
   document.getElementById("hook-rows").innerHTML = rows.map((r) => `<label class="row"><span><b>${r.name}</b>
-      <small>${!r.present ? "Not found on this PC" : !r.on ? "Off: Notchy is not in its files" : r.id === "codex" ? "Live in the Agents tab" : "Live in the Agents tab, approvals in the notch"}</small>${r.note
+      <small>${!r.present ? "Not found on this PC" : !r.on ? "Off: Pipnotch is not in its files" : r.id === "codex" ? "Live in the Agents tab" : "Live in the Agents tab, approvals in the notch"}</small>${r.note
         ? `<small class="${r.warn ? "warn" : "ok"}">${esc(r.note)}</small>` : ""}${codexExtra(r)}</span>
       <input type="checkbox" data-hook="${r.id}"${r.on ? " checked" : ""} /></label>`).join("");
 }
@@ -238,7 +238,7 @@ invoke("agent_hooks_status").then(showHooks);
 // Codex's hook approval happens in Codex's own window: coming back here re-reads it.
 window.addEventListener("focus", () => invoke("agent_hooks_status").then(showHooks));
 
-// ---------- Agents: add Notchy's MCP tools to Claude Code / Codex (mcp.rs) ----------
+// ---------- Agents: add Pipnotch's MCP tools to Claude Code / Codex (mcp.rs) ----------
 // "chat" = the Claude desktop chat app (no hooks there: only these tools, via notchy.exe --mcp-stdio).
 // Codex isn't here: its switch above adds the MCP entry itself (its "Basic" level).
 const MCP_AGENTS = [["claude", "Claude Code"], ["chat", "Claude chat app"]];
@@ -251,7 +251,7 @@ function showMcp(st) {
     const sub = on == null ? "Not found on this PC"
       : id === "chat" ? (on ? "Added. Quit and reopen the Claude app (tray icon → Quit)." : "Lets chats ask you in the notch and add to-dos")
       : on ? "Added. New sessions can ask you in the notch." : "Not added yet";
-    const btn = on == null ? "" : `<button class="ghost" data-mcp="${id}" data-on="${on ? 0 : 1}">${on ? "Remove" : "Add Notchy"}</button>`;
+    const btn = on == null ? "" : `<button class="ghost" data-mcp="${id}" data-on="${on ? 0 : 1}">${on ? "Remove" : "Add Pipnotch"}</button>`;
     return `<div class="row static"><span><b>${name}</b><small>${sub}</small></span>${btn}</div>`;
   }).join("");
 }
@@ -381,12 +381,14 @@ document.addEventListener("keydown", (e) => {
 
 // ---------- Footer: version + Reset ----------
 if (tauri?.app?.getVersion) tauri.app.getVersion().then((v) => {
-  document.getElementById("version").textContent = `Notchy v${v}`;
+  document.getElementById("version").textContent = `Pipnotch v${v}`;
   document.getElementById("about-version").textContent = `Version ${v}`;
 });
 document.getElementById("reset").addEventListener("click", () => {
   if (!confirm("Reset all settings to the defaults? Your theme and companion stay.")) return;
-  settings = { ...defaults(), theme: settings.theme, companion: settings.companion };
+  // Also keep what you allowed for your AI agents: a reset must never say yes for you.
+  const { theme, companion, agents_asked, agent_hooks_off, limits_ok } = settings;
+  settings = { ...defaults(), theme, companion, agents_asked, agent_hooks_off, limits_ok };
   showAll();
   save().then(refreshFailed);
 });

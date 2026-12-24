@@ -60,8 +60,14 @@ pub struct Settings {
     /// can reply from the notch (reply.rs). 0 = off (only while you're typing a reply).
     pub agent_reply_wait: u32,
     /// Settings → Agents → "AI agents" switches that are OFF ("claude", "codex",
-    /// "antigravity"): Notchy removed its hooks there and won't add them at start.
+    /// "antigravity"): Pipnotch removed its hooks there and won't add them at start.
     pub agent_hooks_off: Vec<String>,
+    /// The first-start question "Connect your AI agents?" was answered (agent_setup.rs).
+    /// Until then Pipnotch touches no agent's files and uses no saved sign-in.
+    pub agents_asked: bool,
+    /// May use the sign-ins Claude / Codex saved on this PC to ask THEM for your limits
+    /// (claude_login.rs `allow`). Off until you say yes.
+    pub limits_ok: bool,
     /// "Ask me in the notch": approval cards in the notch. Off = every approval goes
     /// straight back to the agent's own window (approvals.rs).
     pub approvals_in_notch: bool,
@@ -97,6 +103,8 @@ impl Default for Settings {
             shortcuts: crate::hotkeys::defaults(),
             agent_reply_wait: 0,
             agent_hooks_off: Vec::new(),
+            agents_asked: false,
+            limits_ok: false,
             approvals_in_notch: true,
         }
     }
@@ -130,6 +138,7 @@ pub fn load(app: &AppHandle) {
         settings.tabs_configured = true;
     }
     apply_autostart(app, settings.launch_at_startup);
+    crate::claude_login::allow(settings.limits_ok);
     crate::hotkeys::apply(app, &settings.shortcuts, &settings.hidden_tabs);
     *app.state::<SettingsState>().0.lock().unwrap() = settings;
 }
@@ -163,6 +172,7 @@ pub fn get_settings(app: AppHandle) -> Settings {
 #[tauri::command]
 pub fn set_settings(settings: Settings, app: AppHandle) -> Result<(), String> {
     apply_autostart(&app, settings.launch_at_startup);
+    crate::claude_login::allow(settings.limits_ok);
     crate::hotkeys::apply(&app, &settings.shortcuts, &settings.hidden_tabs);
     if let Some(path) = file(&app) {
         if let Some(dir) = path.parent() {
@@ -188,7 +198,7 @@ pub fn open_window(app: &AppHandle) {
         return;
     }
     if let Ok(w) = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("Notchy Settings")
+        .title("Pipnotch Settings")
         .inner_size(780.0, 540.0)
         .resizable(false)
         .maximizable(false)

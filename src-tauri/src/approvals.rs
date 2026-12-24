@@ -15,7 +15,7 @@
 //!
 //! For a permission we hold the HTTP request open, show a card in the notch, and
 //! answer only when you click. Ignored or "Terminal" = empty reply, so the agent
-//! shows its normal prompt. If Notchy isn't running, the agent falls back too.
+//! shows its normal prompt. If Pipnotch isn't running, the agent falls back too.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -31,7 +31,7 @@ use tiny_http::{Header, Method, Response, Server};
 
 pub const PORT: u16 = 47821;
 
-/// How long a card waits for your click. After that Notchy gives up and answers "no
+/// How long a card waits for your click. After that Pipnotch gives up and answers "no
 /// decision", so the question goes back to the agent's own window (terminal / app), where
 /// you can still answer it. The hooks themselves may wait 600 s; 5 minutes is plenty for
 /// the notch and doesn't leave the agent stuck if you walked away.
@@ -164,7 +164,7 @@ fn handle(app: AppHandle, mut req: tiny_http::Request) {
     let path = req.url().to_string();
     let is_post = *req.method() == Method::Post;
 
-    // MCP (mcp.rs): Notchy's own tools for agents (ask_user, post_status, read_messages).
+    // MCP (mcp.rs): Pipnotch's own tools for agents (ask_user, post_status, read_messages).
     // "/mcp?agent=codex" too: Codex's url (mcp.rs url_agent = its short tool list).
     if path == "/mcp" || path.starts_with("/mcp?") {
         crate::mcp::respond(req);
@@ -346,7 +346,7 @@ fn own_dialog_message(input: &Value, agent: &str) -> String {
     }
 }
 
-/// Notchy's OWN MCP tools (ask_user, post_status, read_messages, add_tasks). Both agents
+/// Pipnotch's OWN MCP tools (ask_user, post_status, read_messages, add_tasks). Both agents
 /// name an MCP tool "mcp__<server>__<tool>" in their hooks: Claude Code, and Codex
 /// (codex-rs core/src/tools/handlers/mcp.rs `hook_tool_name_for`: "mcp__" + server + "__" +
 /// tool). Our server is always called "notchy" (mcp.rs NAME).
@@ -358,7 +358,7 @@ pub(crate) fn is_own_tool(tool: &str) -> bool {
 
 fn permission(app: &AppHandle, input: &Value, agent: &str) -> Option<Value> {
     let tool = input["tool_name"].as_str().unwrap_or("");
-    // Notchy asking you to allow Notchy makes no sense (owner: "Codex wants to use
+    // Pipnotch asking you to allow Pipnotch makes no sense (owner: "Codex wants to use
     // post_status · Deny / Allow"): allow at once, no card, the session isn't "waiting".
     // Config already pre-approves them (mcp.rs codex_edit, claude_hooks allow_own_tools);
     // this catches agents/versions that still ask.

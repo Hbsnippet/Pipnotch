@@ -1,16 +1,16 @@
 //! Phone → PC drop (Phone tab).
 //!
 //! How it works, in plain words:
-//! 1. When you open the Phone tab, Notchy starts a small web server on your
+//! 1. When you open the Phone tab, Pipnotch starts a small web server on your
 //!    home network (port 47822) and shows a QR code.
 //! 2. The phone scans it and opens a web page in its browser (any phone,
 //!    no app needed). There you pick photos/files or type some text.
-//! 3. Files are saved to Downloads\Notchy on the PC; text is copied to the
+//! 3. Files are saved to Downloads\Pipnotch on the PC; text is copied to the
 //!    PC clipboard. The notch says what arrived.
 //!
 //! Safety: the address has a long random secret in it, made fresh every
-//! time Notchy starts. Without it the server answers "not found". The phone
-//! and the PC must be on the same Wi-Fi. Windows asks once whether Notchy may
+//! time Pipnotch starts. Without it the server answers "not found". The phone
+//! and the PC must be on the same Wi-Fi. Windows asks once whether Pipnotch may
 //! use the network: allow it on "Private networks".
 
 use std::collections::hash_map::RandomState;
@@ -158,7 +158,7 @@ fn save_file(
         .download_dir()
         .or_else(|_| app.path().home_dir().map(|h| h.join("Downloads")))
         .map_err(|e| e.to_string())?
-        .join("Notchy");
+        .join("Pipnotch");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
     let name = safe_name(name);

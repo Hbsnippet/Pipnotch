@@ -5,13 +5,13 @@
 //! - Codex:  `codex login`                             → writes `auth.json`
 //!
 //! The command opens your default browser (so "Continue with Google" works: Google only
-//! refuses sign-in inside app windows). Notchy never sees your password or browser
+//! refuses sign-in inside app windows). Pipnotch never sees your password or browser
 //! cookies: the tool saves its own login file, and we just watch that file's "last
 //! changed" time. When it changes we fetch the live limits and tell the notch.
 //!
-//! Why `find` and not just "claude": a GUI app like Notchy often can't see the tool on
-//! PATH (installed after Notchy started, the native installer's ~/.local/bin, npm's
-//! %APPDATA%\npm, or only the copy inside VS Code / the Claude app). Before this, Notchy
+//! Why `find` and not just "claude": a GUI app like Pipnotch often can't see the tool on
+//! PATH (installed after Pipnotch started, the native installer's ~/.local/bin, npm's
+//! %APPDATA%\npm, or only the copy inside VS Code / the Claude app). Before this, Pipnotch
 //! thought "not installed" and opened a window instead of the browser (the Windows 10 bug).
 //!
 //! Every Connect ends in a clear state: `account-connected` (worked) or
@@ -29,7 +29,7 @@ use tauri::{AppHandle, Emitter};
 const WAIT_SECS: u64 = 600;
 const TICK_SECS: u64 = 2;
 
-/// Is it on Notchy's own PATH (so it can be started by name)? Uses `where` / `which`,
+/// Is it on Pipnotch's own PATH (so it can be started by name)? Uses `where` / `which`,
 /// which also finds npm's `codex.cmd` / `claude.cmd`.
 pub fn on_path(exe: &str) -> bool {
     #[cfg(windows)]
@@ -39,9 +39,9 @@ pub fn on_path(exe: &str) -> bool {
     crate::system::quiet_command(finder).arg(exe).output().map(|o| o.status.success()).unwrap_or(false)
 }
 
-/// Full path of the tool ("claude" / "codex"), or None. Looks in this order: Notchy's own
+/// Full path of the tool ("claude" / "codex"), or None. Looks in this order: Pipnotch's own
 /// PATH, then the user + system PATH saved in the registry (newer than ours if the tool
-/// was installed after Notchy started), then the usual install folders.
+/// was installed after Pipnotch started), then the usual install folders.
 pub fn find(exe: &str) -> Option<PathBuf> {
     let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
@@ -138,7 +138,7 @@ fn newest_dirs(dir: &Path, prefix: &str) -> Vec<PathBuf> {
 }
 
 /// The user and system PATH as saved in the registry right now (Windows only). A tool
-/// installed after Notchy started is on this PATH but not on Notchy's own copy.
+/// installed after Pipnotch started is on this PATH but not on Pipnotch's own copy.
 fn registry_path() -> Vec<PathBuf> {
     #[cfg(windows)]
     {
@@ -207,7 +207,7 @@ fn expand(s: &str, var: &impl Fn(&str) -> Option<String>) -> String {
 
 /// The console's command line for cmd.exe (Windows). The tool's full path is quoted
 /// (user names can have spaces); `/s` makes cmd drop only the outer quotes. If the tool
-/// FAILS, the window stays open with a hint ("pause") and exits with 1 so Notchy knows.
+/// FAILS, the window stays open with a hint ("pause") and exits with 1 so Pipnotch knows.
 /// `title` and `args` are fixed strings from our code, never user text.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn console_line(title: &str, exe: &Path, args: &str) -> String {
@@ -223,7 +223,7 @@ pub fn console_line(title: &str, exe: &Path, args: &str) -> String {
 /// didn't open. Returns the running console so `watch` knows when it closes.
 fn spawn_console(title: &str, exe: &Path, args: &str) -> std::io::Result<std::process::Child> {
     // PATH for the tool = ours + the registry's + the tool's own folder. npm's claude.cmd
-    // needs `node`, which may also be missing from Notchy's (older) PATH.
+    // needs `node`, which may also be missing from Pipnotch's (older) PATH.
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();

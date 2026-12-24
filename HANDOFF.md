@@ -1,7 +1,21 @@
 # Handoff
 
-_Last updated 2026-12-24 (main = 0.1.12; working branch `claude/zen-darwin-slds7y`)_
+_Last updated 2026-12-24 (main = 0.1.12 "Notchy"; working branch `claude/zen-darwin-slds7y` = 0.1.13 "Pipnotch")_
 
+## v0.1.13 (2026-12-24, on the branch, NOT merged): new name Pipnotch + ask before connecting
+- Owner chose **Pipnotch** (a free Mac app is already called Notchy). Renamed everywhere people see it, in the
+  repo files, CI artifacts (`pipnotch-windows`, `pipnotch-msix`) and Store texts. Hidden ids keep `notchy`
+  (CLAUDE.md "The name"). Older parts of this file still say Notchy.
+- Installer (hooks.nsh `NSIS_HOOK_PREINSTALL`) quietly uninstalls the old "Notchy" .exe first; settings stay.
+  Compiled here with makensis, the old-app removal itself is UNTESTED on Windows.
+- First start: notch state `welcome` "Connect your AI agents?" (agent_setup.rs `agents_intro` / `agents_answer`).
+  Settings `agents_asked`, `limits_ok` (Settings → Agents → Live plan limits; claude_login::allow). Before a yes:
+  no agent file changed, no saved sign-in used. Not now = also removes what an older version added. People who
+  update are asked once too. Tests: `cargo test consent`, tests/welcome.py; also clicked in the real app on Linux.
+- Phone files now go to Downloads\Pipnotch.
+- Next: owner tests on Windows, says approve → merge to main (needed for the privacy policy link) → upload the
+  UNSIGNED `.msix` + forms (store/README.md). Partner Center must have the name "Pipnotch - Dynamic Notch" reserved.
+- After that: 60 fps feature video (owner asked; real screens with sample data on the pastel wallpapers).
 
 ## v0.1.12 (2026-12-24, MERGED to main, owner asked): Store build
 - main now has everything since 0.1.7: Store MSIX, snappy pause, shorter pop-ups, bigger Convert page, lighter
@@ -9,8 +23,6 @@ _Last updated 2026-12-24 (main = 0.1.12; working branch `claude/zen-darwin-slds7
 - Fixed: the notch stayed open after adding a task (the box kept the keyboard). main.js `letGoWhenAway`: mouse gone
   → closes at once after Enter / Send, after 3 s when nothing is typed, after 10 s with half-written text (kept).
   Test: tests/home.py.
-- Owner is filling in Partner Center (2026-12-24): answers in store/README.md. DON'T upload the package before
-  the open point at the top of store/README.md (first-start consent for agents + sign-ins) is settled.
 - Next: owner uploads the UNSIGNED `.msix` from `notchy-msix` to Partner Center (store/README.md has the steps),
   screenshots, launch video. Later: auto-update for the .exe, port 47821 clash, first-run intro.
 

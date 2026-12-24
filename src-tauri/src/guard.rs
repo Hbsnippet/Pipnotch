@@ -50,7 +50,7 @@ pub fn set_clickable(window: &WebviewWindow, on: bool) {
     let _ = window.set_ignore_cursor_events(!on); // Linux test builds: Tauri's way
 }
 
-/// Put a window in front of everything and give it the keyboard. Notchy is never the
+/// Put a window in front of everything and give it the keyboard. Pipnotch is never the
 /// active app, so Windows would refuse a plain "focus this" and only blink the taskbar.
 /// Always-on-top for 1.5 s makes it visible for sure; on Windows we also borrow the
 /// foreground app's input queue for a moment (AttachThreadInput) to hand over focus.

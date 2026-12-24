@@ -11,10 +11,10 @@
 //   permission event, so approvals happen in PreToolUse; we only hook `run_command`.
 //
 // THE TRAP: PreToolUse is "fail-closed": if the hook exits non-zero, times out or prints
-// nothing, the tool is BLOCKED. So no curl (with Notchy closed every command would be
-// blocked). Instead the hook runs Notchy's OWN exe in "hook mode" (`notchy.exe --agy-hook
-// pretool`, see `hook_main`): it forwards stdin to the running Notchy, prints the
-// "carry on as usual" answer itself if Notchy isn't running, and always exits 0.
+// nothing, the tool is BLOCKED. So no curl (with Pipnotch closed every command would be
+// blocked). Instead the hook runs Pipnotch's OWN exe in "hook mode" (`notchy.exe --agy-hook
+// pretool`, see `hook_main`): it forwards stdin to the running Pipnotch, prints the
+// "carry on as usual" answer itself if Pipnotch isn't running, and always exits 0.
 // The NSIS uninstaller runs `notchy.exe --agy-unhook` (windows/hooks.nsh) to remove it.
 //
 // PreToolUse answers ("decision"): "auto_approve" = run now (notch Allow), "deny" = block,
@@ -30,7 +30,7 @@ use crate::claude_hooks::{load_json, save_json};
 
 /// Our entry's name in hooks.json.
 const KEY: &str = "notchy";
-/// The approval wait. Notchy itself gives up after 300 s (approvals::WAIT_LIMIT).
+/// The approval wait. Pipnotch itself gives up after 300 s (approvals::WAIT_LIMIT).
 const PRETOOL_TIMEOUT: u64 = 600;
 const STOP_TIMEOUT: u64 = 5;
 
@@ -86,7 +86,7 @@ fn our_entry(exe: &str) -> Value {
 }
 
 /// Returns Ok(true) if the file was changed. Rewrites our entry if it's out of date
-/// (e.g. Notchy was installed somewhere else); never touches other entries.
+/// (e.g. Pipnotch was installed somewhere else); never touches other entries.
 pub fn install_into(file: &Path, exe: &str) -> Result<bool, String> {
     let (mut root, existed) = load_json(file)?;
     let obj = root.as_object_mut().ok_or("hooks.json isn't a JSON object, left alone")?;
@@ -118,7 +118,7 @@ pub fn uninstall_from(file: &Path) -> Result<bool, String> {
 /// unquoted form, and a quoted path breaks in PowerShell, so on Windows we use the short
 /// 8.3 name (C:\Users\JOSMIT~1\...) which has no spaces. Last resort: quotes.
 /// Store build (MSIX): the wrapper script instead of the exe, see msix.rs (it keeps
-/// Antigravity working even after Notchy is uninstalled, which has no uninstall hook).
+/// Antigravity working even after Pipnotch is uninstalled, which has no uninstall hook).
 fn exe_for_command() -> Option<String> {
     let exe = if crate::msix::packaged() {
         crate::msix::agy_wrapper().map_err(|e| eprintln!("notchy: Antigravity wrapper: {e}")).ok()?
@@ -171,8 +171,8 @@ pub fn cli(args: &[String]) -> Option<i32> {
     }
 }
 
-/// Forward Antigravity's JSON to the running Notchy and return the answer to print.
-/// Any problem (Notchy closed, odd reply) → the "carry on as usual" answer.
+/// Forward Antigravity's JSON to the running Pipnotch and return the answer to print.
+/// Any problem (Pipnotch closed, odd reply) → the "carry on as usual" answer.
 fn hook_main(kind: &str) -> String {
     let (path, wait, fallback) = match kind {
         "pretool" => ("/agy/pretool", PRETOOL_TIMEOUT, r#"{"decision":"allow"}"#),
@@ -184,7 +184,7 @@ fn hook_main(kind: &str) -> String {
     answer(post(path, &body, Duration::from_secs(wait)), fallback)
 }
 
-/// Notchy's reply if it's a real answer (JSON with a "decision"), else the fallback.
+/// Pipnotch's reply if it's a real answer (JSON with a "decision"), else the fallback.
 fn answer(reply: Option<String>, fallback: &str) -> String {
     match reply {
         Some(r) if serde_json::from_str::<Value>(&r).is_ok_and(|v| v["decision"].is_string()) => r,
@@ -246,7 +246,7 @@ mod tests {
         assert_eq!(pre["matcher"], "run_command");
         assert_eq!(pre["hooks"][0]["command"], "/a/notchy --agy-hook pretool");
         assert_eq!(v["notchy"]["Stop"][0]["command"], "/a/notchy --agy-hook stop");
-        // Notchy moved → our entry is updated.
+        // Pipnotch moved → our entry is updated.
         assert_eq!(install_into(&f, "/b/notchy"), Ok(true));
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
         assert_eq!(v["notchy"]["Stop"][0]["command"], "/b/notchy --agy-hook stop");
@@ -270,7 +270,7 @@ mod tests {
     #[test]
     fn antigravity_hook_without_notchy_says_carry_on() {
         let allow = r#"{"decision":"allow"}"#;
-        assert_eq!(answer(None, allow), allow); // Notchy not running
+        assert_eq!(answer(None, allow), allow); // Pipnotch not running
         assert_eq!(answer(Some(String::new()), allow), allow); // empty reply
         assert_eq!(answer(Some("<html>".into()), allow), allow); // something else on the port
         let yes = r#"{"decision":"auto_approve"}"#;

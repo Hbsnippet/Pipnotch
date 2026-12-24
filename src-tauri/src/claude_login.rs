@@ -21,6 +21,7 @@ use serde_json::Value;
 use std::io::Write;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 const EVERY: i64 = 120;
@@ -58,6 +59,27 @@ struct State {
 }
 static STATE: Mutex<State> = Mutex::new(State { next_try: 0, last: Login::Unknown });
 
+/// The user said yes to using the saved Claude / Codex sign-ins (Settings `limits_ok`:
+/// first-start question, a Connect button, or Settings → Agents). While false nothing here
+/// or in codex_login.rs reads a sign-in or goes online.
+static ALLOWED: AtomicBool = AtomicBool::new(false);
+
+pub fn allowed() -> bool {
+    ALLOWED.load(Ordering::Relaxed)
+}
+
+/// Switch it on or off. On = ask right away; off = forget the live numbers we had.
+pub fn allow(on: bool) {
+    if ALLOWED.swap(on, Ordering::Relaxed) == on {
+        return;
+    }
+    *STATE.lock().unwrap_or_else(|e| e.into_inner()) = State { next_try: 0, last: Login::Unknown };
+    crate::codex_login::reset();
+    if !on {
+        crate::usage::clear_live();
+    }
+}
+
 /// The latest status, without asking anyone (instant).
 pub fn last() -> Login {
     STATE.lock().unwrap_or_else(|e| e.into_inner()).last
@@ -70,12 +92,15 @@ pub fn force_soon() {
 
 /// True if `refresh` would really ask Anthropic now (not throttled).
 pub fn due(now: i64) -> bool {
-    now >= STATE.lock().unwrap_or_else(|e| e.into_inner()).next_try
+    allowed() && now >= STATE.lock().unwrap_or_else(|e| e.into_inner()).next_try
 }
 
 /// Called on a background thread. Asks Anthropic if it's time to, then returns the
 /// latest status. Real numbers go through `set_live`, same as the status line.
 pub fn refresh(claude_dir: &Path, now: i64) -> Login {
+    if !allowed() {
+        return Login::NoFile; // not connected (yet)
+    }
     {
         let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
         if now < s.next_try {
@@ -103,13 +128,16 @@ pub fn refresh(claude_dir: &Path, now: i64) -> Login {
     result
 }
 
-/// Runs once when Notchy starts (its own thread), so the real % is already there when
+/// Runs once when Pipnotch starts (its own thread), so the real % is already there when
 /// you first open the usage tab. Right after Windows sign-in the network is often not up
 /// yet, so a failed try is retried every 30 s for about 5 minutes (instead of waiting the
 /// normal 10 minutes). No file / expired login: nothing to retry, stop.
 pub fn at_startup(app: &tauri::AppHandle) {
     std::thread::sleep(std::time::Duration::from_secs(5));
     for _ in 0..10 {
+        if !allowed() {
+            return; // nobody said yes (or it was switched off meanwhile)
+        }
         // Clear the wait so this try really asks (the tab may have tried and failed already).
         STATE.lock().unwrap_or_else(|e| e.into_inner()).next_try = 0;
         let now = crate::usage::now();

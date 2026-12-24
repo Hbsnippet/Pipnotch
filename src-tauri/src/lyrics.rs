@@ -96,7 +96,7 @@ fn note(line: &str) {
 /// One lrclib request; logs the HTTP code. None = network/server problem or not found.
 fn ask(what: &str, url: &str) -> Option<Value> {
     let r = curl(&format!(
-        "url = \"{url}\"\nheader = \"User-Agent: Notchy (desktop notch app)\"\nheader = \"Accept: application/json\"\n"
+        "url = \"{url}\"\nheader = \"User-Agent: Pipnotch (desktop notch app)\"\nheader = \"Accept: application/json\"\n"
     ));
     match &r {
         Some((code, _)) => note(&format!("  {what}: HTTP {code}")),

@@ -1,8 +1,8 @@
 # Microsoft Store (MSIX) build
 
-CI (`.github/workflows/build.yml`) makes two artifacts on every build: `notchy-windows` (the
-normal NSIS installer, unchanged) and `notchy-msix` (made by `build-msix.ps1`):
-- `Notchy_<ver>_x64.msix`: **unsigned**, the one to upload to Partner Center (the Store signs it).
+CI (`.github/workflows/build.yml`) makes two artifacts on every build: `pipnotch-windows` (the
+normal NSIS installer, unchanged) and `pipnotch-msix` (made by `build-msix.ps1`):
+- `Pipnotch_<ver>_x64.msix`: **unsigned**, the one to upload to Partner Center (the Store signs it).
 - `test/`: the same package signed with a throw-away test certificate + `Install.cmd`, to try
   it on your own PC first (steps in `test-install/README.txt`).
 
@@ -16,34 +16,32 @@ Files here:
 | `listing.md` | Store listing text to paste. |
 | `privacy-policy.md` | Privacy policy (needs a public URL, see below). |
 | `capability-justification.md` | Text for the two restricted capabilities. |
+| `certification-notes.md` | Notes for Microsoft's testers. |
 
-What is different when Notchy runs from the package: `src-tauri/src/msix.rs` (top comment).
+What is different when Pipnotch runs from the package: `src-tauri/src/msix.rs` (top comment).
 
-## BEFORE the first submission (open, found 2026-12-24)
-The app does these at the FIRST START without asking, but the privacy policy says "when you turn
-this on" / "and connect them":
-- adds Notchy's hooks to Claude Code / Codex / Antigravity settings (`agent_setup::at_startup`;
-  Claude's file is even made when Claude isn't installed);
-- reads the saved Claude / Codex sign-in and asks their servers for the limits
-  (`claude_login::at_startup`; also the Claude desktop app's cookie).
-Proposed to the owner: a first-start card "Connect your AI agents?" (Connect / Not now), nothing
-touched before a yes, then 0.1.13. If the owner says no: correct the policy + capability text instead.
+The name: reserved first as "Notchy - Dynamic Notch", now **Pipnotch - Dynamic Notch** (Partner
+Center → Product management → Manage app names). `DisplayName` in `AppxManifest.xml` (2 places) must
+be EXACTLY a reserved name. The package Identity keeps the old word; nobody sees it, never change it.
+
+Permission first (0.1.13): agent files and saved sign-ins are only touched after "Connect your AI
+agents?" is answered with Connect. The privacy policy says so: keep code and policy in step.
 
 ## Submitting in Partner Center (first time)
-1. Apps and games → **Notchy - Dynamic Notch** → Start your submission.
+1. Apps and games → **Pipnotch - Dynamic Notch** → Start your submission.
 2. **Pricing and availability**: Free; markets: all (or pick); visibility: Public.
 3. **Properties**: Category Productivity. "Accesses, collects or transmits personal information?"
    → **Yes** (song titles go to the lyrics service, saved AI sign-ins are used for the limits).
-   Privacy policy URL: https://github.com/Hbsnippet/notchy/blob/main/store/privacy-policy.md
-   Website: https://github.com/Hbsnippet/notchy · Support: https://github.com/Hbsnippet/notchy/issues
+   Privacy policy URL: https://github.com/Hbsnippet/pipnotch/blob/main/store/privacy-policy.md
+   Website: https://github.com/Hbsnippet/pipnotch · Support: https://github.com/Hbsnippet/pipnotch/issues
    (so no private email is shown). Leave the product declarations as they are.
 4. **Age ratings**: app type = utility / productivity; no violence, no chat or content sharing
    between users, no location sharing, no purchases, no web browser.
-5. **Packages**: upload `Notchy_<ver>_x64.msix` from the `notchy-msix` artifact (unzip first).
+5. **Packages**: upload `Pipnotch_<ver>_x64.msix` from the `pipnotch-msix` artifact (unzip first).
    Partner Center checks it; the Identity must match exactly (it does).
-6. **Store listings** → English: paste from `listing.md`; add 1–5 screenshots.
+6. **Store listings** → English: paste from `listing.md`; add the 7 screenshots.
 7. **Submission options** → "Restricted capabilities": paste `capability-justification.md`
-   (runFullTrust + unvirtualizedResources).
+   (runFullTrust + unvirtualizedResources). "Notes for certification": paste `certification-notes.md`.
 8. Submit. Certification usually takes 1–3 days.
 Next versions: bump the version in `tauri.conf.json` (+ Cargo.toml), push to main, upload the
 new `.msix` in a new submission. The Store version must always go up.

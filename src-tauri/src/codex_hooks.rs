@@ -2,14 +2,14 @@
 //
 // Codex has hooks like Claude Code, but they can only RUN A COMMAND (no "send to this URL"
 // type). So each hook is a tiny curl command that forwards the JSON Codex gives it (stdin)
-// to Notchy, and prints Notchy's reply (stdout) back to Codex:
+// to Pipnotch, and prints Pipnotch's reply (stdout) back to Codex:
 //   PermissionRequest -> 127.0.0.1:47821/codex/permission  (waits for Allow/Deny in the notch)
 //   Stop              -> 127.0.0.1:47821/codex/stop        ("Codex · Finished" pop-up)
 //   SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Interrupt -> /codex/event (live Agents tab:
 //                        prompt, current step; answered at once, never blocks or decides)
 // File: %USERPROFILE%\.codex\hooks.json (or $CODEX_HOME\hooks.json).
 //
-// If Notchy isn't running, curl fails, and Codex treats a failed hook as "no answer":
+// If Pipnotch isn't running, curl fails, and Codex treats a failed hook as "no answer":
 // it just asks in the terminal as usual. Nothing breaks.
 //
 // Codex only runs a new hook after the user approves it once in its "review hooks"
@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 use crate::claude_hooks::{curl_command, has_our_hook, load_json, save_json};
 
-/// (event, Notchy path, timeout seconds). 600 s = how long an approval may wait.
+/// (event, Pipnotch path, timeout seconds). 600 s = how long an approval may wait.
 /// Without the four /codex/event ones the Agents tab only learned about Codex when it asked
 /// for permission or finished (nothing at all with "Approve for me" on).
 /// Interrupt = you pressed Stop in Codex (Codex ≥ 0.170; older versions ignore the key).
@@ -123,14 +123,14 @@ pub fn install_into(file: &Path) -> Result<bool, String> {
     Ok(changed)
 }
 
-/// Has the user approved Notchy's hooks in Codex? Codex SKIPS an untrusted hook without a
+/// Has the user approved Pipnotch's hooks in Codex? Codex SKIPS an untrusted hook without a
 /// word (the owner saw "nothing shows" in the Codex app), so Settings → Agents says so.
 /// We only READ Codex's record; approving is Codex's own safety step, never ours.
 #[derive(Debug, PartialEq)]
 pub enum Trust {
-    /// Notchy's hooks aren't in hooks.json (Codex missing, switch off, or a broken file).
+    /// Pipnotch's hooks aren't in hooks.json (Codex missing, switch off, or a broken file).
     NoHooks,
-    /// Every Notchy hook has a trusted_hash and none is switched off.
+    /// Every Pipnotch hook has a trusted_hash and none is switched off.
     Trusted,
     /// (approved, total): some still need approving once in Codex's hooks review.
     Need(usize, usize),
@@ -149,7 +149,7 @@ pub fn trust_status() -> Trust {
 /// Codex's state key for a hook (codex-rs/hooks/src/lib.rs `hook_key`):
 /// "<path of hooks.json>:<event in snake_case>:<group index>:<handler index>", stored in
 /// config.toml as `[hooks.state."<key>"]` with `trusted_hash = "sha256:…"` (and
-/// `enabled = false` when switched off). We can't recompute Codex's hash, but Notchy never
+/// `enabled = false` when switched off). We can't recompute Codex's hash, but Pipnotch never
 /// edits its hooks once written, so "has a trusted_hash" = approved.
 pub fn trust_from(hooks: &serde_json::Value, config_toml: &str) -> Trust {
     let state = hook_states(config_toml);
@@ -335,7 +335,7 @@ mod tests {
         let hooks: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
         // Nothing approved yet.
         assert_eq!(trust_from(&hooks, ""), Trust::Need(0, 7));
-        // Windows path, basic string with \\ (Notchy's Stop hook is group 1: the user's beep is 0).
+        // Windows path, basic string with \\ (Pipnotch's Stop hook is group 1: the user's beep is 0).
         let keys = ["permission_request:0:0", "stop:1:0", "session_start:0:0", "user_prompt_submit:0:0", "pre_tool_use:0:0"];
         let mut toml = String::from("model = \"x\"\n[features]\nhooks = true\n");
         for k in keys {
@@ -354,7 +354,7 @@ mod tests {
         // One switched off in Codex's review screen.
         let off = all.replacen("trusted_hash = \"sha256:aa\"", "trusted_hash = \"sha256:aa\"\nenabled = false", 1);
         assert_eq!(trust_from(&hooks, &off), Trust::Off);
-        // No Notchy hooks in the file at all.
+        // No Pipnotch hooks in the file at all.
         assert_eq!(trust_from(&serde_json::json!({}), &all), Trust::NoHooks);
         assert_eq!(snake("UserPromptSubmit"), "user_prompt_submit");
     }

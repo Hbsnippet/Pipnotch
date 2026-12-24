@@ -1,4 +1,4 @@
-//! Microsoft Store (MSIX) build: what changes when Notchy runs as a packaged app.
+//! Microsoft Store (MSIX) build: what changes when Pipnotch runs as a packaged app.
 //!
 //! The same notchy.exe is used for the normal installer (NSIS) and for the Store package
 //! (built in CI, see store/ and .github/workflows/build.yml). At run time we ask Windows
@@ -6,7 +6,7 @@
 //! yes do these differences kick in:
 //!
 //! 1. **Our exe path.** A packaged app lives in C:\Program Files\WindowsApps\<name>_<version>_…
-//!    and that folder name changes with EVERY Store update. Hooks/configs that start Notchy
+//!    and that folder name changes with EVERY Store update. Hooks/configs that start Pipnotch
 //!    (Claude `--claude-wake`, Claude chat `--mcp-stdio`, Antigravity `--agy-hook`) would
 //!    break after each update. So the package declares an "app execution alias" notchy.exe
 //!    (AppxManifest.xml) and we write that stable path instead:
@@ -14,7 +14,7 @@
 //! 2. **No uninstaller.** MSIX can't run `--unhook-all` on uninstall, so our entries stay in
 //!    the agents' files. Antigravity BLOCKS a terminal command if its hook can't run, so its
 //!    hook goes through a tiny wrapper script (`agy_wrapper`) that answers "carry on" by
-//!    itself when Notchy is gone. Claude/Codex entries left behind are harmless (http/curl
+//!    itself when Pipnotch is gone. Claude/Codex entries left behind are harmless (http/curl
 //!    hooks fail quietly; see HANDOFF "MSIX" for details).
 //! 3. **Start with Windows.** A packaged app's registry writes go to a private copy, so the
 //!    HKCU Run key (autostart plugin) does nothing. We use the package's StartupTask instead.
@@ -67,15 +67,15 @@ pub fn exe_string() -> String {
 
 // ---------- Antigravity's safety wrapper (packaged only) ----------
 
-/// The wrapper's text. `%1` = pretool | stop. If the alias is gone (Notchy uninstalled),
-/// it prints the same "carry on as usual" answer Notchy's own hook mode prints when Notchy
+/// The wrapper's text. `%1` = pretool | stop. If the alias is gone (Pipnotch uninstalled),
+/// it prints the same "carry on as usual" answer Pipnotch's own hook mode prints when Pipnotch
 /// isn't running (antigravity_hooks.rs `hook_main`), and always exits 0, so Antigravity
 /// never blocks a command because of us. CRLF: cmd.exe wants Windows line ends.
 pub fn wrapper_text() -> String {
     [
         "@echo off",
-        "rem Notchy (Microsoft Store) hook for Antigravity. Safe to delete after removing Notchy.",
-        "rem If Notchy is uninstalled this answers \"carry on\" itself, so Antigravity never blocks.",
+        "rem Pipnotch (Microsoft Store) hook for Antigravity. Safe to delete after removing Pipnotch.",
+        "rem If Pipnotch is uninstalled this answers \"carry on\" itself, so Antigravity never blocks.",
         "set \"N=%LOCALAPPDATA%\\Microsoft\\WindowsApps\\notchy.exe\"",
         "if exist \"%N%\" (",
         "  \"%N%\" --agy-hook %1",

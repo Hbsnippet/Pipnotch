@@ -170,7 +170,7 @@ pub async fn open_settings(app: AppHandle) {
     crate::settings::open_window(&app);
 }
 
-/// Right-click menu on the notch → "Quit Notchy" (same as the tray's Quit).
+/// Right-click menu on the notch → "Quit Pipnotch" (same as the tray's Quit).
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
     app.exit(0);

@@ -39,6 +39,12 @@ pub fn force_soon() {
     STATE.lock().unwrap_or_else(|e| e.into_inner()).next_try = 0;
 }
 
+/// Back to "not checked yet" (claude_login::allow: the permission changed).
+pub fn reset() {
+    *STATE.lock().unwrap_or_else(|e| e.into_inner()) =
+        State { next_try: 0, windows: Vec::new(), plan: None, status: "" };
+}
+
 pub fn codex_home(home: &Path) -> PathBuf {
     std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
 }
@@ -50,11 +56,14 @@ pub fn last() -> (Vec<Window>, Option<String>) {
 }
 
 pub fn due(now: i64) -> bool {
-    now >= STATE.lock().unwrap_or_else(|e| e.into_inner()).next_try
+    crate::claude_login::allowed() && now >= STATE.lock().unwrap_or_else(|e| e.into_inner()).next_try
 }
 
 /// Asks OpenAI if it's time to (run on a background thread).
 pub fn refresh(home: &Path, now: i64) {
+    if !crate::claude_login::allowed() {
+        return; // the user hasn't said yes to using saved sign-ins
+    }
     {
         let mut s = STATE.lock().unwrap_or_else(|e| e.into_inner());
         if now < s.next_try {
@@ -114,6 +123,19 @@ fn ask(home: &Path) -> Result<(Vec<Window>, Option<String>), &'static str> {
 #[tauri::command]
 pub async fn codex_connect(app: tauri::AppHandle) -> Result<String, String> {
     use crate::cli_login;
+    // First Connect click = the yes to use the saved sign-in. It may already work.
+    if crate::agent_setup::allow_limits(&app) {
+        let app2 = app.clone();
+        let ok = tauri::async_runtime::spawn_blocking(move || {
+            refresh(&crate::usage::home_dir(), crate::usage::now());
+            let ok = status() == "live";
+            if ok { cli_login::emit_connected(&app2, "codex", true) }
+            ok
+        }).await.unwrap_or(false);
+        if ok {
+            return Ok("connected".into());
+        }
+    }
     let Some(exe) = cli_login::find("codex").or_else(|| crate::codex_setup::downloaded(&app)) else {
         return Ok("nocli".into());
     };

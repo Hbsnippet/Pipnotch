@@ -1,10 +1,10 @@
-# Builds Notchy's Microsoft Store package (run by .github/workflows/build.yml after `npx tauri build`).
+# Builds Pipnotch's Microsoft Store package (run by .github/workflows/build.yml after `npx tauri build`).
 #
-# Output in store\out\ (uploaded as the artifact "notchy-msix"):
-#   Notchy_<ver>_x64.msix            UNSIGNED: upload this one to Partner Center (the Store signs it).
-#   test\Notchy_<ver>_x64_test.msix  same package, signed with a throw-away test certificate,
-#   test\notchy-test.cer             ...that certificate (public part only, no private key kept),
-#   test\Install.cmd + Install-Notchy-Test.ps1 + README.txt   to install it on your own PC.
+# Output in store\out\ (uploaded as the artifact "pipnotch-msix"):
+#   Pipnotch_<ver>_x64.msix            UNSIGNED: upload this one to Partner Center (the Store signs it).
+#   test\Pipnotch_<ver>_x64_test.msix  same package, signed with a throw-away test certificate,
+#   test\pipnotch-test.cer             ...that certificate (public part only, no private key kept),
+#   test\Install.cmd + Install-Pipnotch-Test.ps1 + README.txt   to install it on your own PC.
 # Uses only Microsoft's own tools from the runner's Windows SDK: makepri, makeappx, signtool.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -12,7 +12,7 @@ $store = $PSScriptRoot
 
 # Store versions need 4 parts, the last one 0: 0.1.7 -> 0.1.7.0
 $ver = (Get-Content "$root\src-tauri\tauri.conf.json" -Raw | ConvertFrom-Json).version + '.0'
-Write-Host "Notchy MSIX version $ver"
+Write-Host "Pipnotch MSIX version $ver"
 
 # Newest Windows SDK that has makeappx (x64).
 $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" |
@@ -45,7 +45,7 @@ Run makepri.exe @('new', '/pr', $layout, '/cf', "$out\priconfig.xml", '/mn', "$l
 Get-ChildItem "$layout\*.pri" | ForEach-Object { Write-Host "PRI: $($_.Name)" }
 
 # 3. The Store package (unsigned). makeappx also checks the manifest against the schema.
-$msix = "$out\Notchy_${ver}_x64.msix"
+$msix = "$out\Pipnotch_${ver}_x64.msix"
 Run makeappx.exe @('pack', '/d', $layout, '/p', $msix, '/o')
 
 # 4. Test copy for the owner's PC: self-signed certificate with the SAME Publisher as the
@@ -53,13 +53,13 @@ Run makeappx.exe @('pack', '/d', $layout, '/p', $msix, '/o')
 #    only the public .cer ships, so nobody can sign anything else with it.
 $publisher = ([xml](Get-Content "$layout\AppxManifest.xml")).Package.Identity.Publisher
 $cert = New-SelfSignedCertificate -Type Custom -Subject $publisher -KeyUsage DigitalSignature `
-  -FriendlyName 'Notchy test package (not from the Store)' -CertStoreLocation 'Cert:\CurrentUser\My' `
+  -FriendlyName 'Pipnotch test package (not from the Store)' -CertStoreLocation 'Cert:\CurrentUser\My' `
   -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}') -NotAfter (Get-Date).AddYears(1)
 $pw = [guid]::NewGuid().ToString()
-$pfx = "$env:RUNNER_TEMP\notchy-test.pfx"
+$pfx = "$env:RUNNER_TEMP\pipnotch-test.pfx"
 Export-PfxCertificate -Cert $cert -FilePath $pfx -Password (ConvertTo-SecureString $pw -AsPlainText -Force) | Out-Null
-Export-Certificate -Cert $cert -FilePath "$test\notchy-test.cer" | Out-Null
-$testMsix = "$test\Notchy_${ver}_x64_test.msix"
+Export-Certificate -Cert $cert -FilePath "$test\pipnotch-test.cer" | Out-Null
+$testMsix = "$test\Pipnotch_${ver}_x64_test.msix"
 Copy-Item $msix $testMsix
 Run signtool.exe @('sign', '/fd', 'SHA256', '/f', $pfx, '/p', $pw, $testMsix)
 Remove-Item $pfx -Force

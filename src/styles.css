@@ -95,7 +95,8 @@ body { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.26)); }
 #notch.phone .header,
 #notch.tools .header,
 #notch.timer .header,
-#notch.approval .ask {
+#notch.approval .ask,
+#notch.welcome .welcome {
   opacity: 1;
   pointer-events: auto;
   transition: opacity 150ms ease-out 60ms;
@@ -421,6 +422,16 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 .ask-buttons .allow { min-width: 96px; color: var(--a-ink); background: var(--a1); border: 1px solid var(--a1); }
 .ask-buttons .allow:hover { background: color-mix(in srgb, var(--a1) 86%, var(--fg)); }
 .ask-buttons .always.hidden, .ask-buttons .edits.hidden { display: none; }
+
+/* ---------- First start: "Connect your AI agents?" ---------- */
+/* Heights add up to SIZES.welcome (main.js): 16 + title 24 + 6 + text 18 + 4 + small 32 + 13 + buttons 34 + 16 = 163. */
+.welcome { padding: 16px 20px; display: flex; flex-direction: column; }
+.welcome p { margin: 0; }
+.wl-title { height: 24px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 750; color: var(--t1); }
+.wl-pip, .wl-pip svg { width: 24px; height: 24px; display: block; flex: none; }
+.welcome .wl-text { margin-top: 6px; font-size: 12.5px; line-height: 18px; font-weight: 600; color: var(--t15); white-space: nowrap; }
+.welcome .wl-small { margin-top: 4px; height: 32px; overflow: hidden; font-size: 11px; line-height: 16px; color: var(--t2); }
+.wl-undo { margin-right: auto; font-size: 11px; font-weight: 600; color: var(--t3); }
 
 /* ---------- Expanded: Convert tab ---------- */
 .view.tools { padding: 40px 14px 12px; }
@@ -919,7 +930,7 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 #notch:is(.line,.idle,.playing,.alert,.charge,.counting) .view.compact *,
 #notch.expanded .big *, #notch.tools .tools *,
 #notch.home .home *, #notch.timer .timer *, #notch.clip .clip *, #notch.phone .phone *, #notch.usage .usage *, #notch.agents .agents *,
-#notch.approval .ask *, #notch.quick .quick *, #notch.capture .capture *, .header * { animation-play-state: running !important; }
+#notch.approval .ask *, #notch.welcome .welcome *, #notch.quick .quick *, #notch.capture .capture *, .header * { animation-play-state: running !important; }
 
 /* Buttons: a soft press, a gentle hover. */
 .controls button, .ask-buttons button, .tool-grid button {

@@ -1,56 +1,44 @@
-# Notchy
+# Pipnotch
 
-A live notch for Windows 11. A small black pill sits at the top of your screen and:
+A small notch for the top of your Windows 10 or 11 screen. Hover it to open it.
 
-- shows the **time**
-- shows **what's playing** (Spotify, YouTube in a browser, Apple Music, anything Windows knows about), with album art and play/pause/next/previous on hover
-- shows **Claude Code permission requests**, so you can Allow / Always / Deny without switching to the terminal
-- tells you when **Claude finishes** or is waiting for you
+- **Music**: what's playing, play/pause/skip, album art and synced lyrics
+- **Timer and stopwatch**, plus a small to-do list
+- **Clipboard history**, kept in memory only
+- **Phone**: scan a QR code to send files or text to your PC over your own Wi-Fi
+- **Convert**: PDF and picture tools that work offline
+- **AI agents**: see what your coding agents are doing, Allow or Deny their commands, see your limits
+- Three themes, 13 little companions, keyboard shortcuts
 
-Hover the pill to expand it. Clicks anywhere else go straight through to your apps.
+Free. No account, no ads, no tracking. [Privacy policy](store/privacy-policy.md)
 
-## Install (no coding setup needed)
+## Install
 
-1. Open the repo on GitHub, go to **Actions**, then the latest green **Build Windows** run.
-2. Download **notchy-windows** under *Artifacts*, unzip it, run the `.exe` installer.
-3. Notchy starts at the top of your screen. Quit it from the tray icon (bottom-right, near the clock).
+Download the `.exe` from [Releases](https://github.com/Hbsnippet/pipnotch/releases/latest) and run it.
+Coming soon to the Microsoft Store. Settings and Quit are in the tray icon (bottom right, near the clock).
 
-## Connect Claude Code
+Pipnotch was called Notchy before version 0.1.13. The new installer removes the old one and keeps your settings.
 
-Copy the `hooks` block from [`hooks/claude-settings.json`](hooks/claude-settings.json) into
-`%USERPROFILE%\.claude\settings.json` (create the file if it doesn't exist; if it already has
-a `"hooks"` section, merge them).
+## Connect your AI agents
 
-Now when Claude Code asks for permission, the notch expands with the request:
+If Claude Code, Codex or Antigravity is on your PC, Pipnotch asks once: **Connect** or **Not now**.
+Nothing is changed before you click Connect. Change it any time in Settings → Agents.
 
-| Button | What it does |
-| --- | --- |
-| **Allow** | Allow this one time |
-| **Always** | Allow, and save the rule Claude Code suggests (e.g. always allow `npm test` here) |
-| **Deny** | Block it; Claude is told it was denied |
-| **Terminal** | Answer in the terminal like normal |
+Pipnotch is an independent app, not affiliated with the companies whose tools it works with.
 
-If Notchy isn't running, Claude Code just asks in the terminal as usual.
+## Questions or bugs
+
+[Open an issue](https://github.com/Hbsnippet/pipnotch/issues).
 
 ## Develop
 
-Needs [Rust](https://rustup.rs), Node 20+, and on Windows the WebView2 runtime (already on Windows 11).
+Needs [Rust](https://rustup.rs) and Node 20+.
 
 ```sh
 npm install
-npm run dev     # run the app with live reload
+npm run dev     # run the app
 npm run build   # make the installer
 ```
 
-Preview the UI in any browser without Rust: open `src/index.html?demo=playing`
-(also `idle`, `alert`, `expanded`, `approval`).
-
-## How it works
-
-| File | Job |
-| --- | --- |
-| `src/index.html`, `styles.css`, `main.js` | The notch you see. Plain HTML/CSS/JS. |
-| `src-tauri/src/lib.rs` | Creates the window at the top-center, tray icon, starts everything. |
-| `src-tauri/src/hover.rs` | Click-through: the window ignores the mouse except over the pill. |
-| `src-tauri/src/media.rs` | Reads "now playing" from Windows (GSMTC API) and controls playback. |
-| `src-tauri/src/approvals.rs` | Tiny local web server (127.0.0.1:47821) that Claude Code's hooks talk to. |
+Preview the UI in any browser without Rust: open `src/index.html?demo=playing`.
+Notes on how the code is laid out: [CLAUDE.md](CLAUDE.md).

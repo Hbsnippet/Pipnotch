@@ -1,16 +1,16 @@
 //! Two-way Agents card: you can talk BACK to a coding agent from the notch.
 //!
 //! Three ways a message you type reaches the agent (no terminal needed):
-//! 1. The agent finished its turn and Notchy is holding that turn open (the Stop hook is
+//! 1. The agent finished its turn and Pipnotch is holding that turn open (the Stop hook is
 //!    still waiting for our answer). We answer {"decision":"block","reason": <your text>}
 //!    and Claude Code / Codex keep going with your text as the next instruction.
 //!    We hold a Stop only when it's useful: you're typing in the reply box right then
 //!    (up to `DRAFT_HOLD`), or Settings → Agents "Wait for a reply" is on. Otherwise we
-//!    answer at once (empty = stop as usual). Notchy closed = the hook fails = normal stop.
+//!    answer at once (empty = stop as usual). Pipnotch closed = the hook fails = normal stop.
 //! 2. The agent is still working: your message is queued and handed over at its next step
 //!    (Claude's PostToolUse hook may add text the model reads: `additionalContext`), or at
-//!    its Stop, or when it calls Notchy's `read_messages` tool (mcp.rs).
-//! 3. The agent asked you with Notchy's `ask_user` tool (mcp.rs): your text (or a button)
+//!    its Stop, or when it calls Pipnotch's `read_messages` tool (mcp.rs).
+//! 3. The agent asked you with Pipnotch's `ask_user` tool (mcp.rs): your text (or a button)
 //!    is that tool's answer.
 //!
 //! 4. (Claude Code 2.1.345+) The turn already FINISHED: Claude's background Stop hook
@@ -216,9 +216,9 @@ pub fn release_wake(key: &str) {
 }
 
 /// `notchy.exe --claude-wake`: Claude Code runs this in the background after each turn
-/// (claude_hooks.rs). Hands the hook input to the running Notchy and waits. A reply →
+/// (claude_hooks.rs). Hands the hook input to the running Pipnotch and waits. A reply →
 /// printed to stderr + exit code 2 (Claude wakes up and reads it). Anything else (no
-/// reply, Notchy closed, too-old Claude) → exit 0 = nothing happens.
+/// reply, Pipnotch closed, too-old Claude) → exit 0 = nothing happens.
 pub fn wake_cli() -> i32 {
     use std::io::Read;
     if std::env::var("AI_AGENT").ok().and_then(|a| claude_version(&a)).is_some_and(|v| v < WAKE_MIN_VERSION) {
@@ -241,7 +241,7 @@ pub fn wake_cli() -> i32 {
 
 /// What Claude reads when it wakes up.
 pub(crate) fn wake_message(text: &str) -> String {
-    format!("The user replied to your last answer from the Notchy app. Treat it as their next message:\n{text}")
+    format!("The user replied to your last answer from the Pipnotch app. Treat it as their next message:\n{text}")
 }
 
 /// "claude-code_2-1-353_cli" (Claude Code's AI_AGENT variable) → (2, 1, 353).
@@ -268,7 +268,7 @@ pub fn on_post_tool(key: &str) -> Option<Value> {
     })?;
     Some(json!({ "hookSpecificOutput": {
         "hookEventName": "PostToolUse",
-        "additionalContext": format!("The user sent you this message from the Notchy app while you were working:\n{text}"),
+        "additionalContext": format!("The user sent you this message from the Pipnotch app while you were working:\n{text}"),
     }}))
 }
 

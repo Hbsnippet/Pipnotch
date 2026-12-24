@@ -1,4 +1,4 @@
-# Notchy: notes for Claude
+# Pipnotch: notes for Claude
 
 ## Who you're working with
 - The owner is learning while building ("vibe coding"). Explain important changes in plain,
@@ -31,6 +31,12 @@
 - Explain the plan before editing. Small diffs. I review each step.
 - Order of work (one per session): design/prompts/01 → 02 → 03 → 04.
 
+## The name
+The app is **Pipnotch** (it was "Notchy" up to 0.1.12). Hidden ids keep the old word ON PURPOSE, so
+nobody loses settings or hooks: `notchy.exe`, `dev.notchy.app` (settings folder), the MCP server /
+hooks key `notchy`, `NotchyStartup`, the Store package Identity. Never show "Notchy" to users.
+Agents: nothing is connected before the first-start question is answered (`welcome` state, agent_setup.rs).
+
 ## What it is
 A notch for Windows 11 built with **Tauri 2** (Rust backend + plain HTML/CSS/JS frontend,
 no framework, no bundler). A transparent always-on-top window sits top-center; only the
@@ -58,7 +64,7 @@ black pill is drawn and clickable.
   "Basic" level (no terminal): the Codex switch also adds the MCP server + a marked block in
   `~/.codex/AGENTS.md` asking Codex to call post_status (mcp.rs `md_edit`); "Full" = trusted hooks.
 - `antigravity_hooks.rs`: adds a "notchy" entry to Antigravity's `~/.gemini/config/hooks.json`
-  (PreToolUse on `run_command` + Stop). The hook runs Notchy's own exe (`notchy.exe --agy-hook
+  (PreToolUse on `run_command` + Stop). The hook runs Pipnotch's own exe (`notchy.exe --agy-hook
   pretool|stop`, handled in main.rs before the app starts) because Antigravity BLOCKS a tool when
   its hook fails; the uninstaller runs `--agy-unhook` (`src-tauri/windows/hooks.nsh`).
   Routes `/agy/pretool`, `/agy/stop` in approvals.rs.
@@ -86,8 +92,8 @@ black pill is drawn and clickable.
 - `clip.rs`: clipboard history thread (text, memory only) + `write_text`/`write_image` (arboard).
 - `shot.rs`: screenshots (GDI full screen → Pictures\Screenshots, or Windows snip overlay).
 - `phone.rs` + `phone.html`: LAN server on `0.0.0.0:47822` (random secret in the URL), QR code;
-  the phone uploads files (→ Downloads\Notchy) or text (→ clipboard). `cargo test phone`.
-- `pdf::allow_reveal` lets `pdf_reveal` open any file Notchy made (screenshots, uploads too).
+  the phone uploads files (→ Downloads\Pipnotch) or text (→ clipboard). `cargo test phone`.
+- `pdf::allow_reveal` lets `pdf_reveal` open any file Pipnotch made (screenshots, uploads too).
 - `settings.rs` + `src/settings.html/.css/.js`: settings window (opened from the tray). Add new
   options to the `Settings` struct (with a default), the settings page, and `applySettings` in main.js.
 - `agents.rs`: live Agents tab. Claude Code non-blocking http hooks (SessionStart, UserPromptSubmit,
@@ -104,14 +110,14 @@ black pill is drawn and clickable.
   file links → `agent_reveal`, only inside the project). Test: `python tests/agents.py`.
 - Claude desktop CHAT app: `notchy.exe --mcp-stdio` (mcp.rs `stdio_cli`, stdio ↔ /mcp) in
   `%APPDATA%\Claude\claude_desktop_config.json` (Settings → Agents → "Claude chat app"; agent "Claude chat").
-- `mcp.rs`: Notchy MCP server at `127.0.0.1:47821/mcp` (plain JSON POST): `ask_user`, `post_status`,
+- `mcp.rs`: Pipnotch MCP server at `127.0.0.1:47821/mcp` (plain JSON POST): `ask_user`, `post_status`,
   `read_messages`. Settings → Agents adds/removes it in `~/.claude.json` (with "timeout": 300000,
   Claude's default is 60 s) and `~/.codex/config.toml` (url `/mcp?agent=codex`); uninstaller removes it.
   **Codex gets only post_status + add_tasks** (`url_agent` / clientInfo name): it asks in its own chat;
   Codex cards have no reply box (main.js `replyMode` "off") and its Stop is never held (reply.rs). `cargo test mcp`;
   real-client check: `cargo test --lib mcp_serve_for_real -- --ignored` + `claude mcp list`.
 - `agent_setup.rs`: Settings → Agents → "AI agents" switches (hooks + MCP per agent, `agent_hooks_off`),
-  `--unhook-all` (uninstaller, hooks.nsh) removes only Notchy's entries. MCP also has `add_tasks`.
+  `--unhook-all` (uninstaller, hooks.nsh) removes only Pipnotch's entries. MCP also has `add_tasks`.
 - `usage.rs`: AI usage tab (`usage_read`): reads Claude Code/Codex/OpenCode log files. `cargo test usage`.
 - `hotkeys.rs`: global keyboard shortcuts (tauri-plugin-global-shortcut), `Settings.shortcuts`
   action → keys; emits `hotkey`, handled at "Keyboard shortcuts" in main.js.
@@ -128,13 +134,13 @@ black pill is drawn and clickable.
 - Linux run (headless): needs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`,
   then `cargo build` and `xvfb-run -a ./target/debug/notchy`. Test the hook server with
   `curl http://127.0.0.1:47821/health`.
-- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|alert-long|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|counting-both|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|usage-nocli|usage-dl|agents|agents-empty|agents-needs|agents-done|agents-more|agents-steps|agents-reply|agents-held|agents-pill|approval-agy|approval-edits|agents-wake|agents-chip|agents-question|agents-question-ro|agents-pill-claude|agents-pill-codex|agents-pill-long|agents-pill-both`
+- UI preview without Rust: open `src/index.html?demo=idle|playing|alert|alert-long|expanded|approval|tools|tools-more|tools-staged|tools-staged-images|tools-working|tools-done|timer|stopwatch|counting|counting-both|clip|clip-full|phone|phone-empty|usage|usage-empty|usage-new|usage-nocli|usage-dl|agents|agents-empty|agents-needs|agents-done|agents-more|agents-steps|agents-reply|agents-held|agents-pill|approval-agy|approval-edits|agents-wake|agents-chip|agents-question|agents-question-ro|agents-pill-claude|agents-pill-codex|agents-pill-long|agents-pill-both|welcome|welcome-app`
   in Playwright/Chromium and screenshot it. Add `&theme=frost|champagne|sorbet` (default sorbet) for a theme.
 - Colours: only from variables. `src/theme.css` = shared defaults/helpers + bundled fonts; one file
   per theme in `src/themes/` (sorbet = default, frost, champagne), list in `src/themes/index.js`,
   required tokens in `src/themes/tokens.js` (`python tests/themes.py` checks). No stray hex.
-- Microsoft Store: same CI run also makes artifact `notchy-msix` (store/build-msix.ps1, store/AppxManifest.xml;
+- Microsoft Store: same CI run also makes artifact `pipnotch-msix` (store/build-msix.ps1, store/AppxManifest.xml;
   unsigned for the Store + a test-signed copy). Packaged-only behaviour (alias exe path, Antigravity wrapper,
   StartupTask, no Codex download) lives in `msix.rs`; check `msix::packaged()`. Store texts in store/.
 - Installer: GitHub Actions `Build Windows` on push to `main`, which uploads the artifact
-  `notchy-windows` (NSIS `.exe`).
+  `pipnotch-windows` (NSIS `.exe`).

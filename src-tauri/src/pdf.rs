@@ -119,7 +119,7 @@ pub fn pdf_reveal(path: String, app: AppHandle) -> Res<()> {
         .map(|o| o.0.lock().unwrap().contains(&path))
         .unwrap_or(false);
     if !allowed {
-        return Err("Not a file Notchy made".into());
+        return Err("Not a file Pipnotch made".into());
     }
     reveal(&path).map_err(|e| e.to_string())
 }
@@ -235,7 +235,7 @@ fn image_xobject(bytes: &[u8]) -> Res<Stream> {
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
     let is_jpeg = reader.format() == Some(image::ImageFormat::Jpeg);
-    let mut decoder = reader.into_decoder().map_err(|_| "Not an image Notchy can read")?;
+    let mut decoder = reader.into_decoder().map_err(|_| "Not an image Pipnotch can read")?;
     // Phone photos are often stored sideways with an "orientation" tag.
     let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
     let (w, h) = decoder.dimensions();
@@ -573,8 +573,8 @@ fn read_picture(path: &Path) -> Res<(DynamicImage, image::ImageFormat, u64)> {
     let reader = ImageReader::new(Cursor::new(&bytes))
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
-    let format = reader.format().ok_or("Not a picture Notchy can read")?;
-    let mut decoder = reader.into_decoder().map_err(|_| "Not a picture Notchy can read")?;
+    let format = reader.format().ok_or("Not a picture Pipnotch can read")?;
+    let mut decoder = reader.into_decoder().map_err(|_| "Not a picture Pipnotch can read")?;
     let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
     let mut img = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     img.apply_orientation(orientation);

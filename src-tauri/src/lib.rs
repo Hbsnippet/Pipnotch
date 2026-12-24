@@ -57,12 +57,12 @@ pub fn cli_mode() -> Option<i32> {
 
 pub fn run() {
     tauri::Builder::default()
-        // Only one Notchy at a time (no second notch).
+        // Only one Pipnotch at a time (no second notch).
         // Starting it again opens Settings instead, so you can find it.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             settings::open_window(app);
         }))
-        // Adds/removes Notchy from the Windows startup list.
+        // Adds/removes Pipnotch from the Windows startup list.
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -97,6 +97,8 @@ pub fn run() {
             mcp::mcp_set,
             agent_setup::agent_hooks_status,
             agent_setup::agent_hooks_set,
+            agent_setup::agents_intro,
+            agent_setup::agents_answer,
             codex_setup::codex_trust_open,
             codex_setup::codex_cli_download,
             guard::ready,
@@ -136,9 +138,10 @@ pub fn run() {
         ])
         .setup(|app| {
             settings::load(app.handle());
-            // Approvals work out of the box: add our hooks to Claude Code's settings, Codex
-            // CLI and Antigravity (only if installed; Antigravity runs our own exe as the
-            // hook). Settings → Agents → "AI agents" can switch each one off.
+            // Once the user said yes ("Connect your AI agents?", agent_setup.rs): add our hooks
+            // to Claude Code's settings, Codex CLI and Antigravity (only if installed;
+            // Antigravity runs our own exe as the hook). Before that: nothing is touched.
+            // Settings → Agents → "AI agents" can switch each one off.
             let handle = app.handle().clone();
             std::thread::spawn(move || agent_setup::at_startup(&handle));
             // Real Claude % ready before the usage tab is ever opened (retries while
@@ -155,11 +158,11 @@ pub fn run() {
 
             // Tray icon (the notch has no taskbar button): Settings and Quit.
             let open_settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit Notchy", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit Pipnotch", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open_settings, &quit])?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("Notchy")
+                .tooltip("Pipnotch")
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "settings" => settings::open_window(app),

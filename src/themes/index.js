@@ -1,5 +1,5 @@
 // Theme registry: the ONE list of themes, shared by the notch (main.js) and Settings
-// (settings.js). Plain <script> (Notchy has no bundler, so no .ts). Each theme's colours live
+// (settings.js). Plain <script> (Pipnotch has no bundler, so no .ts). Each theme's colours live
 // in its own CSS file; the HTML pages link every file listed here (see index.html).
 // To add a theme: make src/themes/<id>.css (set every token in tokens.js), add it here,
 // and add a <link> in index.html and settings.html.

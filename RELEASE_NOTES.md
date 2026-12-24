@@ -1,3 +1,21 @@
+# Pipnotch v0.1.13
+
+## Notchy is now Pipnotch
+New name, same app. Installing this version removes the old Notchy by itself and keeps your settings.
+
+## New
+- Pipnotch asks before it connects to your AI tools: "Connect your AI agents?" with Connect or Not now.
+- Settings → Agents → Live plan limits: turn the use of your saved sign-ins on or off.
+- Settings → Appearance → Companion animation: on or off.
+- Convert page shows more tools at once.
+
+## Fixed
+- The notch closes when you move the mouse away after adding a task.
+- Play/pause reacts at once; pop-ups are shorter; the Convert page no longer closes under the mouse.
+- Uses much less CPU while closed.
+
+---
+
 # Notchy v0.1.7
 
 ## New
