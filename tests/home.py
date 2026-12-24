@@ -103,6 +103,45 @@ with sync_playwright() as playwright:
     assert page.evaluate("calls.filter(([k]) => k === 'media_control').map(([,a]) => a.action)") == [
         "next", "toggle", "next"
     ]
+    # A text box must not hold the notch open once the mouse is gone.
+    typing = "state.typing"
+    page.evaluate("events.hover(true); state.tab = 'timer'; render()")
+    page.wait_for_function("mode() === 'timer'")
+    find(".task-input").click()
+    page.keyboard.type("Buy milk")
+    page.keyboard.press("Enter")
+    expect(find(".task-text").first).to_have_text("Buy milk")
+    page.keyboard.type("and bread")  # the box is still ready for the next task
+    page.keyboard.press("Enter")
+    expect(find(".task-text").first).to_have_text("and bread")
+    assert page.evaluate(typing)
+    page.evaluate("window.leftAt = performance.now(); events.hover(false)")
+    page.wait_for_function("SIZES[mode()][1] < 60")
+    assert page.evaluate("performance.now() - leftAt") < 900
+    assert page.evaluate("calls.filter(([k]) => k === 'set_typing').at(-1)[1].on") is False
+    # Half-written: stays while you think, closes later, and the text is kept.
+    page.evaluate("events.hover(true)")
+    page.wait_for_function("mode() === 'timer'")
+    find(".task-input").click()
+    page.keyboard.type("Call Sam")
+    page.evaluate("events.hover(false)")
+    page.wait_for_timeout(3500)
+    assert page.evaluate("mode()") == "timer"
+    page.evaluate("typedAt -= 9000; letGoWhenAway(false)")
+    page.wait_for_function("SIZES[mode()][1] < 60")
+    assert find(".task-input").input_value() == "Call Sam"
+    # Box clicked, nothing typed, mouse away: closes after 3 s. Mouse back in time: stays.
+    page.evaluate("document.querySelector('.task-input').value = ''; events.hover(true)")
+    page.wait_for_function("mode() === 'timer'")
+    find(".task-input").click()
+    page.evaluate("events.hover(false)")
+    page.wait_for_timeout(1000)
+    assert page.evaluate("mode()") == "timer"
+    page.evaluate("events.hover(true)")
+    page.wait_for_timeout(2600)
+    assert page.evaluate("mode() === 'timer' && state.typing")
+    page.evaluate("events.hover(false)")
+    page.wait_for_function("SIZES[mode()][1] < 60", timeout=4000)
     assert not errors, errors
     browser.close()
 server.shutdown()

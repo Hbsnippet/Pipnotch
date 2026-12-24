@@ -451,6 +451,8 @@ let collapseTimer = null;
 let expandTimer = null;
 listen("hover", (inside) => {
   if (inside) companion.poke(); // wakes a sleepy companion
+  mouseInside = inside;
+  letGoWhenAway(!inside);
   clearTimeout(collapseTimer);
   clearTimeout(expandTimer);
   if (inside) {
@@ -1476,6 +1478,8 @@ function renderTasks() {
 // (guard.rs set_typing); leaving the box (click elsewhere, Esc) gives it back.
 // The notch stays open while you type. Also used by Home's notepad (home.js).
 function startTyping(el) {
+  typedAt = Date.now();
+  typedDone = false;
   if (state.typing) return;
   state.typing = true;
   invoke("set_typing", { on: true }).finally(() => el.focus());
@@ -1487,6 +1491,29 @@ function stopTyping() {
   invoke("set_typing", { on: false });
   render();
 }
+// Mouse gone from the notch while a box has the keyboard: don't stay open for ever (owner's
+// bug: after adding a task the notch sat open until you clicked somewhere else).
+//  - task just added (Enter), then the mouse leaves: closes right away, like any other page
+//  - nothing typed for 3 s: closes. Half-written text gets 10 s, and it's still there next time.
+let mouseInside = false, typedAt = 0, typedDone = false, awayTimer = 0;
+function letGoWhenAway(justLeft) {
+  clearTimeout(awayTimer);
+  if (!state.typing || mouseInside) return;
+  const box = document.activeElement;
+  // (The notepad saves every key, so its text is never "half-written".)
+  const draft = !!box?.value?.trim() && !box.matches(".wn-text");
+  const wait = justLeft && typedDone ? 0 : (draft ? 10000 : 3000) - (Date.now() - typedAt);
+  awayTimer = setTimeout(() => {
+    if (!state.typing || mouseInside) return;
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    stopTyping(); // in case the box had already lost the focus
+  }, Math.max(0, wait));
+}
+document.addEventListener("input", () => {
+  typedAt = Date.now();
+  typedDone = false;
+  letGoWhenAway(false);
+}, true);
 // You clicked into another app while a box had the keyboard: end typing, so the notch
 // doesn't stay stuck open (owner's bug: it stayed open while Claude's question waited).
 window.addEventListener("blur", () => {
@@ -1506,6 +1533,9 @@ $(".task-add").addEventListener("submit", (e) => {
   tasks = tasks.slice(0, 50);
   $(".task-input").value = "";
   saveTasks();
+  typedAt = Date.now();
+  typedDone = true; // the box keeps the keyboard, so you can add the next one straight away
+  letGoWhenAway(false);
 });
 // A coding agent added to-dos with Notchy's MCP tool add_tasks (mcp.rs): newest on top,
 // with a short "Claude added 2 to-dos" pop-up.
@@ -2544,6 +2574,8 @@ replyBox.form.addEventListener("submit", async (e) => {
   const sent = tauri ? await invoke("agent_send", { key, text }) : "queued";
   if (sent === "late") { replyFlash("Too late"); return; }
   replyBox.input.value = "";
+  typedDone = true; // sent: the notch may close as soon as the mouse leaves
+  letGoWhenAway(false);
   agents.drafts[key] = "";
   invoke("agent_drafting", { key, on: false });
   if (sent === "answered") replyBox.input.blur(); // done here: let the notch close again

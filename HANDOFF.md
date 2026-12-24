@@ -1,9 +1,18 @@
 # Handoff
 
-_Last updated 2026-12-24 (branch `claude/zen-darwin-slds7y`; NOT merged)_
+_Last updated 2026-12-24 (main = 0.1.12; working branch `claude/zen-darwin-slds7y`)_
 
 
-## v0.1.11 test build (2026-12-24, NOT merged, same branch): lighter
+## v0.1.12 (2026-12-24, MERGED to main, owner asked): Store build
+- main now has everything since 0.1.7: Store MSIX, snappy pause, shorter pop-ups, bigger Convert page, lighter
+  at rest, companion switch, graphite cover, widget colours.
+- Fixed: the notch stayed open after adding a task (the box kept the keyboard). main.js `letGoWhenAway`: mouse gone
+  → closes at once after Enter / Send, after 3 s when nothing is typed, after 10 s with half-written text (kept).
+  Test: tests/home.py.
+- Next: owner uploads the UNSIGNED `.msix` from `notchy-msix` to Partner Center (store/README.md has the steps),
+  screenshots, launch video. Later: auto-update for the .exe, port 47821 clash, first-run intro.
+
+## v0.1.11 test build (2026-12-24, merged with 0.1.12): lighter
 Owner's Task Manager: 238 MB, 10 processes, 3% CPU. Measured here (whole browser, % of one core, software
 drawing, so only old vs new counts): resting 34.5 → 3.0, music pill 46 → 16, agent working 39.5 → 9, toggle off 0.6.
 - Companion moves in 10 s moments (CSS `steps()`), then sits still 15-25 s (companion.js `moment`). New setting
@@ -21,7 +30,7 @@ drawing, so only old vs new counts): resting 34.5 → 3.0, music pill 46 → 16,
   Still unknown: what the 10 processes are (ask for Task Manager with the Notchy row opened). `--claude-wake`
   (≤10 min after each Claude turn) and `--mcp-stdio` are counted there too.
 
-## v0.1.10 test build (2026-12-23, NOT merged, branch claude/zen-darwin-slds7y = store-msix + this)
+## v0.1.10 test build (2026-12-23, merged with 0.1.12, branch claude/zen-darwin-slds7y = store-msix + this)
 - Snappy play/pause: the button changes on click (main.js `togglePlay`/`playHold`), quick clicks queue,
   and the real state is re-read 1.5 s later. media.rs `check_soon` polls fast for 1.5 s after a click.
 - Convert page closed itself when opened from Shortcuts (smaller page = mouse outside). Now two rows of
