@@ -14,8 +14,9 @@ _Last updated 2026-12-24 (main = 0.1.12 "Notchy"; working branch `claude/zen-dar
   update are asked once too. Tests: `cargo test consent`, tests/welcome.py; also clicked in the real app on Linux.
 - Phone files now go to Downloads\Pipnotch.
 - Windows build of the branch: green, run 51556200466 (artifacts `pipnotch-windows`, `pipnotch-msix`).
-- GitHub repo renamed notchy → **pipnotch** (owner asked; GitHub forwards the old links). A session started for the old
-  name may need the repo picked again.
+- GitHub repo name: still `notchy`. Claude can't change it (403), the OWNER renames it to **pipnotch**: repo Settings →
+  General → Repository name (GitHub forwards old links). README, privacy policy link and Store texts already use
+  /pipnotch, so do this BEFORE merging / submitting.
 - Next: owner tests on Windows, says approve → merge to main (needed for the privacy policy link) → upload the
   UNSIGNED `.msix` + forms (store/README.md). Partner Center must have the name "Pipnotch - Dynamic Notch" reserved.
 - After that: 60 fps feature video (owner asked; real screens with sample data on the pastel wallpapers).
