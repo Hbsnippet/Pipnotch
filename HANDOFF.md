@@ -19,7 +19,9 @@ _Last updated 2026-12-24 (main = 0.1.12 "Notchy"; working branch `claude/zen-dar
   /pipnotch, so do this BEFORE merging / submitting.
 - Next: owner tests on Windows, says approve → merge to main (needed for the privacy policy link) → upload the
   UNSIGNED `.msix` + forms (store/README.md). Partner Center must have the name "Pipnotch - Dynamic Notch" reserved.
-- After that: 60 fps feature video (owner asked; real screens with sample data on the pastel wallpapers).
+- Feature video (1080p60, 53 s, no sound) and the 7 Pipnotch Store screenshots were sent to the owner in chat. Made from the
+  real src/ page with sample data, not a Windows recording; the render scripts are NOT in the repo.
+- Small thing seen: on the Phone tab all rows fade in again each time a new file arrives (list is rebuilt).
 
 ## v0.1.12 (2026-12-24, MERGED to main, owner asked): Store build
 - main now has everything since 0.1.7: Store MSIX, snappy pause, shorter pop-ups, bigger Convert page, lighter
