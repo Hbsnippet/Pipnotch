@@ -56,25 +56,20 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
         // invisible window blocking clicks on the apps below (guard.rs also re-checks).
         let _ = window.set_ignore_cursor_events(true);
         set_clickable(&window, false);
+        #[cfg(windows)]
+        let handle = crate::guard::raw_handle(&window);
 
         loop {
             thread::sleep(Duration::from_millis(30));
-            // Hidden (e.g. a full-screen game is in front): nothing to hover.
-            if !window.is_visible().unwrap_or(false) {
-                continue;
-            }
-
-            let (Ok(cursor), Ok(win_pos), Ok(scale)) = (
-                app.cursor_position(),
-                window.outer_position(),
-                window.scale_factor(),
-            ) else {
-                continue;
-            };
-
             // Cursor position relative to the window, in logical pixels.
-            let lx = (cursor.x - win_pos.x as f64) / scale;
-            let ly = (cursor.y - win_pos.y as f64) / scale;
+            // None = hidden (e.g. a full-screen game is in front): nothing to hover.
+            // Windows is asked directly: Tauri's own functions wake the main thread and wait
+            // for its answer, which was 4 round trips x 33 times a second, all day.
+            #[cfg(windows)]
+            let spot = crate::guard::cursor_in_window(handle);
+            #[cfg(not(windows))]
+            let spot = cursor_in_window(&app, &window);
+            let Some((lx, ly)) = spot else { continue };
 
             let r = *state.rect.lock().unwrap();
             let pinned = *state.pinned.lock().unwrap();
@@ -114,6 +109,17 @@ pub fn start(app: AppHandle, window: WebviewWindow, state: Arc<HoverState>) {
             }
         }
     });
+}
+
+/// Linux test builds: the same through Tauri.
+#[cfg(not(windows))]
+fn cursor_in_window(app: &AppHandle, window: &WebviewWindow) -> Option<(f64, f64)> {
+    if !window.is_visible().unwrap_or(false) {
+        return None;
+    }
+    let (cursor, pos) = (app.cursor_position().ok()?, window.outer_position().ok()?);
+    let scale = window.scale_factor().ok()?;
+    Some(((cursor.x - pos.x as f64) / scale, (cursor.y - pos.y as f64) / scale))
 }
 
 /// Is the mouse "on the notch"? On the pill, and (for the small resting pill, when it

@@ -60,11 +60,20 @@ with sync_playwright() as playwright:
     assert page.evaluate("COMPANIONS.length") == 13
     assert page.evaluate("document.querySelector('.companion-wrap').dataset.id") == "pip"
     assert page.evaluate("getComputedStyle(document.querySelector('.c-body')).animationName").startswith("c-breathe")
+    # Home widgets keep their accent colour (it was lost once: the variable's name was taken).
+    assert page.evaluate("getComputedStyle(document.querySelector('.w')).getPropertyValue('--wc')")
+    assert page.evaluate("getComputedStyle(document.querySelector('.w-stats, .w')).backgroundImage") != "none"
     page.goto(f"{base}/settings.html?theme=sorbet")
     page.get_by_text("Appearance", exact=True).first.click()
     page.click("#companions [data-id=octo]")
     assert page.evaluate("settings.companion") == "octo"
     assert page.evaluate("document.querySelector('#companions .on').dataset.id") == "octo"
+
+    # The switch for its animation is there, on by default, and saves.
+    row = page.locator("label.row", has=page.locator("[data-key=companion_motion]"))
+    assert page.evaluate("document.querySelector('[data-key=companion_motion]').checked")
+    row.click()
+    assert page.evaluate("settings.companion_motion") is False
 
     assert not outside, f"requests left the app: {outside}"
     assert not errors, errors

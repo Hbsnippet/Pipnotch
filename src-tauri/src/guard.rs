@@ -160,6 +160,24 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
     });
 }
 
+/// The window's Win32 handle as a number, so background threads can ask Windows about it
+/// directly (it stays the same as long as the window lives; 0 = none).
+#[cfg(windows)]
+pub fn raw_handle(window: &WebviewWindow) -> isize {
+    window.hwnd().map(|h| h.0 as isize).unwrap_or(0)
+}
+
+#[cfg(windows)]
+pub fn is_shown(handle: isize) -> bool {
+    win::is_shown(handle as _)
+}
+
+/// Mouse position relative to the window in logical px; None while the window is hidden.
+#[cfg(windows)]
+pub fn cursor_in_window(handle: isize) -> Option<(f64, f64)> {
+    win::cursor_in_window(handle as _)
+}
+
 /// Is the left mouse button held right now (anywhere, any app)?
 pub fn left_button_down() -> bool {
     #[cfg(windows)]
@@ -186,17 +204,36 @@ fn is_fullscreen_app_in_front(window: &WebviewWindow) -> bool {
 
 #[cfg(windows)]
 mod win {
-    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Foundation::{HWND, POINT, RECT};
+    use windows::Win32::UI::HiDpi::GetDpiForWindow;
     use windows::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsZoomed,
+        GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
+        IsWindowVisible, IsZoomed,
         SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE,
         SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, GWL_STYLE, WS_CAPTION, WS_EX_LAYERED,
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+
+    pub fn is_shown(hwnd: Raw) -> bool {
+        unsafe { IsWindowVisible(HWND(hwnd)).as_bool() }
+    }
+
+    pub fn cursor_in_window(hwnd: Raw) -> Option<(f64, f64)> {
+        let (mut p, mut r) = (POINT::default(), RECT::default());
+        unsafe {
+            if !is_shown(hwnd) {
+                return None;
+            }
+            GetCursorPos(&mut p).ok()?;
+            GetWindowRect(HWND(hwnd), &mut r).ok()?;
+            let scale = GetDpiForWindow(HWND(hwnd)).max(96) as f64 / 96.0;
+            Some(((p.x - r.left) as f64 / scale, (p.y - r.top) as f64 / scale))
+        }
+    }
 
     pub fn left_button_down() -> bool {
         // High bit set = the button is down right now.

@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
  <defs>
-  <linearGradient id="sky" x2="1" y2="1"><stop stop-color="#8ae8d7"/><stop offset=".45" stop-color="#7081e9"/><stop offset="1" stop-color="#422963"/></linearGradient>
-  <linearGradient id="lp" x2=".8" y2=".7"><stop stop-color="#42435e"/><stop offset=".48" stop-color="#0d0c17"/><stop offset=".8" stop-color="#2d2f43"/><stop offset="1" stop-color="#10111c"/></linearGradient>
+  <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#5a5c63"/><stop offset=".55" stop-color="#3a3b41"/><stop offset="1" stop-color="#26272b"/></linearGradient>
+  <linearGradient id="lp" x2="1" y2="1"><stop stop-color="#2b2c31"/><stop offset=".5" stop-color="#131417"/><stop offset="1" stop-color="#222327"/></linearGradient>
  </defs>
- <rect width="120" height="120" fill="url(#sky)"/>
- <g transform="translate(64 65)">
-  <circle r="54" fill="url(#lp)"/>
-  <g stroke="#bcb6f5" opacity=".15" fill="none"><circle r="49"/><circle r="45"/><circle r="41"/><circle r="37"/><circle r="33"/><circle r="29"/></g>
-  <circle r="21" fill="url(#sky)"/><circle r="4" fill="#15111c"/>
+ <rect width="120" height="120" fill="url(#bg)"/>
+ <g transform="translate(60 60)">
+  <circle r="44" fill="url(#lp)"/>
+  <g stroke="#fff" stroke-opacity=".07" fill="none"><circle r="38"/><circle r="31"/><circle r="24"/></g>
+  <path fill="#fff" fill-opacity=".07" d="M0 0-38-22A44 44 0 0 1-22-38ZM0 0 38 22A44 44 0 0 1 22 38Z"/>
+  <circle r="15" fill="#777a83"/><circle r="3" fill="#131417"/>
  </g>
- <path fill="#fff" d="M22 8Q23 22 35 23Q23 24 22 38Q21 24 9 23Q21 22 22 8"/>
 </svg>

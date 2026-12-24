@@ -1,6 +1,6 @@
 [package]
 name = "notchy"
-version = "0.1.10"
+version = "0.1.11"
 description = "A live notch for Windows 11"
 edition = "2021"
 
@@ -34,6 +34,9 @@ aes-gcm = "0.10"  # decrypt the Claude desktop app's saved login (claude_desktop
 
 [target.'cfg(windows)'.dependencies]
 drag = "2.2.0"
+# Same versions Tauri uses: the "use less memory" switch of WebView2 (memory.rs).
+webview2-com = "0.39"
+windows-core = "0.62"
 rusqlite = { version = "0.44", features = ["bundled"] }  # read the Claude desktop app's cookie file
 windows = { version = "0.61", features = [
   "Foundation", "ApplicationModel",
@@ -53,6 +56,7 @@ windows = { version = "0.61", features = [
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Variant",
   "Win32_Security_Cryptography",
+  "Win32_UI_HiDpi",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_WindowsAndMessaging",
 ] }

@@ -21,6 +21,7 @@ mod guard;
 mod hover;
 mod lyrics;
 mod media;
+mod memory;
 mod artwork;
 mod pdf;
 mod phone;
@@ -130,6 +131,7 @@ pub fn run() {
             codex_setup::codex_download,
             codex_login::codex_connect,
             audio_level::set_level_watch,
+            memory::set_resting,
             lyrics::lyrics_get,
         ])
         .setup(|app| {

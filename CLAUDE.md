@@ -118,6 +118,8 @@ black pill is drawn and clickable.
 - `src/companions.js` (13 inline SVGs from design/companions/) + `src/companion.js` (mood classes
   is-idle/working/done/sleepy) + `src/companion-motion.css` (breathe/blink/glance, no rotation).
   Setting `companion` (default "pip"); picker in Settings → Appearance.
+- Idle cost: endless CSS animations in the closed notch must use `steps()` (tests/playing.py checks). `memory.rs`
+  `set_resting` = WebView2 low-memory mode while closed. Setting `companion_motion` = companion animation on/off.
 - `guard.rs`: full-screen hiding, re-centering, always-on-top, Win32 window styles, `ready`.
 
 ## Build and check

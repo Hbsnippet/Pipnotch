@@ -104,6 +104,7 @@ function applyTheme(s) {
   const root = document.documentElement;
   root.dataset.theme = themeId(s.theme); // src/themes/index.js
   root.classList.toggle("snow-on", s.snow !== false);
+  companion.setMotion(s.companion_motion !== false);
   companion.show(s.companion); // Settings → Appearance → Companion (unknown id → Pip)
 }
 // Hidden window (full screen app, etc.): pause the companion's CSS animations, and render()
@@ -164,7 +165,7 @@ function sizeNotch(mode, width, height, small) {
 let lastMode = null;
 let lastRect = "";
 let lastPinned = null;
-let lastWantLevel = null;
+let lastWantLevel = "";
 let progressLoop = false, stillFrames = 0; // see startProgressLoop()
 const seek = { drag: null, hold: null }; // song bar drag, see "Drag (or click) the song bar"
 function render() {
@@ -223,9 +224,10 @@ function render() {
   // Real sound level for the waveform: only while music plays and bars are on screen.
   const wantLevel = !document.hidden && !!music()?.playing && (m === "playing" || m === "expanded" ||
     (m === "home" && (state.settings.home_widgets || DEFAULT_HOME_WIDGETS).includes("music")));
-  if (wantLevel !== lastWantLevel) {
-    lastWantLevel = wantLevel;
-    invoke("set_level_watch", { on: wantLevel });
+  const levelKey = wantLevel + "," + (m === "playing");
+  if (levelKey !== lastWantLevel) {
+    lastWantLevel = levelKey;
+    invoke("set_level_watch", { on: wantLevel, pill: m === "playing" }); // pill: 20x/s is enough
   }
   if (m !== lastMode) $(".action-note").textContent = "";
   // The agent mark beside the small pill is part of the hover zone (hover it = open its card).
@@ -239,6 +241,7 @@ function render() {
     // open just from the mouse passing near the top of the screen.
     const small = h < 60;
     sizeNotch(m, w, h, small);
+    restSoon(small);
     sendHitRect({ x: (WIN_W - w) / 2 - markW, y: small ? TOP : 0, w: w + markW, h: small ? h : h + TOP }, small);
   }
   // Only tell Rust when it actually changes (not on every tab switch).
@@ -271,6 +274,20 @@ function render() {
     const lead = state.alert.lead ? `<span class="al-lead">${escapeHtml(state.alert.lead)}</span><span class="al-sep">·</span>` : "";
     el.innerHTML = `<b>${icon}</b>${lead}<span class="al-msg">${escapeHtml(state.alert.text)}</span>`;
   }
+}
+
+// ---------- Less memory at rest (memory.rs) ----------
+// Closed for 20 s = tell Windows' browser engine to give back what it can. Opening the notch
+// switches it back to full speed at once. The page keeps running either way.
+let restTimer = 0, resting = false;
+function restSoon(small) {
+  clearTimeout(restTimer);
+  if (small && !resting) restTimer = setTimeout(() => setResting(true), 20000);
+  else if (!small && resting) setResting(false);
+}
+function setResting(on) {
+  resting = on;
+  invoke("set_resting", { on });
 }
 
 // ---------- Hover zone (hover.rs) ----------
@@ -620,8 +637,10 @@ function renderMedia() {
 }
 
 // The progress bar, waves, sound meter and lyrics move smoothly between Rust's updates.
-// This frame loop only runs while something moves: when no music plays and the waves
-// have settled, it stops after a few frames (idle CPU ~0). render() starts it again.
+// This frame loop only runs while something moves AND is on screen: when no music plays and the
+// waves have settled, or another page is open, it stops (idle CPU ~0). render() starts it again.
+// The small pill only has six 12 px bars, so there it runs ~20x a second instead of 60.
+const PILL_FRAME_MS = 45;
 function startProgressLoop() {
   stillFrames = 0;
   if (progressLoop) return;
@@ -648,8 +667,10 @@ function tickProgress(now) {
   paintProgress(now, timed ? pos / m.duration_ms : null, !!m?.playing, Date.now() - levelAt < 500 ? smooth : fakeBeat);
   // A few extra frames after the last change: paintProgress skips frames < 30 ms apart.
   if (m?.playing || amplitude) stillFrames = 0;
-  if (++stillFrames > 10) { progressLoop = false; return; }
-  requestAnimationFrame(tickProgress);
+  const pill = lastMode === "playing";
+  if (++stillFrames > 10 || !(pill || lastMode === "home" || lastMode === "expanded")) { progressLoop = false; return; }
+  if (pill) setTimeout(() => requestAnimationFrame(tickProgress), PILL_FRAME_MS);
+  else requestAnimationFrame(tickProgress);
 }
 
 let noteTimer;
@@ -692,6 +713,12 @@ function togglePlay(before) {
     try { await invoke("media_control", { action: "toggle" }); } catch { failed = true; }
     if (failed) actionNote("Playback unavailable · Check your player");
     if (!playHold) return; // the song changed meanwhile
+    if (failed && playHold.pending === 1) { // the player said no: show the old state again, at once
+      dropPlayHold();
+      state.media = { ...state.media, playing: before.playing, updated_at_ms: Date.now() };
+      render();
+      return;
+    }
     playHold.pending = Math.max(0, playHold.pending - 1);
     if (!playHold.pending) settleToggle();
   });
@@ -836,7 +863,7 @@ function swapLine(el, text, ms) {
 }
 
 // ---------- Waveform in sync with the sound ----------
-// audio_level.rs sends the speakers' loudness (~30/s) as "level". Fast up, slow down,
+// audio_level.rs sends the speakers' loudness (20-30/s) as "level". Fast up, slow down,
 // and each bar gets its own wobble so it looks like a spectrum, not 6 equal bars.
 // Without level events (browser preview, or before the first one) the CSS animation runs.
 let level = 0, smooth = 0, levelAt = 0;
@@ -852,13 +879,17 @@ const PHASE = [0, 1.7, 3.1, 0.6, 2.4, 4.2];
 const SHAPE = [0.62, 0.85, 1, 1, 0.85, 0.62];
 const LAG_MS = 45;
 const levelTrail = []; // [time, value], newest first, ~300 ms
+let drawnAt = 0;
 function drawLevel() {
   const live = Date.now() - levelAt < 500 && !!music()?.playing;
   notch.classList.toggle("live-level", live);
   if (!live) return;
   const target = Math.sqrt(level); // closer to how loud it sounds
-  smooth = target > smooth ? target * 0.75 + smooth * 0.25 : smooth * 0.84 + target * 0.16;
   const now = performance.now(), t = now / 1000;
+  // Same speed at 20 or 60 frames a second: the factors are per 1/60 s.
+  const frames = Math.min(12, (now - drawnAt) / 16.7);
+  drawnAt = now;
+  smooth = target + (smooth - target) * Math.pow(target > smooth ? 0.25 : 0.84, frames);
   levelTrail.unshift([now, smooth]);
   while (levelTrail.length > 2 && now - levelTrail[levelTrail.length - 1][0] > LAG_MS * 7) levelTrail.pop();
   barEls.forEach((b, i) => {
@@ -1988,7 +2019,7 @@ $(".ph-list").addEventListener("click", (e) => {
 });
 
 // ---------- Helpers ----------
-// Shown when the app gives no album art: a music note on dark grey.
+// Shown when the app gives no album art: a plain graphite record (grey, so it suits every theme).
 const NO_ART = "record.svg";
 function fmt(ms) {
   const s = Math.floor(ms / 1000);

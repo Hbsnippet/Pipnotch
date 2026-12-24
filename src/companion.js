@@ -6,12 +6,23 @@
 //   is-working  something runs: timer/stopwatch, a file conversion
 //   is-done     one happy hop when a timer, conversion or Claude finishes (900 ms, then back)
 //   is-sleepy   nobody touched the notch for 10 minutes
-// No JS animation loop: the browser runs the CSS animations, and pauses them while the
-// companion isn't on screen (styles.css), so idle CPU stays near zero.
+// It moves in short moments (10 s, class `moving`) and then sits still for 15-25 s: an
+// animation that never ends makes the browser redraw 60 times a second, all day. Each moment
+// starts and ends in the neutral pose, so nothing jumps. No JS animation loop, only this timer.
+// Settings → Appearance → "Companion animation" off = class `still`: never moves.
 const companion = (() => {
   const wrap = document.querySelector(".companion-wrap");
   const SLEEP_MS = 10 * 60 * 1000;
+  const MOVE_MS = 10200; // = the durations in styles.css (3 breaths of 3.4 s)
   let shown = null, working = false, done = false, doneTimer = 0, lastPoke = Date.now();
+  let motion = true, momentTimer = 0;
+
+  function moment(on) {
+    clearTimeout(momentTimer);
+    wrap.classList.toggle("moving", on);
+    momentTimer = setTimeout(() => moment(!on), on ? MOVE_MS : 15000 + Math.random() * 10000);
+  }
+  moment(true);
 
   function mood() {
     const sleepy = !working && !done && Date.now() - lastPoke > SLEEP_MS;
@@ -30,6 +41,16 @@ const companion = (() => {
       shown = id;
       wrap.innerHTML = companionSvg(id);
       wrap.dataset.id = id;
+    },
+    setMotion(on) {
+      if (on === motion) return;
+      motion = on;
+      wrap.classList.toggle("still", !on);
+      if (on) moment(true);
+      else {
+        clearTimeout(momentTimer);
+        wrap.classList.remove("moving");
+      }
     },
     setWorking(on) {
       if (on === working) return;

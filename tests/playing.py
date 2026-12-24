@@ -56,6 +56,28 @@ with sync_playwright() as playwright:
       .filter((r) => r.type === CSSRule.KEYFRAMES_RULE && r.name.startsWith('c-'))
       .every((r) => !/rotate/.test(r.cssText))""")
     assert no_turn
+    # Idle CPU: nothing may animate at 60 fps for ever. The companion plays short moments made
+    # of small steps, then sits still; the frame loop stops when no music is on screen.
+    smooth = '''() => document.getAnimations().filter((a) => a.playState === "running" && a.animationName
+      && a.effect.getTiming().iterations === Infinity
+      && a.effect.getKeyframes().some((k) => !k.easing.startsWith("steps"))).map((a) => a.animationName)'''
+    assert js("document.querySelector('.companion-wrap').classList.contains('moving')")
+    assert js(smooth) == []
+    page.wait_for_function("!progressLoop")
+    # Settings → "Companion animation" off: it sits still, also while an agent works. On: moves again.
+    moving = "document.querySelector('.companion-wrap').getAnimations({subtree: true}).length"
+    assert js(moving) > 0
+    js("events.settings({...state.settings, companion_motion: false}); companion.setWorking(true)")
+    assert js(moving) == 0
+    js("events.settings({...state.settings, companion_motion: true})")
+    assert js(moving) > 0
+    assert js(smooth) == []
+    js("companion.setWorking(false)")
+    # Less memory at rest: Rust is told when the notch rests, and at once when it opens.
+    js("setResting(true); events.hover(true)")
+    page.wait_for_function("calls.some(([c, a]) => c === 'set_resting' && a.on === false)")
+    js("events.hover(false)")
+    page.wait_for_function("mode() === 'line'")
     # Measure the resting clock once the startup fade has finished.
     page.wait_for_function("!document.documentElement.classList.contains('intro')")
     clock_x = js("document.querySelector('.compact-time').getBoundingClientRect().x")
@@ -111,6 +133,11 @@ with sync_playwright() as playwright:
     expect(find(".wm-bar.timed")).to_have_count(0)
     js("events.media({...song, track_id:'2',title:'No lyrics'});events.hover(false)")
     expect(current).to_have_text("No lyrics")
+    # The small music pill: fewer level updates asked, and no endless 60 fps animation.
+    assert js("calls.filter(([c]) => c === 'set_level_watch').at(-1)[1]") == {"on": True, "pill": True}
+    js("events.level(.5)")
+    page.wait_for_function("notch.classList.contains('live-level')")
+    assert [a for a in js(smooth) if a != "marquee"] == []
     js("events.media({...song,playing:false})")
     expect(find(".companion-wrap")).to_be_visible()
     assert not errors, errors

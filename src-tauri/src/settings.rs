@@ -49,6 +49,8 @@ pub struct Settings {
     pub snow: bool,
     /// Little Companion at rest (src/companions.js ids, e.g. "pip", "octo"). Unknown → Pip.
     pub companion: String,
+    /// The companion breathes / blinks / hops. Off = it sits still (class `still`).
+    pub companion_motion: bool,
     /// Global keyboard shortcuts: action → keys (hotkeys.rs). Empty keys = off.
     pub shortcuts: BTreeMap<String, String>,
     /// Tabs the user turned off (ids like "phone", "usage"). Home can't be hidden.
@@ -91,6 +93,7 @@ impl Default for Settings {
             theme: "sorbet".into(),
             snow: true,
             companion: "pip".into(),
+            companion_motion: true,
             shortcuts: crate::hotkeys::defaults(),
             agent_reply_wait: 0,
             agent_hooks_off: Vec::new(),

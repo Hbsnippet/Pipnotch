@@ -1,7 +1,25 @@
 # Handoff
 
-_Last updated 2026-12-22 (branch `claude/store-msix`, based on main; NOT merged)_
+_Last updated 2026-12-24 (branch `claude/zen-darwin-slds7y`; NOT merged)_
 
+
+## v0.1.11 test build (2026-12-24, NOT merged, same branch): lighter
+Owner's Task Manager: 238 MB, 10 processes, 3% CPU. Measured here (whole browser, % of one core, software
+drawing, so only old vs new counts): resting 34.5 → 3.0, music pill 46 → 16, agent working 39.5 → 9, toggle off 0.6.
+- Companion moves in 10 s moments (CSS `steps()`), then sits still 15-25 s (companion.js `moment`). New setting
+  `companion_motion` (Appearance → Companion animation); off = class `still`.
+- Music pill: bars ~20x/s (`PILL_FRAME_MS`, `set_level_watch {on, pill}`), the frame loop stops on pages without music.
+- hover.rs / audio_level.rs ask Win32 directly (guard.rs `cursor_in_window`, `is_shown`) instead of 4 main-thread
+  round trips every 30 ms.
+- memory.rs `set_resting`: WebView2 memory target Low after 20 s closed, Normal on open (Microsoft's own API).
+- RAM of the live agents part (Linux, stress: 12 sessions, 2880 updates): Rust +2.5 MB, page data +0.4 MB, engine cache
+  up to +50 MB then flat (no leak). Usage tab reading 61 MB of logs: +0.4 MB, 0.45 s (debug build).
+- No-cover picture (`src/record.svg`): plain graphite record, no sparkle (owner: looked AI-made).
+- Fixed: Home widget colours were lost (empty battery at 49%, Focus button, today, ticked tasks, Frost/Champagne
+  cards): `--w` is a registered length (notch width). Widgets now use `--wc`.
+- UNVERIFIED on Windows: how many MB `set_resting` saves, and that opening after a long rest feels instant.
+  Still unknown: what the 10 processes are (ask for Task Manager with the Notchy row opened). `--claude-wake`
+  (≤10 min after each Claude turn) and `--mcp-stdio` are counted there too.
 
 ## v0.1.10 test build (2026-12-23, NOT merged, branch claude/zen-darwin-slds7y = store-msix + this)
 - Snappy play/pause: the button changes on click (main.js `togglePlay`/`playHold`), quick clicks queue,

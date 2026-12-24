@@ -127,15 +127,19 @@ body { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.26)); }
 /* Freeze the companion during fade-out and while hidden. */
 #notch:not(.idle):not(.line) .companion-wrap *,
 html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
-/* Extra small moves at rest (no rotation): slow side drift (wander), a tiny hop every
-   ~13 s (peek), a double blink and a glance up. `translate` adds to the pack's transforms. */
-#notch .companion-wrap svg.companion { animation: c-wander 17s ease-in-out infinite; }
-#notch .companion-wrap.is-idle .companion .c-body {
-  animation: c-breathe 3.4s ease-in-out infinite, c-peek 13s ease-in-out 4s infinite;
-}
-#notch .companion-wrap.is-idle .companion .c-eyes {
-  animation: c-blink2 7.4s infinite, c-look2 11s ease-in-out infinite;
-}
+/* Moves at rest (no rotation): breathing, slow side drift (wander), a tiny hop (peek), a double
+   blink and glances. `translate` adds to the pack's transforms. They play for 10.2 s at a time
+   (class `moving`, companion.js), then it sits still, and they go in small steps instead of
+   60 frames a second. The moves are 1-2 px, so it looks the same, but idle CPU stays ~0. */
+#notch .companion-wrap :is(svg.companion, .c-body, .c-eyes) { animation: none; }
+#notch .companion-wrap.is-idle.moving svg.companion { animation: c-wander 10.2s steps(6); }
+#notch .companion-wrap.is-idle.moving .c-body { animation: c-breathe 3.4s steps(6) 3, c-peek 10.2s steps(5); }
+#notch .companion-wrap.is-idle.moving .c-eyes { animation: c-blink2 10.2s steps(3), c-look2 10.2s steps(4); }
+#notch .companion-wrap.is-sleepy.moving .c-body { animation: c-breathe 5.1s steps(6) 2; }
+#notch .companion-wrap.is-working .c-body { animation: c-bob 0.9s steps(4) infinite; }
+#notch .companion-wrap.is-done .c-body { animation: c-hop 0.9s cubic-bezier(.3,1.6,.5,1); }
+/* Settings → "Companion animation" off. */
+#notch .companion-wrap.still :is(svg.companion, .c-body, .c-eyes) { animation: none; }
 @keyframes c-wander {
   0%, 100% { translate: 0 0; }
   22% { translate: -1.6px 0; }
@@ -236,7 +240,7 @@ html.page-hidden .companion-wrap * { animation-play-state: paused !important; }
 /* Paused: bars settle into small dots. */
 #notch:not(.is-playing) .compact[data-mode="playing"] .bars i { transform: scaleY(0.2); opacity: 0.6; }
 /* Album art: a tiny "beat" while the song plays. */
-#notch.is-playing .compact[data-mode="playing"] .mini-art { animation: beat 1.8s ease-in-out infinite; }
+#notch.is-playing .compact[data-mode="playing"] .mini-art { animation: beat 1.8s steps(6) infinite; } /* steps = few redraws */
 @keyframes beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
 .compact[data-mode="alert"] .alert-text { display: block; }
 .alert-text b { color: var(--a1); margin-right: 6px; }
@@ -513,7 +517,9 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 }
 .agent-pill.show { opacity: 1; translate: 0 0; scale: 1; pointer-events: auto; cursor: pointer; }
 .agent-pill .ag-buddy { width: 14px; height: 14px; }
-.agent-pill .ag-dot { --st: var(--a1); animation: ph-pulse 1.6s ease-in-out infinite; }
+/* This one can stay up for hours while an agent works: few steps, and the eyes don't blink. */
+.agent-pill .ag-dot { --st: var(--a1); animation: ph-pulse 1.6s steps(3) infinite; }
+.agent-pill .eye { animation: none; }
 .agent-pill .ag-ask { width: 12px; height: 12px; font-size: 8px; }
 
 /* ---------- Expanded: Timer tab ---------- */
@@ -875,6 +881,8 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
   content: ""; position: absolute; top: 2px; right: 5px; width: 5px; height: 5px;
   border-radius: 50%; background: var(--a1); animation: ph-pulse 1.6s ease-in-out infinite;
 }
+/* The tabs aren't visible in the small pills: don't animate the dot there. */
+#notch:is(.idle, .line, .playing, .alert, .counting, .charge) .tabs button::before { animation: none; }
 .us-foot { font-size: 9.5px; color: var(--t3); text-align: center; margin-top: auto;
   display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 18px; }
 /* Setup screen ("See your real limits"): one row per account + Connect button. */
@@ -1022,8 +1030,9 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
   padding: 9px 11px 12px; display: flex; flex-direction: column;
   background: linear-gradient(165deg, var(--c1), var(--c2));
   box-shadow: var(--edge);
-  /* Every card is the same calm surface with a faint wash of its own accent shade (--w). */
-  --w: var(--a1); --c1: color-mix(in srgb, var(--w) 11%, var(--s2)); --c2: var(--s1);
+  /* Every card is the same calm surface with a faint wash of its own accent shade (--wc;
+     not --w: that's the notch's width, a registered LENGTH, so a colour in it is thrown away). */
+  --wc: var(--a1); --c1: color-mix(in srgb, var(--wc) 11%, var(--s2)); --c2: var(--s1);
   animation: w-in 0.32s var(--soft) both;
 }
 .w:nth-child(2) { animation-delay: 0.04s; }
@@ -1034,8 +1043,8 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .w small, .w .dim { color: var(--t2); }
 
 /* Each widget = one shade of the theme accent (a1/a2/a3), never its own rainbow colour. */
-.w-notes, .w-clock { --w: var(--a2); }
-.w-focus, .w-calendar { --w: var(--a3); }
+.w-notes, .w-clock { --wc: var(--a2); }
+.w-focus, .w-calendar { --wc: var(--a3); }
 
 /* Music (wide): a faint glow of the album colour from the top-left corner */
 .w-music { flex-direction: row; align-items: center; gap: 12px; padding: 12px;
@@ -1080,7 +1089,7 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
   border-radius: 7px; padding: 2px; }
 .wb-cell::after { content: ""; position: absolute; right: -6px; top: 6px; width: 3px; height: 8px;
   border-radius: 0 2px 2px 0; background: var(--fg); }
-.wb-level { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--w); transition: width 0.8s var(--soft); }
+.wb-level { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--wc); transition: width 0.8s var(--soft); }
 .wb-bolt { position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; fill: var(--a-ink);
   stroke: var(--t1); stroke-width: 1.5; display: none; }
 .w-battery.plugged .wb-bolt { display: block; }
@@ -1095,8 +1104,8 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 #notch.home .w-battery.charging .wb-level::after { animation: charge-sweep 2.6s ease-in-out infinite; }
 .wb-pct { font-size: 26px; font-weight: 700; margin-top: 8px; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
 .wb-state { font-size: 10.5px; color: color-mix(in srgb, var(--fg) 80%, transparent); }
-.w-battery.low { --w: var(--danger); }
-.w-battery.none { --w: var(--t3); }
+.w-battery.low { --wc: var(--danger); }
+.w-battery.none { --wc: var(--t3); }
 
 /* Notepad */
 .wn-text { flex: 1; min-height: 0; margin-top: 4px; resize: none; border: 0; outline: 0;
@@ -1114,7 +1123,7 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .wt-item { display: flex; align-items: center; gap: 6px; font-size: 11px; transition: opacity 0.3s; }
 .wt-item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wt-item .task-check { border-color: color-mix(in srgb, var(--fg) 70%, transparent); }
-.wt-item.done .task-check { background: var(--w); border-color: var(--w); }
+.wt-item.done .task-check { background: var(--wc); border-color: var(--wc); }
 .wt-item.done .task-check svg { opacity: 1; }
 .wt-item.done { opacity: 0.5; text-decoration: line-through; }
 .wt-empty { font-size: 11px; color: color-mix(in srgb, var(--fg) 85%, transparent); margin-top: 4px; line-height: 1.35; }
@@ -1129,7 +1138,7 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 .wf-btns button { border: 0; cursor: pointer; border-radius: 999px; height: 26px;
   transition: transform 0.15s var(--soft), background 0.15s; }
 .wf-btns button:active { transform: scale(0.93); }
-.wf-go { flex: 1; background: var(--w); color: var(--a-ink); font-weight: 600; font-size: 11.5px; font-family: inherit; }
+.wf-go { flex: 1; background: var(--wc); color: var(--a-ink); font-weight: 600; font-size: 11.5px; font-family: inherit; }
 .wf-reset { width: 26px; background: color-mix(in srgb, var(--fg) 20%, transparent); display: grid; place-items: center; color: var(--t1); }
 .wf-reset svg { width: 13px; height: 13px; fill: currentColor; }
 
@@ -1138,7 +1147,7 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
   font-size: 8.5px; text-align: center; font-variant-numeric: tabular-nums; }
 .wc-grid b { font-weight: 600; color: color-mix(in srgb, var(--fg) 60%, transparent); }
 .wc-grid span { line-height: 13px; border-radius: 50%; }
-.wc-grid .today { background: var(--w); color: var(--a-ink); font-weight: 700; }
+.wc-grid .today { background: var(--wc); color: var(--a-ink); font-weight: 700; }
 
 /* Clock */
 .wk-time small { font-size: 13px; font-weight: 600; letter-spacing: 0; margin-left: 3px; }
@@ -1201,7 +1210,7 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 
 /* ---------- Synced lyrics + live waveform ---------- */
 /* Real sound level drives the bars (main.js drawLevel): switch the fake CSS wave off. */
-#notch.live-level .bars i { animation: none !important; transition: transform 0.05s linear; }
+#notch.live-level .bars i { animation: none !important; transition: none; } /* drawLevel moves them ~20x/s */
 .lyrics { display: none; margin-top: 5px; text-align: center; }
 #notch.has-lyrics .lyrics { display: block; }
 .ly-next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; color: var(--t3); margin-top: 2px; }
@@ -1326,11 +1335,6 @@ body:has(#notch.dragging) { filter: drop-shadow(0 0 1px var(--a1)) drop-shadow(0
 }
 @keyframes snow-fall { to { transform: translateY(240px); } }
 @keyframes snow-fall-b { to { transform: translateY(270px); } }
-
-/* No cover art: the built-in record picture is drawn in grey + a whisper of the theme
-   accent, so its purple gradient doesn't fight Champagne or Sorbet. Real covers untouched. */
-img[src="record.svg"] { filter: grayscale(1) brightness(1.05) drop-shadow(0 0 0 transparent); }
-img[src="record.svg"].art, .wm-art[src="record.svg"] { background: var(--a-soft); }
 
 /* ---------- Charging ----------
    Colours only from the theme accent family (--a1/--a2) + --fg/--bg, so every theme gets
