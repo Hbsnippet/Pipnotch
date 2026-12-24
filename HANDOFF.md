@@ -9,6 +9,8 @@ _Last updated 2026-12-24 (main = 0.1.12; working branch `claude/zen-darwin-slds7
 - Fixed: the notch stayed open after adding a task (the box kept the keyboard). main.js `letGoWhenAway`: mouse gone
   → closes at once after Enter / Send, after 3 s when nothing is typed, after 10 s with half-written text (kept).
   Test: tests/home.py.
+- Owner is filling in Partner Center (2026-12-24): answers in store/README.md. DON'T upload the package before
+  the open point at the top of store/README.md (first-start consent for agents + sign-ins) is settled.
 - Next: owner uploads the UNSIGNED `.msix` from `notchy-msix` to Partner Center (store/README.md has the steps),
   screenshots, launch video. Later: auto-update for the .exe, port 47821 clash, first-run intro.
 

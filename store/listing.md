@@ -51,10 +51,6 @@ notch, dynamic notch, media controls, clipboard, pdf tools, timer, ai agents
 ## Category
 Productivity (sub: none)   ·   Price: Free
 
-## Screenshots to take (1920×1080 or 1366×768, on a plain wallpaper)
-1. Notch open on the Media tab with a song playing.
-2. Convert tab with a few PDFs staged.
-3. Phone tab with the QR code.
-4. Agents tab with a card waiting for Allow/Deny.
-5. Timer running (collapsed pill).
-Crop out other apps' icons/logos where you can.
+## Screenshots
+Made 2026-12-24: 7 PNGs, 3840×2160 (real UI with sample data on the pastel wallpapers), sent to the
+owner in chat. Store rules: PNG, at least 1366×768, 1 needed, 4+ recommended, up to 10.

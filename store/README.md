@@ -19,13 +19,26 @@ Files here:
 
 What is different when Notchy runs from the package: `src-tauri/src/msix.rs` (top comment).
 
+## BEFORE the first submission (open, found 2026-12-24)
+The app does these at the FIRST START without asking, but the privacy policy says "when you turn
+this on" / "and connect them":
+- adds Notchy's hooks to Claude Code / Codex / Antigravity settings (`agent_setup::at_startup`;
+  Claude's file is even made when Claude isn't installed);
+- reads the saved Claude / Codex sign-in and asks their servers for the limits
+  (`claude_login::at_startup`; also the Claude desktop app's cookie).
+Proposed to the owner: a first-start card "Connect your AI agents?" (Connect / Not now), nothing
+touched before a yes, then 0.1.13. If the owner says no: correct the policy + capability text instead.
+
 ## Submitting in Partner Center (first time)
 1. Apps and games → **Notchy - Dynamic Notch** → Start your submission.
 2. **Pricing and availability**: Free; markets: all (or pick); visibility: Public.
-3. **Properties**: Category Productivity. Privacy policy URL: put `privacy-policy.md` somewhere
-   public (e.g. a GitHub Pages page or a public gist) and paste its link. Support contact: an
-   email or web page you own.
-4. **Age ratings**: fill the questionnaire (no user content sharing, no ads, no purchases).
+3. **Properties**: Category Productivity. "Accesses, collects or transmits personal information?"
+   → **Yes** (song titles go to the lyrics service, saved AI sign-ins are used for the limits).
+   Privacy policy URL: https://github.com/Hbsnippet/notchy/blob/main/store/privacy-policy.md
+   Website: https://github.com/Hbsnippet/notchy · Support: https://github.com/Hbsnippet/notchy/issues
+   (so no private email is shown). Leave the product declarations as they are.
+4. **Age ratings**: app type = utility / productivity; no violence, no chat or content sharing
+   between users, no location sharing, no purchases, no web browser.
 5. **Packages**: upload `Notchy_<ver>_x64.msix` from the `notchy-msix` artifact (unzip first).
    Partner Center checks it; the Identity must match exactly (it does).
 6. **Store listings** → English: paste from `listing.md`; add 1–5 screenshots.
