@@ -1,8 +1,8 @@
 # Handoff
 
-_Last updated 2026-12-24 (main = 0.1.12 "Notchy"; working branch `claude/zen-darwin-slds7y` = 0.1.13 "Pipnotch")_
+_Last updated 2026-12-24 (main = 0.1.13 "Pipnotch", approved by the owner and merged)_
 
-## v0.1.13 (2026-12-24, on the branch, NOT merged): new name Pipnotch + ask before connecting
+## v0.1.13 (2026-12-24, merged to main): new name Pipnotch + ask before connecting
 - Owner chose **Pipnotch** (a free Mac app is already called Notchy). Renamed everywhere people see it, in the
   repo files, CI artifacts (`pipnotch-windows`, `pipnotch-msix`) and Store texts. Hidden ids keep `notchy`
   (CLAUDE.md "The name"). Older parts of this file still say Notchy.
@@ -14,10 +14,9 @@ _Last updated 2026-12-24 (main = 0.1.12 "Notchy"; working branch `claude/zen-dar
   update are asked once too. Tests: `cargo test consent`, tests/welcome.py; also clicked in the real app on Linux.
 - Phone files now go to Downloads\Pipnotch.
 - Windows build of the branch: green, run 51556200466 (artifacts `pipnotch-windows`, `pipnotch-msix`).
-- GitHub repo name: still `notchy`. Claude can't change it (403), the OWNER renames it to **pipnotch**: repo Settings →
-  General → Repository name (GitHub forwards old links). README, privacy policy link and Store texts already use
-  /pipnotch, so do this BEFORE merging / submitting.
-- Next: owner tests on Windows, says approve → merge to main (needed for the privacy policy link) → upload the
+- GitHub repo renamed by the owner: **Hbsnippet/Pipnotch** (old links forward).
+- About text now says Windows 10 and 11.
+- Next: owner uploads to the Store, from the newest green `Build Windows` run on main: the
   UNSIGNED `.msix` + forms (store/README.md). Partner Center must have the name "Pipnotch - Dynamic Notch" reserved.
 - Feature video (1080p60, 53 s, no sound) and the 7 Pipnotch Store screenshots were sent to the owner in chat. Made from the
   real src/ page with sample data, not a Windows recording; the render scripts are NOT in the repo.
