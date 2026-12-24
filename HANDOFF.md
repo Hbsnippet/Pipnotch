@@ -13,6 +13,9 @@ _Last updated 2026-12-24 (main = 0.1.12 "Notchy"; working branch `claude/zen-dar
   no agent file changed, no saved sign-in used. Not now = also removes what an older version added. People who
   update are asked once too. Tests: `cargo test consent`, tests/welcome.py; also clicked in the real app on Linux.
 - Phone files now go to Downloads\Pipnotch.
+- Windows build of the branch: green, run 51556200466 (artifacts `pipnotch-windows`, `pipnotch-msix`).
+- GitHub repo renamed notchy → **pipnotch** (owner asked; GitHub forwards the old links). A session started for the old
+  name may need the repo picked again.
 - Next: owner tests on Windows, says approve → merge to main (needed for the privacy policy link) → upload the
   UNSIGNED `.msix` + forms (store/README.md). Partner Center must have the name "Pipnotch - Dynamic Notch" reserved.
 - After that: 60 fps feature video (owner asked; real screens with sample data on the pastel wallpapers).
