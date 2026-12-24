@@ -16,6 +16,9 @@ _Last updated 2026-12-24 (main = 0.1.13 "Pipnotch", approved by the owner and me
 - Windows build of the branch: green, run 51556200466 (artifacts `pipnotch-windows`, `pipnotch-msix`).
 - GitHub repo renamed by the owner: **Hbsnippet/Pipnotch** (old links forward).
 - About text now says Windows 10 and 11.
+- Final build of main: green, run 51579813534. Store file = `Pipnotch_0.1.13.0_x64.msix` in artifact `pipnotch-msix`.
+- Partner Center: owner reserved "Pipnotch - Dynamic Notch" (2026-12-24) and is filling in the first submission.
+- TODO owner: GitHub release v0.1.13 (newest public release is still v0.1.7 "Notchy"), repo description text.
 - Next: owner uploads to the Store, from the newest green `Build Windows` run on main: the
   UNSIGNED `.msix` + forms (store/README.md). Partner Center must have the name "Pipnotch - Dynamic Notch" reserved.
 - Feature video (1080p60, 53 s, no sound) and the 7 Pipnotch Store screenshots were sent to the owner in chat. Made from the
