@@ -6,7 +6,7 @@ const qr = fs.readFileSync(A + '/qr.svg', 'utf8').replace(/<\?xml.*?\?>/, '').re
 const L = [['home', 'home', 'sorbet'], ['home-frost', 'home', 'frost'], ['home-champagne', 'home', 'champagne'], ['pill-lyric', 'pill-lyrics', 'sorbet'], ['music', 'lyrics', 'sorbet'],
   ['pill-claude', 'agents-pill-claude', 'sorbet'], ['pill-codex', 'agents-pill-codex', 'sorbet'], ['approval', 'approval', 'sorbet'], ['agents', 'agents', 'sorbet'], ['phone', 'phone', 'sorbet'],
   ['clip', 'clip', 'sorbet'], ['tools', 'tools', 'sorbet'], ['tools-done', 'tools-done', 'sorbet'], ['tools-staged', 'tools-staged-images', 'sorbet'], ['timer', 'timer', 'sorbet'], ['counting', 'counting', 'sorbet'],
-  ['usage', 'usage', 'sorbet'], ['quick', 'quick', 'sorbet'], ['charge', 'charge', 'sorbet'],
+  ['usage', 'usage', 'sorbet'], ['quick', 'quick', 'sorbet'], ['charge', 'charge', 'sorbet'], ['pill-hero', 'idle', 'sorbet'],
   ...['pip', 'duckling', 'octo', 'sprout', 'puff', 'stack', 'acorn'].map((c) => ['pill-' + c, 'idle', 'sorbet', c])];
 (async () => {
   const b = await chromium.launch({ args: ['--allow-file-access-from-files'] }); const want = process.argv.slice(2);
@@ -15,7 +15,7 @@ const L = [['home', 'home', 'sorbet'], ['home-frost', 'home', 'frost'], ['home-c
     await p.evaluate(() => { for (const n of ['Lecture notes week 4.pdf', 'IMG_2041.jpg']) done(addRow(n, ''), true, ''); const r = addRow('IMG_2042.jpg', '64%'); r.querySelector('.bar i').style.width = '64%'; });
     await p.waitForTimeout(200); await p.screenshot({ path: O + '/phone-page.png' }); await p.close(); }
   await Promise.all(L.filter((l) => !want.length || want.includes(l[0])).map(async ([name, demo, theme, comp]) => {
-    const p = await b.newPage({ viewport: { width: 560, height: 420 }, deviceScaleFactor: 6, locale: 'en-US' });
+    const p = await b.newPage({ viewport: { width: 560, height: 420 }, deviceScaleFactor: name === 'pill-hero' ? 12 : 6, locale: 'en-US' });
     await p.clock.setFixedTime(new Date('2026-12-24T10:42:00'));
     await p.goto(`file://${SRC}/index.html?demo=${demo}&theme=${theme}&snow=0&companion=${comp || 'pip'}`); await p.waitForTimeout(500);
     await p.addStyleTag({ content: 'html,body{background:transparent!important}#notch{box-shadow:none!important;filter:none!important}body{filter:none!important}' });

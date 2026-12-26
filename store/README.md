@@ -48,6 +48,7 @@ agents?" is answered with Connect. The privacy policy says so: keep code and pol
 6. **Store listings** → English: paste from `listing.md`. Pictures come from `store/media/` (`./render.sh pictures`, `./render.sh trailer`
    → `store/out/media/out/`): Screenshots → Desktop = `pipnotch-1` … `pipnotch-9`; Trailers = `pipnotch-trailer.mp4` +
    `pipnotch-trailer-thumbnail.png`, title "Meet Pipnotch"; 16:9 Super hero art = `pipnotch-banner-16x9.png`.
+   Store logos: 9:16 = `pipnotch-poster-9x16.png`, 1:1 = `pipnotch-box-1x1.png`; Store display images = `pipnotch-tile-300/150/71.png`.
 7. **Submission options** → "Restricted capabilities": paste `capability-justification.md`
    (runFullTrust + unvirtualizedResources). "Notes for certification": paste `certification-notes.md`.
 8. Submit. Certification usually takes 1–3 days.

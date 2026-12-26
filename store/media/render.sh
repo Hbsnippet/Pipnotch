@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Makes every Store picture and the trailer into store/out/media (not in git). Needs node + playwright, python3 + numpy + pillow, ffmpeg.
-#   ./render.sh pictures      9 screenshots, the trailer thumbnail and the 16:9 banner (4K)
+#   ./render.sh pictures      9 screenshots (4K), trailer thumbnail, 16:9 banner, 9:16 poster, 1:1 box art, tile icons
 #   ./render.sh trailer       the 52 s trailer, 1920x1080, 60 fps, with music (about 5 minutes on 4 cores)
 #   DRAFT=1 ./render.sh trailer   a small, quick version to look at
 set -e; cd "$(dirname "$0")"; O=../out/media; mkdir -p $O/cut $O/out
-if [ "$1" = pictures ]; then node cut.js; python3 trim.py > $O/sizes.json; node slides.js
-  # The Store wants the trailer thumbnail at exactly 1920x1080.
-  python3 -c "from PIL import Image; p='$O/out/pipnotch-trailer-thumbnail.png'; Image.open(p).convert('RGB').resize((1920, 1080), Image.LANCZOS).save(p)"; exit; fi
+if [ "$1" = pictures ]; then node cut.js; python3 trim.py > $O/sizes.json; node slides.js; node art.js
+  # Store display images: the app icon in the three sizes Partner Center asks for.
+  python3 -c "from PIL import Image; i=Image.open('../../src-tauri/icons/icon.png').convert('RGBA'); [i.resize((s, s), Image.LANCZOS).save(f'$O/out/pipnotch-tile-{s}.png') for s in (300, 150, 71)]"; exit; fi
 if [ "$1" != join ]; then # "join" = only put the finished scenes and the music together again
 [ -n "$DRAFT" ] && export SCALE=.5 STEP=15 || true
 node trailer.js agents end & node trailer.js home timer buddies & node trailer.js music phone & node trailer.js convert looks clip & wait

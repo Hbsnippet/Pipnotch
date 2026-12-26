@@ -9,5 +9,5 @@ for f in sorted(glob.glob('cut/*.png')):
     ys,xs=np.where(a>200)
     if len(xs)==0: print('EMPTY',f); continue
     im=im.crop((xs.min(),ys.min(),xs.max()+1,ys.max()+1)); im.save('cut/t_'+f.split('/')[-1]) if '/t_' not in f else None
-    sz[f.split('/')[-1][:-4]]=[im.width/6,im.height/6]
+    k=12 if 'pill-hero' in f else 6; sz[f.split('/')[-1][:-4]]=[im.width/k,im.height/k]
 print(json.dumps(sz))
