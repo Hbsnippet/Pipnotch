@@ -34,14 +34,23 @@ agents?" is answered with Connect. The privacy policy says so: keep code and pol
    → **Yes** (song titles go to the lyrics service, saved AI sign-ins are used for the limits).
    Privacy policy URL: https://github.com/Hbsnippet/pipnotch/blob/main/store/privacy-policy.md
    Website: https://github.com/Hbsnippet/pipnotch · Support: https://github.com/Hbsnippet/pipnotch/issues
-   (so no private email is shown). Leave the product declarations as they are.
-4. **Age ratings**: app type = utility / productivity; no violence, no chat or content sharing
-   between users, no location sharing, no purchases, no web browser.
+   (so no private email is shown). Product declarations: untick the
+   OneDrive backup box (the app's folder can hold an encrypted saved sign-in, and the policy says data stays on the PC);
+   leave the rest as it is. "Generative AI": not ticked, the app has no AI model and only shows what the user's own
+   tools say (the certification notes say so openly). Display mode + System requirements: leave empty.
+4. **Age ratings**: app type = "All Other App Types" (utilities and tools). Nothing in the package itself; no chat or
+   content sharing between users, no location sharing, no purchases, no rewards/crypto, no web browser.
+   Content that isn't in the download: **Yes** (song lyrics from lrclib.net, on by default, NOT filtered), and it can
+   include violence, sexual references, strong language and drug references: **Yes** to each. If lyrics ever get a
+   filter or go off/away, redo the questionnaire.
 5. **Packages**: upload `Pipnotch_<ver>_x64.msix` from the `pipnotch-msix` artifact (unzip first).
    Partner Center checks it; the Identity must match exactly (it does).
-6. **Store listings** → English: paste from `listing.md`; add the 7 screenshots.
+6. **Store listings** → English: paste from `listing.md`. Pictures come from `store/media/` (`./render.sh pictures`, `./render.sh trailer`
+   → `store/out/media/out/`): Screenshots → Desktop = `pipnotch-1` … `pipnotch-9`; Trailers = `pipnotch-trailer.mp4` +
+   `pipnotch-trailer-thumbnail.png`, title "Meet Pipnotch"; 16:9 Super hero art = `pipnotch-banner-16x9.png`.
+   Store logos: 9:16 = `pipnotch-poster-9x16.png`, 1:1 = `pipnotch-box-1x1.png`; Store display images = `pipnotch-tile-300/150/71.png`.
 7. **Submission options** → "Restricted capabilities": paste `capability-justification.md`
-   (runFullTrust + unvirtualizedResources). "Notes for certification": paste `certification-notes.md`.
+   (runFullTrust + unvirtualizedResources). "Notes for certification": the "Additional Testing Information" link, paste `certification-notes.md`.
 8. Submit. Certification usually takes 1–3 days.
 Next versions: bump the version in `tauri.conf.json` (+ Cargo.toml), push to main, upload the
 new `.msix` in a new submission. The Store version must always go up.

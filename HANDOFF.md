@@ -16,10 +16,21 @@ _Last updated 2026-12-24 (main = 0.1.13 "Pipnotch", approved by the owner and me
 - Windows build of the branch: green, run 51556200466 (artifacts `pipnotch-windows`, `pipnotch-msix`).
 - GitHub repo renamed by the owner: **Hbsnippet/Pipnotch** (old links forward).
 - About text now says Windows 10 and 11.
+- Final build of main: green, run 51579813534. Store file = `Pipnotch_0.1.13.0_x64.msix` in artifact `pipnotch-msix`.
+- Partner Center: owner reserved "Pipnotch - Dynamic Notch" (2026-12-24) and is filling in the first submission.
+- 2026-12-26: package accepted (Validated). All 6 sections Complete (Store listings with
+  the new pictures + trailer, Submission options). **SUBMITTED 2026-12-26**, status
+  "In certification" (publishes by itself when it passes; result comes by email, up to 3 business days). Not confirmed:
+  whether the owner tested the 0.1.13 msix on their PC. If rejected: read the report, fix, new submission. While waiting:
+  don't press "Cancel certification"; next = GitHub release v0.1.13, repo description, X post once the Store page is live.
+- 2026-12-26: owner didn't like the first pictures/trailer → NEW set in `store/media/` (scripts + sample art, in git):
+  9 screenshots (4K), trailer (52 s, 1080p60, own music made by `music.py`), thumbnail, 16:9 banner. Look: flat pastel per
+  feature, the icon's wave, our companions, big Inter headline, real app cutouts. `./render.sh pictures|trailer` → `store/out/media/out/`.
+  Thumbnail, banner, 9:16 poster, 1:1 box art = `art.js` (the app icon's sunset hills + companions on the notch); tile icons too.
+  These replace everything sent before (all sent in chat 2026-12-26). The music was only checked by its levels here, not by ear.
+- TODO owner: GitHub release v0.1.13 (newest public release is still v0.1.7 "Notchy"), repo description text.
 - Next: owner uploads to the Store, from the newest green `Build Windows` run on main: the
   UNSIGNED `.msix` + forms (store/README.md). Partner Center must have the name "Pipnotch - Dynamic Notch" reserved.
-- Feature video (1080p60, 53 s, no sound) and the 7 Pipnotch Store screenshots were sent to the owner in chat. Made from the
-  real src/ page with sample data, not a Windows recording; the render scripts are NOT in the repo.
 - Small thing seen: on the Phone tab all rows fade in again each time a new file arrives (list is rebuilt).
 
 ## v0.1.12 (2026-12-24, MERGED to main, owner asked): Store build
