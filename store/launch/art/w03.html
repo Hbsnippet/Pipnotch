@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>.win{--bg:linear-gradient(180deg,#ffb21c 0%,#ff8a12 55%,#f4600c 100%);--fg:#3a1200;--mk:#fff2c2;--edge:rgba(120,40,0,.25)}
+.sun{left:50%;top:44px;width:620px;height:620px;margin-left:-310px;border-radius:50%;background:radial-gradient(circle at 50% 22%,#fff6cf 0%,#ffe07a 34%,#ffc233 62%,#ffab1f 100%);box-shadow:0 0 110px #ffe58a}
+.big{left:0;right:0;top:78px;text-align:center;font-size:212px;line-height:1;font-weight:700;letter-spacing:-.065em}
+.bt{height:46px;border-radius:23px;padding:0 24px;font-size:17px;font-weight:600;gap:9px}
+</style><div class="win" data-app="Sundial"><div class="body" style="overflow:hidden"><div class="abs sun"></div>
+<svg class="abs" style="left:0;top:0" width="720" height="416" id="tk"></svg>
+<div class="abs" style="left:0;right:0;top:58px;text-align:center;font-size:21px;font-weight:600">Write the pitch deck</div>
+<div class="abs big tn">18:32</div>
+<div class="abs" style="left:0;right:0;top:292px;text-align:center;font-size:17px;font-weight:500">Break at 3:15 pm</div>
+<div class="abs row" style="left:0;right:0;top:336px;justify-content:center;gap:12px"><span class="row bt" style="background:#3a1200;color:#ffe07a"><i data-i="pause"></i>Pause</span><span class="row bt" style="background:#fff3c9">Add 5 min</span></div>
+</div></div><script>let s='';for(let i=0;i<=60;i++){const a=Math.PI*(1+i/60),x=Math.cos(a),y=Math.sin(a),R=338,l=i%5?10:20;s+=`<path d="M${360+x*R} ${354+y*R}L${360+x*(R+l)} ${354+y*(R+l)}" stroke="#3a1200" stroke-width="${i%5?2:3.500}" stroke-linecap="round" opacity="${i<41?1:.28}"/>`}tk.innerHTML=s</script>
+<script src="kit.js"></script></html>

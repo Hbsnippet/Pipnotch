@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>.win{--bg:#0a1430;--fg:#d6e0ff;--mk:#4fd8ff;--barbg:#071024}
+.code{left:0;top:0;bottom:0;width:372px;font-size:14px;line-height:25px;white-space:pre;padding:16px 0 0 16px;overflow:hidden}.code s{text-decoration:none;color:#46598f;display:inline-block;width:30px}
+.k{color:#ff8fc7}.f{color:#6fdcff}.v{color:#ffd479}.c{color:#6a7db5}.st{color:#8ff0b5}
+.add{display:block;background:#12463c;margin-left:-16px;padding-left:16px}
+.pn{left:372px;right:0;top:0;bottom:0;background:linear-gradient(170deg,#2446d8,#1a2f9c);padding:26px 26px}
+.fl{height:37px;font-size:15px;font-weight:500;border-top:1px solid #ffffff2e;justify-content:space-between}
+</style><div class="win" data-app="Foldline"><div class="body"><div class="abs code mono"><s>12</s><span class="k">export function</span> <span class="f">cartTotal</span>(items) {
+<s>13</s>  <span class="k">const</span> open = items.<span class="f">filter</span>(
+<s>14</s>    i <span class="k">=></span> !i.removed)
+<span class="add"><s>15</s>  <span class="k">const</span> sum = open.<span class="f">reduce</span>(</span><span class="add"><s>16</s>    (n, i) <span class="k">=></span> n + i.price * i.qty,</span><span class="add"><s>17</s>    <span class="v">0</span>)</span><s>18</s>
+<s>19</s>  <span class="c">// free shipping over 50</span>
+<s>20</s>  <span class="k">if</span> (sum > <span class="v">50</span>) <span class="k">return</span> sum
+<span class="add"><s>21</s>  <span class="k">return</span> sum + <span class="f">shipping</span>(open)</span><s>22</s>}
+<s>23</s>
+<s>24</s><span class="k">export const</span> label = <span class="st">"Total"</span>
+<s>25</s><span class="k">export const</span> unit = <span class="st">"EUR"</span>
+<s>26</s></div>
+<div class="abs pn"><span class="row" style="width:46px;height:46px;border-radius:23px;background:#7dffb2;color:#0a2a5a;justify-content:center;font-size:29px"><i data-i="check" data-w="2.800"></i></span>
+<div style="margin-top:14px;font-size:39px;line-height:42px;font-weight:700;letter-spacing:-.045em;color:#fff">Finished.<br>4 files changed</div>
+<div style="margin-top:18px"><div class="row fl">total.ts<span class="tn" style="color:#7dffb2">+42</span></div><div class="row fl">shipping.ts<span class="tn" style="color:#7dffb2">+18</span></div><div class="row fl">Cart.ts<span class="tn" style="color:#7dffb2">+9</span></div><div class="row fl">total.test.ts<span class="tn" style="color:#7dffb2">+64</span></div></div>
+<div class="row" style="margin-top:12px;height:42px;border-radius:10px;background:#fff;color:#1a2f9c;font-size:16px;font-weight:650;justify-content:center">Review changes</div></div>
+</div></div>
+<script src="kit.js"></script></html>

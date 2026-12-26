@@ -2,6 +2,15 @@
 
 _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
 
+## Launch film (2026-12-26, branch claude/vibrant-franklin-dqvvud, no app code changed)
+- Owner sent an 18 s reference clip and asked for the same design, timing and effects for Pipnotch. Made in `store/launch/`
+  (README.md there = beat table, how to change words). Same cut times (18.17 s, 1080p60) and effect types; words, pictures
+  and music are our own (nothing copied from the clip). `./render.sh` → `store/out/launch/pipnotch-launch.mp4` (not in git, sent in chat).
+- Tools: HyperFrames 0.10.75 renders it (telemetry off), Cinetic used as direction rules only. Neither is added to the app.
+- Music (`sound.py`) checked only by its levels and hit times, NOT by ear: owner must listen.
+- Last line says "Free for Windows 10 and 11" (same as the Store listing). Real app cutouts name Claude / Codex / OpenCode, as in the Store trailer.
+- Next: owner's notes on the film; maybe a 9:16 cut for phones; X post once the Store page is live.
+
 ## v0.1.14 (2026-12-26, approved by the owner, merged to main): approval card stays put, notch closes after the answer
 - 2026-12-26, owner's bug on 0.1.13: the approval card popped up, but as soon as the mouse came to press Allow it turned
   into the Agents tab, and after Allow the last open tab (AI usage, Agents) stayed open. Cause: `mode()` (main.js) shows

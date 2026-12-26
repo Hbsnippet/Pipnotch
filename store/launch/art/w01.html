@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>.win{--bg:linear-gradient(118deg,#1a0638 0%,#4a0f86 42%,#c21a8f 100%);--fg:#fff;--mk:#ff7ac6}
+.art{left:34px;top:26px;width:300px;height:300px;border-radius:12px;box-shadow:0 26px 60px #12022ecc}
+.t{left:364px;top:112px;font-size:52px;line-height:.98;font-weight:700;letter-spacing:-.045em}
+.wv{left:364px;top:290px;width:322px;height:36px;display:flex;align-items:center;gap:3px}.wv u{flex:1;border-radius:2px;background:#fff}
+.time{left:364px;top:333px;width:322px;justify-content:space-between;font-size:14px;font-weight:500}
+.ctl{left:34px;right:34px;bottom:0;height:72px;gap:22px;font-size:23px}
+</style><div class="win" data-app="Lowtide"><div class="body">
+<b class="abs art" data-scene="s0"></b>
+<div class="abs row" style="left:364px;top:30px;gap:8px;font-size:15px;font-weight:500;color:#ffc4e8"><i data-i="wave" style="font-size:18px"></i>Playing from Late drives</div>
+<div class="abs t">Slow Tide<br>Home</div><div class="abs" style="left:366px;top:226px;font-size:21px;color:#ffd0ec">Mara Ellwood</div>
+<div class="abs wv"></div><div class="abs row time tn"><span>1:47</span><span style="color:#ffc4e8">4:12</span></div>
+<div class="abs row ctl"><i data-i="shuffle"></i><i data-i="prev"></i><span class="row" style="width:50px;height:50px;border-radius:25px;background:#fff;color:#7a1290;justify-content:center"><i data-i="pause"></i></span><i data-i="next"></i><i data-i="heart"></i>
+<span style="margin-left:auto;font-size:14.500px;color:#ffd0ec">Up next</span><b data-scene="o5" style="width:40px;height:40px;border-radius:6px;margin-left:-8px"></b><span style="font-size:15px;font-weight:600;margin-left:-10px">Paper Lanterns</span></div>
+</div></div><script>document.querySelector('.wv').innerHTML=[...Array(52)].map((_,i)=>`<u style="height:${18+82*Math.abs(Math.sin(i*.9)*Math.cos(i*.37+.5))}%;opacity:${i<22?1:.34}"></u>`).join('')</script>
+<script src="kit.js"></script></html>

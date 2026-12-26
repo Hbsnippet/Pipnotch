@@ -1,0 +1,38 @@
+/* Shared by every art page: fonts, window frame (w01-w10), full-frame search layout (s01-s08). */
+@font-face{font-family:"InterV";src:url(../../../src/fonts/inter.woff2) format("woff2");font-weight:100 900}
+@font-face{font-family:"MonoV";src:local("JetBrains Mono"),url(../../../src/fonts/geist-mono-latin-500-normal.woff2) format("woff2");font-weight:100 800}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:transparent;overflow:hidden}
+body{font-family:"InterV",sans-serif;-webkit-font-smoothing:antialiased;font-feature-settings:"cv11","ss03";letter-spacing:-.011em}
+.mono{font-family:"MonoV","JetBrains Mono",monospace;font-feature-settings:"liga" 0;letter-spacing:0}
+.tn{font-variant-numeric:tabular-nums}
+i[data-i]{display:inline-flex;width:1em;height:1em;flex:none;font-style:normal}
+i[data-i] svg{width:100%;height:100%;display:block}
+b[data-scene]{display:block;overflow:hidden;flex:none}
+b[data-scene] svg{width:100%;height:100%;display:block}
+.row{display:flex;align-items:center}
+.abs{position:absolute}
+
+/* ---- windows: 720x450 css px, rendered at 2x ---- */
+.win{position:relative;width:720px;height:450px;border-radius:10px;overflow:hidden;background:var(--bg);color:var(--fg)}
+.win::after{content:"";position:absolute;inset:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--edge,rgba(255,255,255,.14));pointer-events:none;z-index:9}
+.bar{position:absolute;inset:0 0 auto 0;height:34px;display:flex;align-items:center;padding-left:13px;font-size:12.5px;font-weight:500;background:var(--barbg,transparent);color:var(--barfg,var(--fg));z-index:5}
+.bar .mk{width:15px;height:15px;border-radius:4px;margin-right:8px;background:var(--mk,currentColor)}
+.bar .sys{margin-left:auto;display:flex;height:100%}
+.bar .sys span{width:44px;display:grid;place-items:center}
+.bar .sys svg{width:10px;height:10px;stroke:currentColor;stroke-width:1;fill:none;overflow:visible}
+.body{position:absolute;inset:34px 0 0 0}
+
+/* ---- surfaces: 1920x1080, same skeleton on all eight ---- */
+.surf{position:relative;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--fg)}
+.surf .h{position:absolute;left:var(--hx,800px);top:calc(300px - .864*var(--fs,100px));font-size:var(--fs,100px);line-height:1;white-space:nowrap;font-weight:600;letter-spacing:-.045em}
+.surf .sub{position:absolute;left:calc(var(--hx,800px) + 5px);top:340px;font-size:34px;line-height:40px;white-space:nowrap}
+.surf .box{position:absolute;left:470px;top:430px;width:1700px;height:330px;border-radius:28px;background:var(--box);border:var(--boxb,none);box-shadow:var(--boxs,none)}
+.surf .tools{position:absolute;left:530px;top:660px;height:70px;display:flex;align-items:center;gap:18px;font-size:29px;font-weight:500;white-space:nowrap}
+.surf .tools>*{height:62px;display:flex;align-items:center;gap:14px;border-radius:16px}
+.surf .tools .pad{padding:0 24px}
+.surf .tools .sq{width:62px;justify-content:center}
+.surf .tools i{font-size:32px}
+.surf .chips{position:absolute;left:640px;top:818px;height:74px;display:flex;gap:20px;font-size:31px;font-weight:500;white-space:nowrap}
+.surf .chips>*{height:74px;padding:0 32px;display:flex;align-items:center;gap:16px;border-radius:var(--chr,37px)}
+.surf .chips i{font-size:33px}
