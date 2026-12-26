@@ -1,6 +1,6 @@
 [package]
 name = "notchy"
-version = "0.1.13"
+version = "0.1.14"
 description = "A live notch for Windows 10 and 11"
 edition = "2021"
 

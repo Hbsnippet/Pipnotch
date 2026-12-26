@@ -1,8 +1,8 @@
 # Handoff
 
-_Last updated 2026-12-26 (main = 0.1.13 "Pipnotch", approved by the owner and merged)_
+_Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
 
-## Next version (0.1.14), on the session branch, NOT merged (waits for the owner's "approve")
+## v0.1.14 (2026-12-26, approved by the owner, merged to main): approval card stays put, notch closes after the answer
 - 2026-12-26, owner's bug on 0.1.13: the approval card popped up, but as soon as the mouse came to press Allow it turned
   into the Agents tab, and after Allow the last open tab (AI usage, Agents) stayed open. Cause: `mode()` (main.js) shows
   the request inside the Agents tab whenever the mouse is on the notch and the last tab was Agents. Fix: `askPopup` = the
