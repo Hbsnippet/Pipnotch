@@ -1,5 +1,20 @@
 # Restricted capabilities: justification (paste into Partner Center → Submission options)
 
+Each box takes about 500 characters (longer text is cut off without a warning), so use these short versions.
+The certification notes don't go here: they have their own page, the "Additional Testing Information" link.
+
+## runFullTrust
+```
+Pipnotch is a desktop (Win32) app built with Tauri and WebView2. It needs full trust to draw an always-on-top notch window, read the system media session and battery/CPU status, take screenshots, use the clipboard, register global keyboard shortcuts, and run a small local server on 127.0.0.1. AI coding tools the user installed call that server to show their status and ask the user to approve commands.
+```
+
+## unvirtualizedResources
+```
+If the user turns on "Claude chat app" in Settings > Agents, Pipnotch adds one entry to that app's own config file (%APPDATA%\Claude\claude_desktop_config.json) so the two can talk. With write virtualization on, the entry would go to a private copy that app never sees, and the feature would fail. Pipnotch edits only its own entry, makes a backup first, and the same switch removes it. Nothing is written without the user's click, and no system-wide locations are touched.
+```
+
+# The long versions (if Microsoft asks for more detail)
+
 ## runFullTrust
 Pipnotch is a desktop (Win32) app built with Tauri/WebView2. It needs full trust to: draw an
 always-on-top notch window, read the system's media session and battery/CPU stats, take

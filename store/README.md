@@ -50,7 +50,7 @@ agents?" is answered with Connect. The privacy policy says so: keep code and pol
    `pipnotch-trailer-thumbnail.png`, title "Meet Pipnotch"; 16:9 Super hero art = `pipnotch-banner-16x9.png`.
    Store logos: 9:16 = `pipnotch-poster-9x16.png`, 1:1 = `pipnotch-box-1x1.png`; Store display images = `pipnotch-tile-300/150/71.png`.
 7. **Submission options** → "Restricted capabilities": paste `capability-justification.md`
-   (runFullTrust + unvirtualizedResources). "Notes for certification": paste `certification-notes.md`.
+   (runFullTrust + unvirtualizedResources). "Notes for certification": the "Additional Testing Information" link, paste `certification-notes.md`.
 8. Submit. Certification usually takes 1–3 days.
 Next versions: bump the version in `tauri.conf.json` (+ Cargo.toml), push to main, upload the
 new `.msix` in a new submission. The Store version must always go up.
