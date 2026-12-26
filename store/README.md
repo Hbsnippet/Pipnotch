@@ -34,7 +34,10 @@ agents?" is answered with Connect. The privacy policy says so: keep code and pol
    → **Yes** (song titles go to the lyrics service, saved AI sign-ins are used for the limits).
    Privacy policy URL: https://github.com/Hbsnippet/pipnotch/blob/main/store/privacy-policy.md
    Website: https://github.com/Hbsnippet/pipnotch · Support: https://github.com/Hbsnippet/pipnotch/issues
-   (so no private email is shown). Leave the product declarations as they are.
+   (so no private email is shown). Product declarations: untick the
+   OneDrive backup box (the app's folder can hold an encrypted saved sign-in, and the policy says data stays on the PC);
+   leave the rest as it is. "Generative AI": not ticked, the app has no AI model and only shows what the user's own
+   tools say (the certification notes say so openly). Display mode + System requirements: leave empty.
 4. **Age ratings**: app type = "All Other App Types" (utilities and tools). Nothing in the package itself; no chat or
    content sharing between users, no location sharing, no purchases, no rewards/crypto, no web browser.
    Content that isn't in the download: **Yes** (song lyrics from lrclib.net, on by default, NOT filtered), and it can

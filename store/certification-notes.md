@@ -13,3 +13,5 @@ top centre of the main screen. Move the mouse onto it to open it; move away and 
 - AI agents and AI usage are optional and need third-party coding tools (for example Claude Code or
   Codex). If none is installed those tabs only say so. If one is installed, the first start asks
   "Connect your AI agents?"; nothing is connected before clicking Connect.
+- Pipnotch itself contains no AI model and does not generate content. It only shows status and messages
+  from AI coding tools the user installed separately, and passes the user's replies back to them.
