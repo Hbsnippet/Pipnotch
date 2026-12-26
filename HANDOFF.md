@@ -9,7 +9,9 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
   card came out of a CLOSED notch → it stays a card, and `approvalGone()` closes the notch after the last answer. A tab
   that was already open still stays / comes back. New `tests/approval.py` (fails on 0.1.13, passes now); all other UI tests pass.
   Windows build of main: green, run 51922906097 (artifact `pipnotch-windows`). Not a GitHub release yet, not in the Store yet.
-  Owner test (Windows): last tab = Agents or AI usage, let Codex ask → move to Allow → card must not change → click → notch closes.
+  **Owner tested on Windows 11 (2026-12-26): works, no issue.** Next: the owner publishes the GitHub release v0.1.14 (this kind of
+  session may not create releases; CI attaches the .exe by itself). After the Store certification of 0.1.13: new submission
+  with 0.1.14 (MSIX = artifact `pipnotch-msix` of the same run) + the new launch film as trailer. X teaser post now, main post when the Store page is live.
 
 ## Launch film "Just look up." (2026-12-26, session branch, store/film/)
 - Owner asked for a "crazy launch video" made with the skills of github.com/Leonxlnx/cinetic (launch direction) and
