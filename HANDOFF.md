@@ -19,7 +19,10 @@ _Last updated 2026-12-24 (main = 0.1.13 "Pipnotch", approved by the owner and me
 - Final build of main: green, run 51579813534. Store file = `Pipnotch_0.1.13.0_x64.msix` in artifact `pipnotch-msix`.
 - Partner Center: owner reserved "Pipnotch - Dynamic Notch" (2026-12-24) and is filling in the first submission.
 - 2026-12-26: package accepted (Validated). All 6 sections Complete (Store listings with
-  the new pictures + trailer, Submission options). Left: the owner tests the 0.1.13 msix on their PC, then presses Submit.
+  the new pictures + trailer, Submission options). **SUBMITTED 2026-12-26**, status
+  "In certification" (publishes by itself when it passes; result comes by email, up to 3 business days). Not confirmed:
+  whether the owner tested the 0.1.13 msix on their PC. If rejected: read the report, fix, new submission. While waiting:
+  don't press "Cancel certification"; next = GitHub release v0.1.13, repo description, X post once the Store page is live.
 - 2026-12-26: owner didn't like the first pictures/trailer → NEW set in `store/media/` (scripts + sample art, in git):
   9 screenshots (4K), trailer (52 s, 1080p60, own music made by `music.py`), thumbnail, 16:9 banner. Look: flat pastel per
   feature, the icon's wave, our companions, big Inter headline, real app cutouts. `./render.sh pictures|trailer` → `store/out/media/out/`.
