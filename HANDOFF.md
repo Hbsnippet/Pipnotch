@@ -8,6 +8,7 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
   the request inside the Agents tab whenever the mouse is on the notch and the last tab was Agents. Fix: `askPopup` = the
   card came out of a CLOSED notch → it stays a card, and `approvalGone()` closes the notch after the last answer. A tab
   that was already open still stays / comes back. New `tests/approval.py` (fails on 0.1.13, passes now); all other UI tests pass.
+  Windows build of main: green, run 51922906097 (artifact `pipnotch-windows`). Not a GitHub release yet, not in the Store yet.
   Owner test (Windows): last tab = Agents or AI usage, let Codex ask → move to Allow → card must not change → click → notch closes.
 
 ## Launch film "Just look up." (2026-12-26, session branch, store/film/)
@@ -16,6 +17,7 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
 - `./make.sh` (all, ~7 min) · `./make.sh draft` (~30 s) · `./make.sh music files` (only those scenes again) → `store/out/film/pipnotch-film.mp4`.
   freeze.js freezes the real app screens; engine.js + scenes/ = the film as a pure function of time; render.js = real motion blur;
   music.py + mix.py = sound from the scenes' cue lists. Fonts, gsap, sharp and the Pixabay sounds are fetched, never committed.
+- 2026-12-26: final film rendered and sent to the owner in chat with a thumbnail (`pipnotch-film-thumbnail.png` = the frame at 31 s).
 - Checked here with stills, seam strips and measured loudness (-14 LUFS). Nobody has listened to it yet: the owner should.
 - The agent scene shows the real card, so the name "Claude" is visible; owner was asked whether that is fine.
 - Store: the submission in certification has the older 52 s trailer. Swap only in a NEW submission after this one is through.
