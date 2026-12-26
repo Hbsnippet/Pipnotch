@@ -45,7 +45,9 @@ agents?" is answered with Connect. The privacy policy says so: keep code and pol
    filter or go off/away, redo the questionnaire.
 5. **Packages**: upload `Pipnotch_<ver>_x64.msix` from the `pipnotch-msix` artifact (unzip first).
    Partner Center checks it; the Identity must match exactly (it does).
-6. **Store listings** → English: paste from `listing.md`; add the 7 screenshots.
+6. **Store listings** → English: paste from `listing.md`. Pictures come from `store/media/` (`./render.sh pictures`, `./render.sh trailer`
+   → `store/out/media/out/`): Screenshots → Desktop = `pipnotch-1` … `pipnotch-9`; Trailers = `pipnotch-trailer.mp4` +
+   `pipnotch-trailer-thumbnail.png`, title "Meet Pipnotch"; 16:9 Super hero art = `pipnotch-banner-16x9.png`.
 7. **Submission options** → "Restricted capabilities": paste `capability-justification.md`
    (runFullTrust + unvirtualizedResources). "Notes for certification": paste `certification-notes.md`.
 8. Submit. Certification usually takes 1–3 days.
