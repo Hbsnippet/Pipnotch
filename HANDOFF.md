@@ -4,10 +4,14 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
 
 ## Launch film (2026-12-26, branch claude/vibrant-franklin-dqvvud, no app code changed)
 - Owner sent an 18 s reference clip and asked for the same design, timing and effects for Pipnotch. Made in `store/launch/`
-  (README.md there = beat table, how to change words). Same cut times (18.17 s, 1080p60) and effect types; words, pictures
-  and music are our own (nothing copied from the clip). `./render.sh` → `store/out/launch/pipnotch-launch.mp4` (not in git, sent in chat).
+  (README.md there = beat table, how to change words). 18.17 s, 1080p60, own words and pictures (nothing copied from the clips).
+  `./render.sh` → `store/out/launch/pipnotch-launch.mp4` (not in git, sent in chat).
+- Version 2 (same day): owner disliked the made-up music and gave a song. `music.py` cuts ONE unbroken piece of it (a singer: no joins),
+  `SYNC` in film.js puts every cut on its 136 BPM beat. New from the owner's music clip: window switcher, colour-split hits, negative
+  flashes, live song bars, Pip peeking. **The song is somebody else's and NOT in git (public repo)**: a new session needs the file
+  again at `store/launch/assets/music.mp4`. Owner must have the right to use it before posting (else mute / takedown).
 - Tools: HyperFrames 0.10.75 renders it (telemetry off), Cinetic used as direction rules only. Neither is added to the app.
-- Music (`sound.py`) checked only by its levels and hit times, NOT by ear: owner must listen.
+- Timing to the song checked by measurement, not by ear. The film flashes fast: post it with a flashing warning.
 - Last line says "Free for Windows 10 and 11" (same as the Store listing). Real app cutouts name Claude / Codex / OpenCode, as in the Store trailer.
 - Next: owner's notes on the film; maybe a 9:16 cut for phones; X post once the Store page is live.
 

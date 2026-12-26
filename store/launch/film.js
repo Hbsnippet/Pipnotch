@@ -2,11 +2,11 @@
 const FPS = 60, DUR = 1090 / 60;
 const UI = ['idle', 'pill-claude', 'pill-codex', 'approval', 'agents', 'needs', 'done', 'question', 'reply', 'edits', 'usage', 'counting', 'music', 'pill-lyric', 'timer', 'clip', 'phone', 'tools', 'tools-done', 'home'];
 const WIN = ['w01', 'w02', 'w03', 'w04', 'w05', 'w06', 'w07', 'w08', 'w09', 'w10', 'w11'], SRF = ['s01', 's02', 's03', 's04', 's05', 's06', 's07', 's08'];
-const IMG = {}; let INK = {};
+const IMG = {}; let INK = {}, BARS = []; // BARS = the real song, 48 bars for every frame (music.py)
 const load = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(Error('image ' + src)); i.src = src; });
 async function loadAll() {
   await Promise.all([['Inter', 'assets/fonts/inter.woff2', { weight: '100 900' }], ['GeistMono', 'assets/fonts/geist-mono.woff2', { weight: '500' }]].map(async ([n, u, d]) => { const f = new FontFace(n, `url(${u})`, d); await f.load(); document.fonts.add(f); }));
-  INK = window.SURFACE_INK;
+  INK = window.SURFACE_INK; BARS = await (await fetch('assets/bars.json')).json();
   const jobs = [...UI.map((n) => [n, `assets/ui/${n}.png`]), ...[...WIN, ...SRF].map((n) => [n, `assets/win/${n}.png`])].map(async ([n, u]) => { IMG[n] = await load(u); });
   const svg = (id, m) => { let s = COMPANIONS.find((c) => c.id === id).svg.replace('<svg ', '<svg width="1024" height="1024" '); return 'data:image/svg+xml,' + encodeURIComponent(m ? s.replace('<g class="c-eyes">', `<g transform="${m}">`) : s); };
   for (const c of ['pip', 'puff', 'octo', 'duckling', 'sprout', 'stack', 'moo', 'bitbit']) jobs.push(load(svg(c)).then((i) => { IMG['c-' + c] = i; }));
@@ -46,14 +46,23 @@ const DOTS = {
 function dotLetter(c, ch, x, y, s, mode = 'sq', col = '#f2f2f2', fr = 0) { c.fillStyle = col; DOTS[ch].forEach((row, j) => [...row].forEach((v, i) => { if (v !== '#') return; const X = x + i * s, Y = y + j * s, g = s * .80;
   if (mode === 'sq') c.fillRect(X, Y, g, g); else if (mode === 'line') c.fillRect(X, Y + s * .2, s * 1.01, s * .5); else if (mode === 'tri') { c.beginPath(); c.moveTo(X + g / 2, Y); c.lineTo(X + g, Y + g); c.lineTo(X, Y + g); c.fill(); } else { c.font = `500 ${s * .92}px GeistMono`; c.letterSpacing = '0px'; c.textAlign = 'left'; c.fillText('PIN0'[Math.floor(hash(i * 7 + j * 13 + Math.floor(fr / 3)) * 4)], X, Y + g); } })); }
 
+// The window switcher: every window at once, and the marker runs through them too fast to find anything.
+function switcher(c, T) { const p = out(at(T, 5.05, .07)), k = Math.max(0, Math.floor((T - 5.05) / .0517 + 1e-3)), all = ['w04', 'w06', 'w07', 'w03', 'w02', 'w08', 'w09', 'w05', 'w10', 'w01', 'w11', 's07'], tw = 372, th = 232, gx = 30, x0 = 960 - (4 * tw + 3 * gx) / 2, y0 = 172;
+  c.save(); c.globalAlpha = p; c.fillStyle = 'rgba(12,12,16,.55)'; c.fillRect(0, 0, W, H); c.fillStyle = 'rgba(30,30,36,.96)'; pill(c, x0 - 44, y0 - 44, 4 * tw + 3 * gx + 88, 3 * (th + 36) + 68, 26); c.fill();
+  all.forEach((n, i) => { const x = x0 + (i % 4) * (tw + gx), y = y0 + Math.floor(i / 4) * (th + 36); c.save(); pill(c, x, y, tw, th, 10); c.clip(); c.drawImage(IMG[n], x, y, tw, tw * IMG[n].height / IMG[n].width); c.restore(); if (i === (k * 5 + 1) % 12) { c.strokeStyle = '#fff'; c.lineWidth = 7; pill(c, x - 11, y - 11, tw + 22, th + 22, 16); c.stroke(); } }); c.restore(); }
+// Pip looks in from the bottom edge long before anyone says its name.
+const peek = (c, x, y, s, n) => c.drawImage(IMG[n], x, y, s, s);
+// The song, drawn as bars growing up from y (both = also down).
+function bars(c, fr, x, y, w, h, col, both, from = 0) { const v = BARS[fr].slice(from), n = v.length, g = w / n; c.fillStyle = col; v.forEach((q, i) => { const k = Math.max(4, q / 99 * h); c.fillRect(x + i * g, y - k, g * .62, both ? k * 2 : k); }); }
+
 // ---- the beats: [start, name, draw(S, O, t, k, fr)]  t = seconds since the beat began. Returns the shader settings.
 const CUTS3 = [1.45, 1.5667, 1.6667, 1.7667, 1.9, 2, 2.1, 2.2, 2.3, 2.4333, 2.6333, 2.7333, 2.8333, 2.9333, 3.0333];
 const ORDER3 = ['s01', 's02', 's03', 's04', 's05', 's06', 's07', 's08', 's01', 's03', 's04', 's07', 's02', 's05', 's08'];
 const CUTS9 = [7.7333, 7.9, 8.05, 8.1667, 8.3167, 8.4667, 8.6 - .0333];
 const LINE1 = 'Where did that window go?', LINE2 = 'Music here. Timer there. Agents somewhere.';
 const PILE = [ // name, x, y, width, tilt, pops in at
-  ['w04', -90, -30, 560, -.05, 4.2333], ['w06', -40, 95, 640, .03, 4.3], ['w07', 500, 20, 620, -.02, 4.4], ['w03', 935, 95, 620, .035, 4.4667], ['w02', 1290, 330, 640, .02, 4.5333], ['w08', 1560, 270, 560, -.03, 4.6], ['w09', 1500, 610, 600, .03, 4.6667], ['w06', 460, 900, 620, .02, 4.8], ['w05', 900, 840, 640, -.02, 4.8667],
-  ['w10', -120, 700, 700, -.02, 5], ['w01', 220, 210, 760, -.03, 5.1], ['w02', 730, 330, 900, .012, 5.2333]];
+  ['w04', -90, -30, 560, -.05, 4.2333], ['w06', -40, 95, 640, .03, 4.2333], ['w07', 500, 20, 620, -.02, 4.3354], ['w03', 935, 95, 620, .035, 4.4375], ['w02', 1290, 330, 640, .02, 4.4375], ['w08', 1560, 270, 560, -.03, 4.5396], ['w09', 1500, 610, 600, .03, 4.6417], ['w06', 460, 900, 620, .02, 4.7438], ['w05', 900, 840, 640, -.02, 4.7438],
+  ['w10', -120, 700, 700, -.02, 4.8459], ['w01', 220, 210, 760, -.03, 4.948], ['w02', 730, 330, 900, .012, 4.948]];
 function pile(c, t) { for (const [n, x, y, w, r, s] of PILE) { if (t < s) continue; const p = out(at(t, s, .30)), i = IMG[n], h = w * i.height / i.width, z = mix(.86, 1, p); c.save(); c.translate(x + w / 2, y + h / 2 + (1 - p) * 40); c.rotate(r * (2 - p)); c.scale(z, z); c.shadowColor = 'rgba(10,10,20,.45)'; c.shadowBlur = 34; c.shadowOffsetY = 14; c.drawImage(i, -w / 2, -h / 2, w, h); c.restore(); } }
 const glow = (c, x, y, r, col, a = 1) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.globalAlpha = a; c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r); c.globalAlpha = 1; };
 // The notch as a lamp: a white pill with two eyes, light falling out of it.
@@ -87,6 +96,7 @@ const BEATS = [
   [3.1333, 'wall', (S, O, t, fr) => { fill(S, t < .28 ? '#e9e6ee' : LIGHT); const x = 150 + t * 8;
     if (t < .28) { glow(S, 500, 300, 900, 'rgba(190,160,220,.75)', .8); glow(S, 1500, 800, 900, 'rgba(240,170,170,.7)', .8); glow(S, 1100, 260, 700, 'rgba(160,190,240,.7)', .7); }
     say(S, typed(LINE2, t, .12, .76), x, 568, 78, INKK, 500);
+    if (t >= .28) bars(S, fr, 150, 1080, 1620, 330 * out(at(t, .28, .25)), INKK);
     if (t < .28) return { glyph: { cell: [33, 33], gain: mix(1.0, 1.16, at(t, 0, .25)), cut: .05, seed: Math.floor(fr / 5) }, crt: { lines: .02 } };
     if (t >= 1) { const p = at(t, 1, .1); return { glyph: { cell: [16, 16], gain: .98, cut: .05, seed: fr }, lens: { k: mix(.1, .75, p), zoom: mix(1, 1.25, p) }, crt: { lines: .02 } }; }
     return { lens: { zoom: 1 + .02 * io(at(t, .28, .8)) }, crt: { lines: .036, dirt: 1 } }; }],
@@ -94,13 +104,14 @@ const BEATS = [
     const A = [1245, 210], B = [1800, 760], C = [585, 640], q = (s, d = .25) => out(at(T, s, d));
     if (T > 4.5) { const z = q(4.5, .2); brackets(O, 935 - 14, 95 - 14, 648, 292, CYAN, 3, .3 * z); coord(O, 925, 78, 22, '#111', 925 + pan * 40, 78 + pan * 60); dot(O, ...A, 8, '#fff'); }
     if (T > 4.75) { orbit(O, A, B, 150, q(4.75), '#fff', 2.6, fr); if (T > 4.85) { brackets(O, B[0] - 60, B[1] - 26, 120, 52, CYAN, 3); coord(O, B[0] - 70, B[1] - 34, 22, '#fff', 1686 + pan * 21, 719 + pan * 6); dot(O, ...B, 8, '#fff'); } }
-    if (T > 5.03) { orbit(O, B, C, 330, q(5.03, .3), '#fff', 2.6, fr); orbit(O, C, A, -240, q(5.12, .3), '#fff', 2.6, fr); if (T > 5.1) { brackets(O, C[0] - 74, C[1] - 22, 148, 44, CYAN, 3); coord(O, C[0] - 74, C[1] - 30, 22, '#fff', 259 + pan * 230, 680 - pan * 78); dot(O, ...C, 8, '#fff'); } }
+    if (T > 4.86) { orbit(O, B, C, 330, q(4.86, .2), '#fff', 2.6, fr); orbit(O, C, A, -240, q(4.89, .2), '#fff', 2.6, fr); if (T > 4.88) { brackets(O, C[0] - 74, C[1] - 22, 148, 44, CYAN, 3); coord(O, C[0] - 74, C[1] - 30, 22, '#fff', 259 + pan * 230, 680 - pan * 78); dot(O, ...C, 8, '#fff'); } }
+    peek(S, 1530, 1080 - 345 * out(at(T, 4.45, .2)), 300, T > 4.8 ? 'pip-up' : 'c-pip'); if (T > 5.05) { O.clearRect(0, 0, W, H); switcher(S, T); }
     const e = at(T, 5.36, .1067); return { lens: { k: .20, zoom: 1.02 + .05 * io(at(T, 4.23, 1.23)) + inn(e) * .5, rot: .015 - t * .02 - inn(e) * .25, off: [.03 - t * .05, .02 - t * .035] }, crt: { lines: .04, vig: .12 } }; }],
   [5.4667, 'but', (S, O, t, fr) => { fill(S, '#000'); const p = out(at(t, 0, .45)), clean = t >= .4333; say(S, 'BUT', 960 - wide(S, 'BUT', 850, 640) / 2, 848, 850, '#fff', 640);
     if (!clean) { S.strokeStyle = '#fff'; S.lineWidth = 3; O.lineWidth = 2; orbit(O, [420, 560], [960, 800], 160, 1, '#444', 3, fr); O.strokeStyle = '#4fb8a4'; O.strokeRect(330, 390, 230, 130); O.strokeRect(330, 600, 250, 130); dot(O, 960, 480, 9, '#a31bb0'); dot(O, 445, 660, 9, '#a31bb0'); coord(O, 340, 590, 26, '#333');
       return { glyph: { cell: [mix(64, 24, p), mix(64, 24, p)], gain: mix(.42, 1.05, at(t, 0, .24)), cut: mix(.12, .04, p), seed: Math.floor(fr / 4), white: 1 }, lens: { zoom: mix(2.7, 1.0, io(at(t, .06, .38))), rot: mix(.55, 0, io(at(t, .06, .38))), k: mix(.5, 0, p), off: [mix(-.18, 0, p), mix(.05, 0, p)], th: mix(9, 6, p) }, crt: { lines: 0 } }; }
     return { glyph: { cell: [22.5, 22.5], gain: 1, cut: .06, seed: 0, white: 1 }, lens: { zoom: 1 + .03 * (t - .43) }, crt: { bloom: .16, lines: .02 } }; }],
-  [6.3167, 'eyes', (S, O, t, fr) => { const T = t + 6.3167; fill(S, '#e8e4d8'); S.save(); S.translate(W / 2, H / 2); S.scale(1.12, 1.12); S.translate(-W / 2, -H / 2); pile(S, 6); S.restore(); say(O, typed('You only have two eyes.', T, 6.4, .42), 424, 560, 98, '#e8e6ea', 600);
+  [6.3167, 'eyes', (S, O, t, fr) => { const T = t + 6.3167; fill(S, '#e8e4d8'); S.save(); S.translate(W / 2, H / 2); S.scale(1.12, 1.12); S.translate(-W / 2, -H / 2); pile(S, 6); S.restore(); say(O, typed('You only have two eyes.', T, 6.4, .26), 424, 560, 98, '#e8e6ea', 600);
     const z = mix(1.7, 1.12, out(at(t, 0, .8))), blink = T < 6.68 ? 1 : mix(.35, 1, out(at(T, 6.68, .14))), eye = { zoom: z, open: T > 6.62 && T < 6.7 ? .55 : blink, look: [-.02 + .02 * t, .01], pos: [-.04, -.01], refl: .70 };
     if (T < 6.6333) return { top: 1, eye: { ...eye, zoom: z * 1.12, pos: [-.10, .04] }, glyph: { cell: [23, 23], gain: mix(1.35, 1.0, at(t, 0, .2)), cut: .09, seed: Math.floor(fr / 6) }, crt: { bloom: .15 } };
     if (T < 6.7333) return { top: 1, eye: { ...eye, open: .35, zoom: z * 1.3, pos: [.1, 0] }, glyph: { cell: [16, 16], gain: .85, cut: .06 }, crt: { bloom: .15 } };
@@ -115,7 +126,7 @@ const BEATS = [
     // a real page of the app each time, close up: [cutout, width on screen, x, y]
     const [n, w, x, y] = [['music', 1900, 150, 250], ['timer', 2300, 90, -40], ['phone', 2300, 60, 130], ['clip', 2700, 60, -260], ['tools', 2500, 70, 60], ['usage', 2100, 90, 130], ['home', 2500, 60, 80]][i]; const hh = img(S, n, x, y, w); S.strokeStyle = 'rgba(255,255,255,.20)'; S.lineWidth = 7; pill(S, x, y, w, hh, 104 * w / 1840); S.stroke();
     const g = S.createLinearGradient(560, 0, 985, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.6, 'rgba(0,0,0,.72)'); g.addColorStop(1, '#000'); S.fillStyle = g; S.fillRect(560, 0, 1400, H);
-    say(O, 'everything you need', 1000, 565, 86, '#f0eff2', 560);
+    say(O, 'everything you need', 950, 565, 86, '#f0eff2', 560);
     return { lens: { k: .13, zoom: 1.0 + .05 * Math.exp(-s * 22) + t * .015, tR: 34, ty: [.27, .56] }, crt: { lines: .10, dirt: 2, vig: .25, bloom: .10 } }; }],
   [8.65, 'lives', (S, O, t, fr) => { const T = t + 8.65, i = step(T, [8.65, 8.8167, 8.9667]); fill(S, '#000'); S.save();
     if (i === 0) { S.translate(960, 560); S.scale(1 + t, 1 + t); S.drawImage(IMG['c-puff'], -1200, -1560, 2400, 2400); S.globalCompositeOperation = 'multiply'; fill2(S, '#7f92ff'); } else if (i === 1) { S.translate(960, 540); S.scale(1 + t * .5, 1 + t * .5); S.drawImage(IMG['c-octo'], -1200, -1500, 2400, 2400); S.globalCompositeOperation = 'multiply'; fill2(S, '#ffa9bd'); } else S.drawImage(IMG.w11, 0, 0);
@@ -142,7 +153,7 @@ const BEATS = [
     S.restore(); if (T < 12.12) { if (T > 11.95) say(S, str, tx, 580, 107, '#cfd4ff', 560); } else say(T < 12.32 || i > 1 ? O : S, str, tx, 580, 107, '#e9e8f0', 560);
     if (flash) return { glyph: { cell: [12, 22], set: 2, gain: 3, cut: 0 }, lens: { th: 7, bend: -.35, k: .2, zoom: 1.12 }, crt: { inv: 1, lines: 0 } };
     const early = at(T, 11.7, .42); return { glyph: { cell: i === 0 && T < 12.1 ? [mix(44, 14, early), mix(30, 22, early)] : i === 3 ? [10, 17] : [13, 21], set: 2, gain: 1.15, cut: .05 + .25 * (1 - early), seed: i === 0 ? fr >> 1 : fr >> 3, white: i === 0 && T < 12.12 ? 0 : .55 }, lens: { k: .07, zoom: 1 + .04 * at(T, 11.7, 1.3) }, crt: { rgb: i === 0 ? mix(12, 2, early) : 1.5, bloom: mix(.95, .5, early), lines: .03 } }; }],
-  [12.95, 'report', (S, O, t, fr) => { fill(S, '#000'); say(O, typed('report to', t, .03, .26), 1120, 575, 112, '#e2e0e6', 560); return { eye: { zoom: 1.12 - t * .12, open: mix(.45, .95, out(at(t, 0, .3))), look: [-.02 + .02 * io(at(t, .2, .25)), .03 + .05 * io(at(t, .2, .25))], pos: [-.46, .04], refl: 0, dark: mix(.95, .76, at(t, 0, .4)), cool: .5 }, glyph: { cell: [16, 16], gain: 1.15, cut: .075, seed: 1 }, crt: { bloom: .5, lines: .02 } }; }],
+  [12.95, 'report', (S, O, t, fr) => { fill(S, '#000'); say(O, typed('report to', t, .03, .26), 1120, 575, 112, '#e2e0e6', 560); return { eye: { zoom: 1.12 - t * .12, open: mix(.45, .95, out(at(t, 0, .3))), look: [-.02 + .02 * io(at(t, .2, .25)), .03 + .05 * io(at(t, .2, .25))], pos: [-.46, .04], refl: 0, dark: mix(.80, .46, at(t, 0, .3)), cool: .5 }, glyph: { cell: [16, 16], gain: 1.15, cut: .075, seed: 1 }, crt: { bloom: .5, lines: .02 } }; }],
   [13.4667, 'pill', (S, O, t, fr) => { const T = t + 13.4667, i = Math.min(12, Math.floor((t + 1e-4) / .13333)), s = t - i * .13333; fill(S, '#0a0a0c'); glow(S, 1400, 540, 900, 'rgba(70,60,110,.6)', .5);
     // The last card stays: the question that was buried in the window pile, answered with one click.
     const list = ['pill-claude', 'edits', 'pill-codex', 'needs', 'agents', 'counting', 'question', 'pill-lyric', 'usage', 'approval', 'approval', 'approval', 'approval'], hold = i >= 9, n = list[i], im = IMG[n]; const w = im.height < 100 ? im.width * .78 : 860, h = w * im.height / im.width, x = 1390 - w / 2, y = 540 - h / 2, press = Math.max(0, 1 - Math.abs(t - 1.44) / .06), z = hold ? 1 + .05 * Math.exp(-(t - 1.2) * 30) : 1 + .05 * Math.exp(-s * 40);
@@ -154,17 +165,38 @@ const BEATS = [
     return { glyph: { cell: [16, 16], gain: .9, cut: .01, seed: i }, lens: { zoom: 1 + t * .012 }, crt: { bloom: .12, lines: .03 } }; }],
   [15.1667, 'meet', (S, O, t, fr) => { fill(S, '#000'); const px = 132, A = 'meet ', B = 'Pipnotch', wA = wide(O, A, px, 600), wB = wide(O, B, px, 600), x = 960 - (wA + wB) / 2, s = typed(A + B, t, .04, .34), y = 584; say(O, s, x, y, px, '#fff', 600);
     if (t > .16) { const part = s.slice(5), w = t < .43 ? wide(O, part || 'i', px, 600) : wB, p = out(at(t, .43, .2)), pd = mix(26, 12, p), x0 = x + wA - pd, y0 = y - 102 - pd, x1 = x + wA + w + pd, y1 = y + 32 + pd * .6; O.strokeStyle = RED; O.lineWidth = 2.4; O.strokeRect(x0, y0, x1 - x0, y1 - y0); dot(O, x1, y1, 6, GREEN); coord(O, x0 + 1, y0, 20, '#e9e9ee', x0, y0 + 3 * t); }
+    if (t > .3) bars(O, fr, x + wA, 790, wB, 74 * out(at(t, .3, .3)), 'rgba(216,67,95,.85)', true, 14);   // the singer, alone
     if (t < .12) glow(S, 1700, 400, 900, 'rgba(120,120,130,.5)', 1 - t / .12); return { glyph: { cell: [12, 12], gain: .9, cut: .01 }, lens: { zoom: 1 + .03 * t }, crt: { lines: .015, bloom: .06 } }; }],
   [16.4667, 'end', (S, O, t, fr) => { fill(S, '#fff'); const pop = expo(at(t, 0, .5)), T = t; // soft printed rings behind, light falling from the notch
     if (true) { const f = 1 - at(t, 1.0, .5) * .75; S.strokeStyle = `rgba(150,140,170,${.34 * f})`; S.lineWidth = 2; for (const cx of [-160, 2080]) for (let r = 60; r < 760; r += 9) { S.beginPath(); S.ellipse(cx + 10 * Math.sin(r * .02 + t * 2), 560, r * 1.02, r * 1.4, .25 * (cx < 0 ? 1 : -1), 0, 7); S.stroke(); } const g = S.createRadialGradient(960, 540, 420, 960, 540, 1080); g.addColorStop(0, '#fff'); g.addColorStop(.45, 'rgba(255,255,255,.85)'); g.addColorStop(1, 'rgba(255,255,255,0)'); S.fillStyle = g; S.fillRect(0, 0, W, H); }
     const z = mix(.80, 1, pop) * (1 + t * .055), s = 560 * z, look = T > .62 ? 'pip-up' : 'c-pip', b = [.533, .883].some((q) => Math.abs(T - q - .03) < .026) ? 'pip-shut' : [.533, .883].some((q) => Math.abs(T - q - .03) < .06) ? 'pip-half' : look;
     S.drawImage(IMG[b], 960 - s / 2, 590 - s * .60, s, s);
     const d = out(at(t, .52, .5)), pw = 420, ph = pw * IMG.idle.height / IMG.idle.width; S.save(); S.shadowColor = 'rgba(30,20,50,.28)'; S.shadowBlur = 40; S.shadowOffsetY = 14; if (t > .52) img(S, 'idle', 960 - pw / 2, mix(-130, 44, d), pw); S.restore();
-    const cap = 'Free for Windows 10 and 11', cp = out(at(t, .70, .4)); if (cp > 0) { S.globalAlpha = cp; say(S, cap, 960 - wide(S, cap, 58, 550) / 2, 962 + (1 - cp) * 18, 58, '#1b1820', 550); S.globalAlpha = 1; }
+    const cap = 'Free for Windows 10 and 11', cp = out(at(t, .33, .12)); if (cp > 0) { S.globalAlpha = cp; say(S, cap, 960 - wide(S, cap, 58, 550) / 2, 962 + (1 - cp) * 18, 58, '#1b1820', 550); S.globalAlpha = 1; }
     return { lens: { zoom: 1 }, crt: { lines: .006, grain: .01 } }; }],
 ];
 function fill2(c, col) { c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = col; c.fillRect(0, 0, W, H); }
+// ---- The song. Every beat above is written on the reference clip's clock; this table bends that clock so each cut lands on the music.
+// [song beat, time in the film above]. -7 = the first frame, 0 = the drop, 8 / 16 / 24 = new phrases, 28 = everything stops but the singer, 32 = it all
+// comes back, 33 = the last kick. A quarter = one sixteenth note. music.py cuts the song to the same BEAT and DROP.
+const BEAT = .44153, DROP = 3.1, QUIET = 28, BACK = 32, LAST = 33;
+const SYNC = [[-6, .6333], [-5, 1.1], [-4.75, 1.2167], [-4.5, 1.3167], ...CUTS3.map((c, i) => [-4 + i / 4, c]), [0, 3.1333], [.5, 3.4133], [1.8, 4.1333], [2, 4.2333], [4, 5.05], [4.75, 5.36],
+  [5, 5.4667], [6, 5.9], [7, 6.3167], [7.7, 6.6333], [8, 6.7333], [8.2, 6.95], [8.53, 7.1], [8.75, 7.2], [9, 7.3], [9.25, 7.4167], [9.5, 7.5667], ...CUTS9.map((c, i) => [i ? 10.25 + i / 4 : 10, c]),
+  [12, 8.65], [12.5, 8.8167], [12.75, 8.9667], [13, 9.1333], [13.25, 9.2333], [13.5, 9.3333], [13.67, 9.4667], [14, 9.6167], [15, 10.1367], [16, 10.5333], [17, 10.9533], [19, 11.6667],
+  [20.25, 12.3333], [20.4, 12.4], [21, 12.6333], [21.85, 12.95], [22, 13], ...[...Array(10)].map((_, i) => [24 + i / 4, 13.4667 + i * .13333]), [27, 14.9067], [28, 15.1667], [29, 15.5967], [30, 16.4667], [31, 16.8167], [31.62, 16.9867], [32, 17.2667]]
+  .map(([b, f]) => [Math.round((DROP + b * BEAT) * FPS) / FPS, f]);
+SYNC.unshift([0, 0]); SYNC.push([DUR, DUR]);
+function songClock(t) { let i = 1; while (i < SYNC.length - 1 && t >= SYNC[i][0] - 1e-6) i++; const [a, fa] = SYNC[i - 1], [b, fb] = SYNC[i]; return fa + (fb - fa) * (t - a) / (b - a); }
+const BIG = [0, 8, 10, 14, 16, 22, 24, 32], NEGATIVE = [-2, -1, 3];   // colours tear apart on the big hits; three beats show the picture as a negative for 3 frames
 function drawFilm(fx, time) {
-  const fr = Math.round(cl(time, 0, DUR - 1 / FPS) * FPS), t = fr / FPS + 1e-5; let b = BEATS[0]; for (const x of BEATS) if (t >= x[0] - .002) b = x;
-  for (const c of [fx.S, fx.O]) { c.reset(); c.clearRect(0, 0, W, H); } fx.draw(fr, b[2](fx.S, fx.O, Math.max(0, t - b[0]), fr)); return b[1];
+  const fr = Math.round(cl(time, 0, DUR - 1 / FPS) * FPS), t = songClock(fr / FPS) + 1e-5; let b = BEATS[0]; for (const x of BEATS) if (t >= x[0] - .002) b = x;
+  for (const c of [fx.S, fx.O]) { c.reset(); c.clearRect(0, 0, W, H); } const f = b[2](fx.S, fx.O, Math.max(0, t - b[0]), fr);
+  // On every kick the whole picture jumps a little closer and settles. It stands still while the song is quiet.
+  const n = (fr / FPS - DROP) / BEAT + .02, k = Math.floor(n), age = (n - k) * BEAT, kick = (n > QUIET && n < BACK) || k > LAST ? 0 : Math.exp(-age * 15), big = BIG.includes(k);
+  f.lens = { ...f.lens, zoom: (f.lens?.zoom ?? 1) * (1 + (big ? .035 : .018) * kick) }; f.crt = { ...f.crt, rgb: (f.crt?.rgb || 0) + (big ? (k === BACK ? 16 : 34) : 6) * kick * (kick > .04) };
+  if (NEGATIVE.includes(k) && age < .055) f.crt.inv = 1;
+  if (k === 16 && n < 16.42) wipe(fx.O, at(n, 16, .42), '#f0420f');
+  fx.draw(fr, f); return b[1];
 }
+// A flat sheet of colour with a white-hot edge, pulled off the picture to the right.
+function wipe(c, p, col) { const x = W * io(p) * 1.1 - 60; c.save(); c.fillStyle = col; c.fillRect(x, 0, W * 1.2, H); c.shadowColor = '#fff'; c.shadowBlur = 60; c.fillStyle = '#fff'; c.fillRect(x - 9, -60, 18, H + 120); c.restore(); }
