@@ -128,14 +128,22 @@ invoke("get_settings").then(applySettings);
 function stayOpen() {
   return state.staged.length > 0 || state.busy || Date.now() < state.doneUntil;
 }
+// Is a tab open right now (mouse on the notch, typing, a job running, ...)?
+function notchOpen() {
+  return (state.hovering && !state.dismissed) || state.dragging || seek.drag || state.shotBusy || state.typing || stayOpen() || hotkeyOpen();
+}
+// The approval card popped out of a CLOSED notch. Then it is a visitor: it keeps its place when
+// the mouse comes to click Allow (no jump to the Agents tab under the mouse), and once it is
+// answered the notch closes again. If a tab was open already, you go back to that tab.
+let askPopup = false;
 function mode() {
   // While you look at the Agents tab, an approval for the session shown there is answered
   // in its block (Allow/Deny in the bottom row) instead of the big approval card.
   const looking = (state.hovering && !state.dismissed) || state.typing;
-  if (state.approvals.length && !(looking && state.tab === "agents" && agentApproval(agentSelected()))) return "approval";
+  if (state.approvals.length && (askPopup || !(looking && state.tab === "agents" && agentApproval(agentSelected())))) return "approval";
   // First start: "Connect your AI agents?" stays until it's answered (two buttons).
   if (state.intro) return "welcome";
-  if ((state.hovering && !state.dismissed) || state.dragging || seek.drag || state.shotBusy || state.typing || stayOpen() || hotkeyOpen()) {
+  if (notchOpen()) {
     return state.tab === "media" ? "expanded" : state.tab;
   }
   if (state.alert && Date.now() < state.alert.until) return "alert";
@@ -174,6 +182,7 @@ let progressLoop = false, stillFrames = 0; // see startProgressLoop()
 const seek = { drag: null, hold: null }; // song bar drag, see "Drag (or click) the song bar"
 function render() {
   const m = mode();
+  askPopup = state.approvals.length > 0 && (askPopup || (m === "approval" && !notchOpen())); // see mode()
   // Preserve the live level and paused lyric flags between renders.
   if (m !== lastMode) notch.classList.replace(lastMode || "idle", m);
   notch.classList.toggle("is-playing", !!music()?.playing);
@@ -470,7 +479,9 @@ listen("hover", (inside) => {
     // cost its first frames ("laggy opening"), so let that settle first.
     }, Math.max(90, state.settings.hover_delay_ms || 0));
   } else {
-    state.dismissed = false; // mouse left: next visit opens normally again
+    // Mouse left: next visit opens normally again. It was closed on purpose, so it is closed
+    // NOW: any redraw in the next 250 ms would otherwise flash the old tab.
+    if (state.dismissed) state.dismissed = state.hovering = false;
     // Small delay so a mouse wiggle at the edge doesn't flicker.
     collapseTimer = setTimeout(() => {
       state.hovering = false;
@@ -945,8 +956,18 @@ listen("approval", (card) => {
 });
 listen("approval-closed", (id) => {
   state.approvals = state.approvals.filter((c) => c.id !== id);
-  render();
+  approvalGone();
 });
+// A card was answered (here or in the terminal) or ran out. Last one gone and it had popped
+// out of the closed notch → close again, even though the mouse is still where "Allow" was.
+function approvalGone() {
+  if (askPopup && !state.approvals.length) {
+    askPopup = false;
+    if (mouseInside) state.dismissed = true; // until the mouse leaves
+    else state.hovering = false;
+  }
+  render();
+}
 
 // Rust's one-line summary ("Run: cargo test", "Edit main.js", "Search: foo") split into
 // plain words + the thing itself, for "wants to run [cargo test]". Unknown shapes (an MCP
@@ -991,7 +1012,7 @@ document.querySelectorAll("[data-decision]").forEach((btn) =>
     const card = state.approvals.shift();
     if (!card) return;
     invoke("resolve_approval", { id: card.id, decision: btn.dataset.decision });
-    render();
+    approvalGone();
   })
 );
 

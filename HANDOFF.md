@@ -1,6 +1,14 @@
 # Handoff
 
-_Last updated 2026-12-24 (main = 0.1.13 "Pipnotch", approved by the owner and merged)_
+_Last updated 2026-12-26 (main = 0.1.13 "Pipnotch", approved by the owner and merged)_
+
+## Next version (0.1.14), on the session branch, NOT merged (waits for the owner's "approve")
+- 2026-12-26, owner's bug on 0.1.13: the approval card popped up, but as soon as the mouse came to press Allow it turned
+  into the Agents tab, and after Allow the last open tab (AI usage, Agents) stayed open. Cause: `mode()` (main.js) shows
+  the request inside the Agents tab whenever the mouse is on the notch and the last tab was Agents. Fix: `askPopup` = the
+  card came out of a CLOSED notch → it stays a card, and `approvalGone()` closes the notch after the last answer. A tab
+  that was already open still stays / comes back. New `tests/approval.py` (fails on 0.1.13, passes now); all other UI tests pass.
+  Owner test (Windows): last tab = Agents or AI usage, let Codex ask → move to Allow → card must not change → click → notch closes.
 
 ## v0.1.13 (2026-12-24, merged to main): new name Pipnotch + ask before connecting
 - Owner chose **Pipnotch** (a free Mac app is already called Notchy). Renamed everywhere people see it, in the
