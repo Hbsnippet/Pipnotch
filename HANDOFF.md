@@ -22,13 +22,16 @@ _Last updated 2026-12-24 (main = 0.1.13 "Pipnotch", approved by the owner and me
   the new pictures + trailer, Submission options). **SUBMITTED 2026-12-26**, status
   "In certification" (publishes by itself when it passes; result comes by email, up to 3 business days). Not confirmed:
   whether the owner tested the 0.1.13 msix on their PC. If rejected: read the report, fix, new submission. While waiting:
-  don't press "Cancel certification"; next = GitHub release v0.1.13, repo description, X post once the Store page is live.
+  don't press "Cancel certification"; next = X post once the Store page is live.
 - 2026-12-26: owner didn't like the first pictures/trailer → NEW set in `store/media/` (scripts + sample art, in git):
   9 screenshots (4K), trailer (52 s, 1080p60, own music made by `music.py`), thumbnail, 16:9 banner. Look: flat pastel per
   feature, the icon's wave, our companions, big Inter headline, real app cutouts. `./render.sh pictures|trailer` → `store/out/media/out/`.
   Thumbnail, banner, 9:16 poster, 1:1 box art = `art.js` (the app icon's sunset hills + companions on the notch); tile icons too.
   These replace everything sent before (all sent in chat 2026-12-26). The music was only checked by its levels here, not by ear.
-- TODO owner: GitHub release v0.1.13 (newest public release is still v0.1.7 "Notchy"), repo description text.
+- GitHub release v0.1.13 is public (tag on c9029ba, same code as the Store package; CI attached the .exe). The owner merged
+  this branch into main as PR 1 (docs + store/media only, no app code) and updated the repo description.
+- Repo stays public with NO licence on purpose (all rights reserved; paid Pro later). Don't make it private: the Store's
+  privacy policy link and the .exe download live here.
 - Next: owner uploads to the Store, from the newest green `Build Windows` run on main: the
   UNSIGNED `.msix` + forms (store/README.md). Partner Center must have the name "Pipnotch - Dynamic Notch" reserved.
 - Small thing seen: on the Phone tab all rows fade in again each time a new file arrives (list is rebuilt).
