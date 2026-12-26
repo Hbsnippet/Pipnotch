@@ -10,6 +10,16 @@ _Last updated 2026-12-26 (main = 0.1.13 "Pipnotch", approved by the owner and me
   that was already open still stays / comes back. New `tests/approval.py` (fails on 0.1.13, passes now); all other UI tests pass.
   Owner test (Windows): last tab = Agents or AI usage, let Codex ask → move to Allow → card must not change → click → notch closes.
 
+## Launch film "Just look up." (2026-12-26, session branch, store/film/)
+- Owner asked for a "crazy launch video" made with the skills of github.com/Leonxlnx/cinetic (launch direction) and
+  github.com/heygen-com/hyperframes (motion rules, sounds). 32.2 s, 1080p60, 8 scenes, own music. Storyboard + rules: `store/film/BRIEF.md`.
+- `./make.sh` (all, ~7 min) · `./make.sh draft` (~30 s) · `./make.sh music files` (only those scenes again) → `store/out/film/pipnotch-film.mp4`.
+  freeze.js freezes the real app screens; engine.js + scenes/ = the film as a pure function of time; render.js = real motion blur;
+  music.py + mix.py = sound from the scenes' cue lists. Fonts, gsap, sharp and the Pixabay sounds are fetched, never committed.
+- Checked here with stills, seam strips and measured loudness (-14 LUFS). Nobody has listened to it yet: the owner should.
+- The agent scene shows the real card, so the name "Claude" is visible; owner was asked whether that is fine.
+- Store: the submission in certification has the older 52 s trailer. Swap only in a NEW submission after this one is through.
+
 ## v0.1.13 (2026-12-24, merged to main): new name Pipnotch + ask before connecting
 - Owner chose **Pipnotch** (a free Mac app is already called Notchy). Renamed everywhere people see it, in the
   repo files, CI artifacts (`pipnotch-windows`, `pipnotch-msix`) and Store texts. Hidden ids keep `notchy`
