@@ -18,6 +18,8 @@ _Last updated 2026-12-24 (main = 0.1.13 "Pipnotch", approved by the owner and me
 - About text now says Windows 10 and 11.
 - Final build of main: green, run 51579813534. Store file = `Pipnotch_0.1.13.0_x64.msix` in artifact `pipnotch-msix`.
 - Partner Center: owner reserved "Pipnotch - Dynamic Notch" (2026-12-24) and is filling in the first submission.
+- 2026-12-26: package accepted (Validated). Pricing, Properties, Age ratings, Packages complete; left: Store listings +
+  Submission options, then Submit. Sent in chat: Store trailer (mp4, silent AAC track), thumbnail and 16:9 banner (1920x1080).
 - TODO owner: GitHub release v0.1.13 (newest public release is still v0.1.7 "Notchy"), repo description text.
 - Next: owner uploads to the Store, from the newest green `Build Windows` run on main: the
   UNSIGNED `.msix` + forms (store/README.md). Partner Center must have the name "Pipnotch - Dynamic Notch" reserved.
