@@ -57,12 +57,12 @@ const html = (s) => { const p = PAL[s.pal], n = s.next && PAL[s.next]; const cos
  <script>document.querySelectorAll('.co').forEach((e)=>{e.innerHTML=COMPANIONS.find((x)=>x.id===e.dataset.c).svg});
  const $=(q)=>document.querySelector(q),$$=(q)=>[...document.querySelectorAll(q)],cl=(x)=>Math.max(0,Math.min(1,x)),io=(x)=>{x=cl(x);return x<.5?4*x**3:1-(-2*x+2)**3/2},outc=(x)=>1-(1-cl(x))**4,spr=(t)=>t<=0?0:1-Math.exp(-7.5*t)*Math.cos(12*t);
  const s=${JSON.stringify({ end: !!s.end, dur: s.dur, row: !!s.row, fly: s.fly || [], pdfAt: s.pdfAt || 0, next: !!s.next, tx: s.cx || 960 })};
- const hw=(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('h1'));return r.getBoundingClientRect().width})();
+ let hw=0; // headline width, read on the first frame: before that the font isn't loaded and the number is wrong
  function draw(t,o){ // everything on the stage is a plain function of time
   const up=outc(t/.7);$('#wave').style.transform='translateY('+(1-up)*320+'px)';$('#w1').setAttribute('transform','translate('+Math.sin(t*.9)*60+' 0)');$('#w2').setAttribute('transform','translate('+Math.sin(t*.9+2)*-50+' 0)');
   const beat=Math.abs(Math.sin(t*2*Math.PI))**1; $$('.co').forEach((e,i)=>{const d=s.end?(e.id==='big'?.1:.9+i*.06):s.row?.55+i*.075:.7+i*.25,k=spr(t-d),b=e.id==='big'?.55:1,h=(1-Math.min(1,k))*260,sq=.035*beat*b;e.style.transform='translateY('+(k<1?h:-(k-1)*90)+'px) scale('+(1+sq)+','+(1-sq)+')';e.style.opacity=t<d?0:1});
   $$('h1 span').forEach((e,i)=>{const k=spr(t-(s.end?.35:.08)-i*.1);e.style.transform='translateY('+(1-k)*90+'px) scale('+(.7+.3*k)+')';e.style.opacity=cl((t-(s.end?.35:.08)-i*.1)*8)});
-  if(!s.end){const m=io((t-.75)/.45),big=Math.min(1.18,1760/hw);$('#head').style.transform='translateY('+(1-m)*330+'px) scale('+(big+(1-big)*m)+')'}
+  if(!s.end){if(!hw)hw=$$('h1 span').reduce((w,e)=>w+e.offsetWidth,0);const m=io((t-.75)/.45),big=Math.min(1.18,1640/hw);$('#head').style.transform='translateY('+(1-m)*330+'px) scale('+(big+(1-big)*m)+')'}
   const sb=outc((t-(s.end?.8:1.15))/.45);$('#sub').style.opacity=sb*.8;$('#sub').style.transform='translateY('+(1-sb)*18+'px)';
   const u0=spr(t-.95),u=u0>1?1+(u0-1)*.25:u0,k=${K}*o.cam*(.8+.2*u);$('#ui').style.transform='translate('+(s.tx-280*k)+'px,'+(${TOP}-8*k+(1-u)*820)+'px) scale('+k+')';$('#ui').style.opacity=t<.95?0:1;
   $$('.ph:not(.fl)').forEach((e,i)=>{const a=spr(t-.95-i*.12),f=io((t-1.55-i*.07)/.38),x=960-(70+125)-i*20,y=560-(392+100)-i*150;e.style.transform='translate('+(x*f-(1-Math.min(1,a))*420)+'px,'+y*f+'px) rotate('+([-9,6,-4][i]*(1-f))+'deg) scale('+(1-.72*f)+')';e.style.opacity=t<.95?0:1-cl((f-.86)*8)});
@@ -95,6 +95,7 @@ async function render(browser, name) {
   const done = new Set(), once = (k) => !done.has(k) && done.add(k);
   for (const [k, on] of s.hover || []) if (k < 0 && once('h' + k)) await fr.evaluate((on) => fire('hover', on), on);
   for (let i = 0; i < 60; i++) await fr.evaluate(() => __tick(16.6667));
+  if (process.env.CHECK) { const q = await p.evaluate(() => { let l = 1e9, r = -1e9; for (let i = 0; i < 120; i++) { draw(i / 60, { cam: 1, pos: null, rk: -1 }); for (const e of document.querySelectorAll('h1 span')) { if (+e.style.opacity < .02) continue; const b = e.getBoundingClientRect(); l = Math.min(l, b.left); r = Math.max(r, b.right); } } return [Math.round(l), Math.round(1920 - r)]; }); console.log(name, 'headline gap left/right', q.join(' / '), Math.min(...q) < 60 ? 'TOO CLOSE' : 'ok'); await ctx.close(); fs.unlinkSync(`${D}/_t_${name}.html`); return; }
   const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS / STEP), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '12', '-pix_fmt', 'yuv420p', '-r', '60', `${D}/tr_${name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
   const camAt = (t) => { let v = s.cam[0][1]; for (const [k, z] of s.cam.slice(1)) v += (z - v) * ease((t - k) / .42); return v; }, tx = s.cx || 960, missing = [];
   let pos = s.cur.length ? { x: s.cur[0][2], y: s.cur[0][3] } : null, seg = null, ci = 1, rip = null; const N = Math.round(s.dur * FPS);
