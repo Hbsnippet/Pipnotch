@@ -8,9 +8,9 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
   the request inside the Agents tab whenever the mouse is on the notch and the last tab was Agents. Fix: `askPopup` = the
   card came out of a CLOSED notch → it stays a card, and `approvalGone()` closes the notch after the last answer. A tab
   that was already open still stays / comes back. New `tests/approval.py` (fails on 0.1.13, passes now); all other UI tests pass.
-  Windows build of main: green, run 51922906097 (artifact `pipnotch-windows`). Not a GitHub release yet, not in the Store yet.
-  **Owner tested on Windows 11 (2026-12-26): works, no issue.** Next: the owner publishes the GitHub release v0.1.14 (this kind of
-  session may not create releases; CI attaches the .exe by itself). After the Store certification of 0.1.13: new submission
+  Windows build of main: green, run 51922906097 (artifact `pipnotch-windows`). Not in the Store yet.
+  **Owner tested on Windows 11 (2026-12-26): works, no issue.** GitHub release v0.1.14 is live
+  (published by the owner; this kind of session may not create releases), .exe attached by CI. After the Store certification of 0.1.13: new submission
   with 0.1.14 (MSIX = artifact `pipnotch-msix` of the same run) + the new launch film as trailer. X teaser post now, main post when the Store page is live.
 
 ## Launch film "Just look up." (2026-12-26, session branch, store/film/)
