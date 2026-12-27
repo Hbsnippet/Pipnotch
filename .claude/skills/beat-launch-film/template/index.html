@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" /><title>Launch film</title>
+<!-- song.py writes the size and the length into this file. -->
+<script>window.SIZE = [1920, 1080];</script>
+<style>html, body { margin: 0; background: #000; } #root { position: relative; overflow: hidden; } #screen { display: block; }</style>
+<script src="fx.js"></script>
+<script src="lib.js"></script>
+<script src="film.js"></script>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1920" data-height="1080" data-fps="60">
+  <canvas id="screen" width="1920" height="1080"></canvas>
+  <audio id="sound" src="assets/sound.wav" data-start="0" data-duration="8" data-track-index="1" data-volume="1"></audio>
+</div>
+<script>
+  window.__timelines = window.__timelines || {};
+  (() => {
+    let fx = null, last = 0; const renderAt = (t) => { last = t; if (fx) drawFilm(fx, t); };
+    // The render waits for this promise (fonts, pictures, shaders) before the first frame.
+    const ready = (async () => { await loadAll(); fx = new FX(document.getElementById('screen')); renderAt(last); return true; })();
+    window.__hf = window.__hf || {}; window.__hf.buildReady = window.__hf.buildReady || {}; window.__hf.buildReady.film = ready; window.__film = { ready, renderAt, plan: () => plan() };
+    window.addEventListener('hf-seek', (e) => { if (fx) renderAt(e.detail.time); else { last = e.detail.time; e.detail.waitUntil && e.detail.waitUntil(ready.then(() => renderAt(e.detail.time))); } });
+  })();
+</script>
+</body>
+</html>

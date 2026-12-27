@@ -2,6 +2,13 @@
 
 _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
 
+## Skill: beat-launch-film (2026-12-27, no app code changed)
+- `.claude/skills/beat-launch-film/` = the way the launch film was made, for any product: engine, beat finder (`scripts/song.py`),
+  checker (`scripts/check.py`), effect recipes, Pipnotch film as the example. Works 16:9 and 9:16. Owner also got it as a `.skill` file.
+- Tested: tempo found on 5 made-up songs and the owner's song; two sample films (16:9, 9:16) rendered and passed the checker.
+  Not yet used on a real second product.
+- Next: a film for another project of the owner, or the vertical Pipnotch film.
+
 ## Launch film (2026-12-26, branch claude/vibrant-franklin-dqvvud, no app code changed)
 - Owner sent an 18 s reference clip and asked for the same design, timing and effects for Pipnotch. Made in `store/launch/`
   (README.md there = beat table, how to change words). 18.17 s, 1080p60, own words and pictures (nothing copied from the clips).

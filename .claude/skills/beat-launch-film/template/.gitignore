@@ -1,0 +1,6 @@
+assets/music.*
+assets/sound.wav
+assets/bars.json
+out/
+.hyperframes/
+renders/
