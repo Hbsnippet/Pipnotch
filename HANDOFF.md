@@ -22,9 +22,13 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
   Its files are in no repo (sent to the owner as mp4 + zip). First try was a drawn cartoon cart: the owner REJECTED it.
   Look the owner wants for launch films: sleek product film like viral-hook-launch, one mark fixed in the centre, black + white + one
   colour, real devices / textures / light. No cartoons, no flat bright illustration colours.
-  Next (ask first): put this look into the skill as its default, and swap the sample film.
+  DONE 2026-12-27 (owner said yes): this look is now the skill's default (`references/look.md`, `kit/photo.js` = own rendered
+  deserts/water/rooms/clouds/skies, `kit/props.js` = phone, laptop, dials, voice bars; `pinned` mark checked by check.js) and the sample
+  film is now "Nil" (made-up noise app, one orange bar that becomes the i), pushed to the skill repo's main, version 1.1.0.
+  Lesson: a ": " inside the description line of SKILL.md breaks `npx skills add`; always test the install from GitHub after a push.
+  Owner still has to add the About text + topics on the skill's GitHub page (this session can't).
   Owner's rules: commits there in the owner's name, no Claude lines; no Google film and no Pipnotch film in that repo.
-- Two films made with it: Tansy (made-up plant app, mock mode) and Pipnotch (real screens). Sources of the second: `store/film13/`.
+- Films made with it: Nil (the sample now; Tansy, the old drawn one, is gone from the repo), OpenAI concept, and Pipnotch (real screens). Sources of the second: `store/film13/`.
 - Not checked: how it sounds (measured only), and running the kit on Windows.
 
 ## Launch film "Just look up." (2026-12-26, session branch, store/film/)
