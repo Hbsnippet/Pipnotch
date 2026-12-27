@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>body{background:#000}</style><svg id="v" width="1920" height="1080" viewBox="0 0 1920 1080"></svg>
+<script defer>addEventListener('load',()=>{
+// Sunset hills. Every ridge has a bright rim fading into a dark foot, so shapes stay readable through the dither.
+const r=rnd(4242);let d=`<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#2c0f52"/><stop offset=".2" stop-color="#6b3fb0"/><stop offset=".4" stop-color="#c58ae8"/><stop offset=".56" stop-color="#ffb3a0"/><stop offset=".7" stop-color="#ffe0a8"/></linearGradient><linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fffbe0"/><stop offset=".55" stop-color="#ffd35c"/><stop offset="1" stop-color="#ff7a45"/></linearGradient><filter id="bl"><feGaussianBlur stdDeviation="60"/></filter>`,s='<rect width="1920" height="1080" fill="url(#sky)"/>';
+[[250,120,760,46,'#ff9fb0'],[1330,96,520,34,'#4a1f86'],[1120,196,900,52,'#ffc2b0'],[-60,262,640,40,'#4f258f'],[1500,310,520,34,'#ffd9b0'],[180,372,420,26,'#ffe2c4']].forEach(([x,y,w,h,c])=>s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h/2}" fill="${c}"/><rect x="${x+w*.22}" y="${y+h*.72}" width="${w*.62}" height="${h*.8}" rx="${h*.4}" fill="${c}"/>`);
+s+='<circle cx="1130" cy="500" r="360" fill="#ffd98a" opacity=".65" filter="url(#bl)"/><circle cx="1130" cy="490" r="270" fill="url(#sun)"/>';
+const L=[[560,58,'#ff8f8a','#b0408c',1.1],[640,74,'#ffb27a','#d8345e',.9],[715,84,'#c06be0','#4b1a7c',1.2],[800,78,'#ff7a5c','#8a1650',.8],[880,70,'#7b3fc0','#25093f',1.1],[985,56,'#e0405e','#1b0526',.7]];
+L.forEach(([y,a,c1,c2,q],n)=>{const p=[0,1,2].map(k=>[r()*6.300,(k+1)*(1.500+r()),a/(k*1.500+1)]);const f=x=>y+p.reduce((t,[o,w,m])=>t+Math.sin(o+w*q*x/640)*m,0);let e='';for(let x=-10;x<=1930;x+=8)e+=`${e?'L':'M'}${x} ${f(x).toFixed(1)}`;
+ d+=`<linearGradient id="l${n}" gradientUnits="userSpaceOnUse" x1="0" y1="${y-a}" x2="0" y2="${y+190}"><stop stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient><clipPath id="c${n}"><path d="${e}L1930 1090L-10 1090Z"/></clipPath>`;
+ s+=`<path d="${e}L1930 1090L-10 1090Z" fill="url(#l${n})"/><path d="${e}" fill="none" stroke="#fff0c8" stroke-width="${n<2?7:12}" opacity="${n==4?.55:.8}" clip-path="url(#c${n})"/>`;
+ if(n==2||n==4){for(let k=1;k<7;k++){let g='';for(let x=-10;x<=1930;x+=16)g+=`${g?'L':'M'}${x} ${(f(x)+k*(20+k*3)).toFixed(1)}`;s+=`<path d="${g}" fill="none" stroke="${n==2?'#ff9fd0':'#ff8a6a'}" stroke-width="${6-k*.6}" opacity="${.75-k*.09}" clip-path="url(#c${n})"/>`}}
+ if(n==3||n==5){for(let k=0;k<(n==5?15:11);k++){const x=r()*1900,h=(n==5?120:64)*(.7+r()*.6),b=f(x)+14;s+=`<path d="M${x} ${b-h}C${x+h*.26} ${b-h*.5} ${x+h*.2} ${b} ${x} ${b}C${x-h*.2} ${b} ${x-h*.26} ${b-h*.5} ${x} ${b-h}" fill="${n==5?'#16031f':'#4a0d3c'}"/>`}}
+});v.innerHTML='<defs>'+d+'</defs>'+s})</script>
+<script src="kit.js"></script></html>

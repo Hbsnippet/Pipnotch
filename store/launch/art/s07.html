@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>.surf{--bg:linear-gradient(160deg,#ffa51f 0%,#ff6b3a 52%,#f5415f 100%);--fg:#fff;--box:#fffaf5;--boxs:0 34px 80px #a81c2a59;--hx:820px;--fs:120px}
+.surf .h{font-weight:750;letter-spacing:-.055em}
+.chips>*{background:#fff3;box-shadow:inset 0 0 0 2px #ffffff8c;font-weight:600}
+.cd{left:640px;right:-40px;height:130px;border-radius:28px;background:#ffffff38;padding:0 40px;font-size:38px;font-weight:600;gap:28px}.cd u{width:52px;height:52px;border-radius:26px;border:4px solid #fff}
+</style><div class="surf"><svg class="abs" style="left:-330px;top:210px" width="740" height="740" viewBox="-370 -370 740 740"><circle r="362" fill="#fff3dc"/><g id="t"></g><path d="M0 0 150 -150" stroke="#4a0f1c" stroke-width="26" stroke-linecap="round"/><path d="M0 0 250 86" stroke="#f5415f" stroke-width="16" stroke-linecap="round"/><circle r="28" fill="#4a0f1c"/></svg>
+<div class="abs row" style="right:80px;top:76px;font-size:46px;gap:36px"><i data-i="bell"></i><i data-i="list"></i></div>
+<div class="h">Remind me to</div><div class="box"></div>
+<div class="tools" style="color:#4a0f1c"><span class="sq" style="background:#ff5a3c;color:#fff;border-radius:31px"><i data-i="plus" data-w="2.600"></i></span><span class="pad" style="background:#ffe6d6;border-radius:31px"><i data-i="clock"></i>Today, 6 pm</span><span class="pad" style="background:#ffe6d6;border-radius:31px"><i data-i="repeat"></i>Once</span></div>
+<div class="chips"><span><i data-i="moon"></i>Tonight</span><span><i data-i="sun"></i>Tomorrow</span><span><i data-i="cal"></i>Weekend</span><span><i data-i="home"></i>When I get home</span></div>
+<div class="abs row cd" style="top:946px"><u></u>Water the plants<span class="tn" style="margin-left:auto;margin-right:110px;font-weight:500">18:30</span></div></div>
+<script>let s='';for(let i=0;i<60;i++)s+=`<path d="M0 -336V${i%5?-318:-284}" transform="rotate(${i*6})" stroke="#4a0f1c" stroke-width="${i%5?5:13}" stroke-linecap="round"/>`;t.innerHTML=s</script>
+<script src="kit.js"></script></html>
