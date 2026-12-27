@@ -13,6 +13,13 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
   (published by the owner; this kind of session may not create releases), .exe attached by CI. After the Store certification of 0.1.13: new submission
   with 0.1.14 (MSIX = artifact `pipnotch-msix` of the same run) + the new launch film as trailer. X teaser post now, main post when the Store page is live.
 
+## Own skill "thirteen-clicks" + 13 s film (2026-12-27, session branch, NOT for main until "approve")
+- The owner wanted their own film skill, not a copy of cinetic / hyperframes / viral-hook-launch, strict 13 s, for any product
+  (also ones without access, e.g. "make one for Google AI, mock"). Format: one shape, 13 clicks with growing gaps, 780 frames at 60 fps,
+  music written by the clicks, tiny counter in a corner. It lives in its OWN GitHub repo (`thirteen-clicks`), not here.
+- Two films made with it: Tansy (made-up plant app, mock mode) and Pipnotch (real screens). Sources of the second: `store/film13/`.
+- Not checked: how it sounds (measured only), and running the kit on Windows.
+
 ## Launch film "Just look up." (2026-12-26, session branch, store/film/)
 - Owner asked for a "crazy launch video" made with the skills of github.com/Leonxlnx/cinetic (launch direction) and
   github.com/heygen-com/hyperframes (motion rules, sounds). 32.2 s, 1080p60, 8 scenes, own music. Storyboard + rules: `store/film/BRIEF.md`.

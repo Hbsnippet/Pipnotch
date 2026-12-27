@@ -1,0 +1,5 @@
+// Pipnotch's own interface, straight from its repo, with its built-in sample data
+const app = 'file://' + require('path').resolve(__dirname, '../../src/index.html');
+const s = (name, demo, w, r, theme = 'sorbet', css = '') => ({ name, url: `${app}?demo=${demo}&theme=${theme}`, selector: '#notch', wait: 900, css: '.bat,.battery{}' + css, size: { w, r } });
+module.exports = { viewport: { width: 600, height: 420 }, time: '2026-01-15T10:42:00', css: 'body{background:transparent!important}',
+  screens: [s('music', 'expanded', 460, 36), s('timer', 'timer', 460, 36), s('agents', 'agents', 530, 36), s('usage', 'usage', 460, 36), s('tools', 'tools', 460, 36), s('clip', 'clip', 530, 36), s('approval', 'approval', 480, 36), s('playing', 'playing', 200, 12), s('counting', 'counting', 170, 12), s('done', 'agents-pill-claude', 290, 12), s('home', 'home', 460, 36), s('home-frost', 'home', 460, 36, 'frost'), s('home-champagne', 'home', 460, 36, 'champagne'), s('pill', 'idle', 110, 12), s('phone', 'phone', 460, 36)] };
