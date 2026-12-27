@@ -1,3 +1,5 @@
+// EXAMPLE ONLY: look up how an effect is drawn. Do not copy the clock at the bottom (BEAT, DROP, SYNC, QUIET...): those numbers belong to that
+// film's own song. New films get theirs from the user's song through scripts/song.py.
 // Pipnotch launch film: the 18 beats. Times are in seconds and sit on the 60 fps grid. Nothing here keeps state between frames.
 const FPS = 60, DUR = 1090 / 60;
 const UI = ['idle', 'pill-claude', 'pill-codex', 'approval', 'agents', 'needs', 'done', 'question', 'reply', 'edits', 'usage', 'counting', 'music', 'pill-lyric', 'timer', 'clip', 'phone', 'tools', 'tools-done', 'home'];

@@ -7,6 +7,8 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
   checker (`scripts/check.py`), effect recipes, Pipnotch film as the example. Works 16:9 and 9:16. Owner also got it as a `.skill` file.
 - Tested: tempo found on 5 made-up songs and the owner's song; two sample films (16:9, 9:16) rendered and passed the checker.
   Not yet used on a real second product.
+- Public home: https://github.com/Hbsnippet/beat-launch-film (change it there first, copy here). Ships no song: users bring their own.
+  Commits there are in the owner's name only, as the owner asked.
 - Next: a film for another project of the owner, or the vertical Pipnotch film.
 
 ## Launch film (2026-12-26, branch claude/vibrant-franklin-dqvvud, no app code changed)

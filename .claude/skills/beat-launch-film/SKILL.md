@@ -9,11 +9,13 @@ compatibility: node 22+, Playwright with Chromium, python3 with numpy, ffmpeg, a
 A film here is one canvas drawn from the time alone: no video editor, no footage, no state between frames. That is why a single
 frame can be checked in seconds, and why every cut can sit on an exact frame of the song.
 
-`<skill>` below = the folder this file is in.
+`<skill>` below = the folder this file is in. If the user only pasted the GitHub link, clone the repo to a folder outside their
+project first and work from there; nothing needs installing as a skill for it to work.
 
 ## 1. Get what you need
 - **The product**: read its site, README or code. Use its real screens and real claims; invent neither features, numbers nor quotes.
-- **A song file from the user** (or a video containing it). Do not compose one: made-up music was the one thing the first film's
+- **A song file from the user** (or a video containing it). The music is always theirs: this skill ships none, and tempo, drop and
+  cut times are measured from their file every time, never reused from an example or an earlier film. Do not compose one: made-up music was the one thing the first film's
   owner called "very bad". If there is none, build on a silent grid (`song.py silent`), say so, and ask for a song.
 - **A reference clip**, if they have one. Make a sheet of it (`ffmpeg -i ref.mp4 -vf "fps=4,scale=320:-1,tile=6x8" -frames:v 1 ref.jpg`)
   and write down cut times and kinds of effect. Take rhythm and technique from it, never its words, footage, logos or characters.
@@ -24,7 +26,7 @@ Start working with sensible defaults (18 s, 1920x1080). Ask only for what cannot
 ```bash
 cp -r <skill>/template my-film && cd my-film && mkdir -p assets
 python3 <skill>/scripts/song.py look song.mp3
-python3 <skill>/scripts/song.py cut song.mp3 --drop 14.07 --lead 7 --dur 18.17      # add --size 1080x1920 for phones
+python3 <skill>/scripts/song.py cut song.mp3 --drop SECONDS --lead BEATS --dur SECONDS      # add --size 1080x1920 for phones
 ```
 `look` lists every beat with its bass and voice level, quiet stretches, and where the bass comes back. Beat 0 of the film is the
 second you give as `--drop`. Choose the piece so that the drop falls about a sixth to a third in, a quiet bar falls near the end
@@ -46,7 +48,7 @@ One idea, about 25 words in total, one short line per scene. A shape that works:
 ## 4. Write the scenes in `film.js`
 Each scene is `[beat, name, draw(S, O, n, t, fr)]`. Read `references/effects.md` first: it has every shader setting, the drawing
 helpers and recipes by effect. `references/pipnotch-film.js` is the full 18-scene film these came from; search it for a recipe
-rather than reading it whole (its scenes are timed in seconds, yours in beats). Replace the sample scenes completely, and give
+rather than reading it whole (its scenes are timed in seconds, yours in beats, and its clock numbers fit only its own song). Replace the sample scenes completely, and give
 the film the product's own colours and shapes, so it doesn't look like the last one.
 
 What makes it feel cut to the music:
