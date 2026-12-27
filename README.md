@@ -2,6 +2,8 @@
 
 A small notch for the top of your Windows 10 or 11 screen. Hover it to open it.
 
+[Watch the 18-second launch trailer on X](https://x.com/lukecodez/status/2137149251100770724)
+
 - **Music**: what's playing, play/pause/skip, album art and synced lyrics
 - **Timer and stopwatch**, plus a small to-do list
 - **Clipboard history**, kept in memory only
