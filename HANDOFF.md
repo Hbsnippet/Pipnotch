@@ -18,7 +18,11 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
   (also ones without access, e.g. "make one for Google AI, mock"). Format: one shape, 13 clicks with growing gaps, 780 frames at 60 fps,
   music written by the clicks, tiny counter in a corner. It lives in its OWN GitHub repo (`thirteen-clicks`), not here.
   Finished and tested from an empty folder (install, checks, draft render). Pushed 2026-12-27 to github.com/Hbsnippet/thirteen-clicks (main), install from GitHub tested.
-  Next: the owner names a real product and a film gets made for it with the skill, as the real test.
+  Real test done 2026-12-27: an unofficial OpenAI concept film ("the dot": one white dot stays in the middle for 13 s and becomes the O).
+  Its files are in no repo (sent to the owner as mp4 + zip). First try was a drawn cartoon cart: the owner REJECTED it.
+  Look the owner wants for launch films: sleek product film like viral-hook-launch, one mark fixed in the centre, black + white + one
+  colour, real devices / textures / light. No cartoons, no flat bright illustration colours.
+  Next (ask first): put this look into the skill as its default, and swap the sample film.
   Owner's rules: commits there in the owner's name, no Claude lines; no Google film and no Pipnotch film in that repo.
 - Two films made with it: Tansy (made-up plant app, mock mode) and Pipnotch (real screens). Sources of the second: `store/film13/`.
 - Not checked: how it sounds (measured only), and running the kit on Windows.
