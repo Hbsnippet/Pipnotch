@@ -17,6 +17,8 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
 - The owner wanted their own film skill, not a copy of cinetic / hyperframes / viral-hook-launch, strict 13 s, for any product
   (also ones without access, e.g. "make one for Google AI, mock"). Format: one shape, 13 clicks with growing gaps, 780 frames at 60 fps,
   music written by the clicks, tiny counter in a corner. It lives in its OWN GitHub repo (`thirteen-clicks`), not here.
+  Finished and tested from an empty folder (install, checks, draft render). Next: the owner creates the repo, then it gets pushed there.
+  Owner's rules: commits there in the owner's name, no Claude lines; no Google film and no Pipnotch film in that repo.
 - Two films made with it: Tansy (made-up plant app, mock mode) and Pipnotch (real screens). Sources of the second: `store/film13/`.
 - Not checked: how it sounds (measured only), and running the kit on Windows.
 
