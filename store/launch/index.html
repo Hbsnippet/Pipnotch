@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Pipnotch launch film, 18.17 s, a HyperFrames composition: one canvas, drawn from the time alone (film.js + fx.js). -->
+<html lang="en">
+<head>
+<meta charset="utf-8" /><title>Pipnotch launch film</title>
+<style>html, body { margin: 0; background: #000; } #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; } #screen { position: absolute; inset: 0; width: 1920px; height: 1080px; display: block; }</style>
+<script src="assets/companions.js"></script>
+<script src="fx.js"></script>
+<script src="film.js"></script>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="18.166667" data-width="1920" data-height="1080" data-fps="60">
+  <canvas id="screen" width="1920" height="1080"></canvas>
+  <audio id="sound" src="assets/sound.wav" data-start="0" data-duration="18.166667" data-track-index="1" data-volume="1"></audio>
+</div>
+<script>
+  window.__timelines = window.__timelines || {};
+  (() => {
+    let fx = null, last = 0;
+    const renderAt = (t) => { last = t; if (fx) drawFilm(fx, t); };
+    // The render waits for this promise (fonts, pictures, shaders) before the first frame.
+    const ready = (async () => { window.SURFACE_INK = await (await fetch('assets/win/surfaces.json')).json(); await loadAll(); fx = new FX(document.getElementById('screen')); renderAt(last); return true; })();
+    window.__hf = window.__hf || {}; window.__hf.buildReady = window.__hf.buildReady || {}; window.__hf.buildReady.film = ready; window.__film = { ready, renderAt };
+    window.addEventListener('hf-seek', (e) => { if (fx) renderAt(e.detail.time); else { last = e.detail.time; e.detail.waitUntil && e.detail.waitUntil(ready.then(() => renderAt(e.detail.time))); } });
+  })();
+</script>
+</body>
+</html>

@@ -2,6 +2,10 @@
 
 A small notch for the top of your Windows 10 or 11 screen. Hover it to open it.
 
+![Pipnotch launch trailer, showing desktop tools and AI agents in one compact interface](./docs/launch.webp)
+
+[Watch with sound · 1080p MP4](https://github.com/Hbsnippet/Pipnotch/raw/refs/heads/main/docs/launch.mp4)
+
 - **Music**: what's playing, play/pause/skip, album art and synced lyrics
 - **Timer and stopwatch**, plus a small to-do list
 - **Clipboard history**, kept in memory only
