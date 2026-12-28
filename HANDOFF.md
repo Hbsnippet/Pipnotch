@@ -2,6 +2,23 @@
 
 _Last updated 2026-12-28 (main = 0.1.15, approved by the owner and merged)_
 
+## Commercial "Great ideas need room" (2026-12-28, branch claude/project-thread-apf5lv, no app code changed)
+- 35 s, 1080p60, all code, in `store/commercial/` (README.md there = beat table + how to change it). A typed sentence gets
+  squeezed by windows, the notch swallows them, does their jobs, the sentence gets its last word. The notch is the REAL app in a frame.
+- `./render.sh` (about 10 min) -> `store/out/commercial/pipnotch-commercial.mp4` + a version with effects only. Not in git.
+- Version 2, "calm" (`store/commercial/calm/`, `FILM=calm ./render.sh`): same story, one pale colour world, soft words, quiet
+  original music. The owner likes version 1 and wants it kept as is; they also want a Playboi Carti "2024" track quietly under
+  version 2 (they linked youtube YG3EhWlBaoI): the sound stays as first delivered (a ticks-only try was
+  rejected and deleted), only the made-up music gets replaced: `SONG=file SONG_AT=sec` does that.
+  Done with their file: `SONG_AT=51.27` puts the beat drop on the notch landing (5.95 s), `LOUD_CALM=-18`. The song file and the
+  finished video are NOT in git (public repo); a public ad needs a licence.
+- Music and effects are made by `sound.py` (120 BPM), so no rights problem. Checked by measuring only, NOT by ear.
+  The owner disliked made-up music once before: if so, put their song under the no-music version.
+- Next: owner's notes; maybe a 9:16 cut. Last line says "Free for Windows 10 and 11" (same as the Store listing).
+- Version 3, "reel" (`store/commercial/reel/`, 30.5 s): follows the owner's reference showreel shot for shot with Pipnotch's own
+  pictures; sound = that reel's own track (owner has permission, never commit it). `REEL=file ./reel/render.sh`. Delivered, waiting
+  for the owner's opinion. Sound was matched by measuring, never heard.
+
 ## Launch film (2026-12-26, branch claude/vibrant-franklin-dqvvud, no app code changed)
 - Owner sent an 18 s reference clip and asked for the same design, timing and effects for Pipnotch. Made in `store/launch/`
   (README.md there = beat table, how to change words). 18.17 s, 1080p60, own words and pictures (nothing copied from the clips).
