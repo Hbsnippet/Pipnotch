@@ -41,3 +41,12 @@ arrive violet and soft and then sharpen, split screens, one gliding camera, and 
 - The music is original, slow and low (-17 LUFS instead of -14). The `-no-music` file is for putting another song under it.
 - Your own song: `FILM=calm SONG=/path/song.mp3 SONG_AT=42.5 SONG_DB=-12 ./render.sh sound` (`SONG_AT` = second of the song to
   start at, a lower `SONG_DB` = quieter song). Keep the song file out of git.
+
+## Version 3: the reel (`reel/`)
+30.5 s, 21 fast shots that follow a showreel the owner picked (with permission): same shot times, moves and beat (127 BPM,
+beat n = 1.03 + n x 0.4724 s), but every picture is Pipnotch's own and drawn by code.
+- `film.js` = the 21 shots and their times, `bake.js` = things drawn once (cards, desk, phone), `index.html#play` = quick preview.
+- `art/` makes the paintings, the marble Pip and the app pictures into `assets/` (not in git, `ART=1` rebuilds them).
+- Render: `REEL="/path/to/the reel.mp4" ./reel/render.sh` -> `store/out/commercial-reel/`. The sound is the reel's own track,
+  copied unchanged, so never commit that file. Python needs numpy, scipy and pillow (`PY=/path/python`).
+- A few stills: `cd reel && node render.js --at 9.5,16 /tmp/look`. At most 5 light/dark turns per second (limit 6).

@@ -1,0 +1,11 @@
+// Films index.html.  node render.js OUT_DIR            every picture (60 a second) as JPEG
+//                    node render.js --at 1.5,9-9.5 OUT_DIR   only these seconds. WORKERS=4, FPS=60, NOBLUR=1
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), ROOT = path.resolve(__dirname, '../../..'), DUR = 30.5, FPS = +(process.env.FPS || 60), W = +(process.env.WORKERS || 4);
+const a = process.argv.slice(2), only = a[0] === '--at' ? a[1] : null, out = only ? a[2] : a[0]; fs.mkdirSync(out, { recursive: true });
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+const srv = http.createServer((q, r) => { const f = path.join(ROOT, path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/reel/, '/store/commercial/reel')); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': mime[path.extname(f)] || 'text/plain' }); r.end(e ? '' : b); }); });
+let L = []; if (only) for (const s of only.split(',')) { const [x, y] = s.split('-').map(Number); for (let i = Math.round(x * FPS); i <= Math.round((y ?? x) * FPS); i++) L.push(i); } else for (let i = 0; i < Math.round(DUR * FPS); i++) L.push(i);
+srv.listen(0, async () => { const t0 = Date.now(); let k = 0;
+  await Promise.all(Array.from({ length: Math.min(W, L.length) }, async () => { const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 960, height: 540 } }); p.on('pageerror', (e) => console.log('ERR', e.message, (e.stack || '').split('\n')[1])); await p.goto(`http://127.0.0.1:${srv.address().port}/reel/index.html`); await p.evaluate(() => ready);
+    while (k < L.length) { const js = L.slice(k, k += 6); for (const j of js) { const u = await p.evaluate(([t, nb]) => shot(t, nb ? 1 : samples(t)), [j / FPS, !!process.env.NOBLUR]).catch((e) => (console.log(j / FPS, e.message.split('\n').slice(0, 3).join(' | ')), null)); if (u) fs.writeFileSync(`${out}/f${String(j).padStart(5, '0')}_0.jpg`, Buffer.from(u.split(',')[1], 'base64')); } } await b.close(); }));
+  console.log(L.length, 'pictures,', Math.round((Date.now() - t0) / 1000) + ' s'); srv.close(); });

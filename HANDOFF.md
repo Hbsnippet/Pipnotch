@@ -15,6 +15,9 @@ _Last updated 2026-12-28 (main = 0.1.15, approved by the owner and merged)_
 - Music and effects are made by `sound.py` (120 BPM), so no rights problem. Checked by measuring only, NOT by ear.
   The owner disliked made-up music once before: if so, put their song under the no-music version.
 - Next: owner's notes; maybe a 9:16 cut. Last line says "Free for Windows 10 and 11" (same as the Store listing).
+- Version 3, "reel" (`store/commercial/reel/`, 30.5 s): follows the owner's reference showreel shot for shot with Pipnotch's own
+  pictures; sound = that reel's own track (owner has permission, never commit it). `REEL=file ./reel/render.sh`. Delivered, waiting
+  for the owner's opinion. Sound was matched by measuring, never heard.
 
 ## Launch film (2026-12-26, branch claude/vibrant-franklin-dqvvud, no app code changed)
 - Owner sent an 18 s reference clip and asked for the same design, timing and effects for Pipnotch. Made in `store/launch/`
