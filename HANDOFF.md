@@ -1,6 +1,14 @@
 # Handoff
 
-_Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
+_Last updated 2026-12-28 (main = 0.1.14, approved by the owner and merged)_
+
+## Commercial "Great ideas need room" (2026-12-28, branch claude/project-thread-apf5lv, no app code changed)
+- 35 s, 1080p60, all code, in `store/commercial/` (README.md there = beat table + how to change it). A typed sentence gets
+  squeezed by windows, the notch swallows them, does their jobs, the sentence gets its last word. The notch is the REAL app in a frame.
+- `./render.sh` (about 10 min) -> `store/out/commercial/pipnotch-commercial.mp4` + a version with effects only. Not in git.
+- Music and effects are made by `sound.py` (120 BPM), so no rights problem. Checked by measuring only, NOT by ear.
+  The owner disliked made-up music once before: if so, put their song under the no-music version.
+- Next: owner's notes; maybe a 9:16 cut. Last line says "Free for Windows 10 and 11" (same as the Store listing).
 
 ## Launch film (2026-12-26, branch claude/vibrant-franklin-dqvvud, no app code changed)
 - Owner sent an 18 s reference clip and asked for the same design, timing and effects for Pipnotch. Made in `store/launch/`
