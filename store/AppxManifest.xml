@@ -11,9 +11,8 @@
   xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
-  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap3 desktop desktop2 desktop6 rescap">
+  IgnorableNamespaces="uap uap3 desktop desktop2 rescap">
 
   <Identity
     Name="Hbsnippet.Notchy-DynamicNotch"
@@ -26,14 +25,10 @@
     <PublisherDisplayName>Hbsnippet</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>A small notch at the top of your screen: media, timer, clipboard, files from your phone, PDF tools and your AI agents.</Description>
-    <!-- Write to the REAL AppData files (Claude chat app config), not a private copy. Needs
-         rescap unvirtualizedResources (justification: store/capability-justification.md). -->
-    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
   </Properties>
 
   <Dependencies>
-    <!-- 17763 = Windows 10 1809: the oldest build that knows every element used here
-         (desktop6). WebView2 itself needs 1803+. -->
+    <!-- 17763 = Windows 10 1809. WebView2 itself needs 1803+. -->
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
@@ -87,6 +82,6 @@
     <Capability Name="internetClientServer" />
     <Capability Name="privateNetworkClientServer" />
     <rescap:Capability Name="runFullTrust" />
-    <rescap:Capability Name="unvirtualizedResources" />
+    <!-- runFullTrust is the only restricted capability. Don't add others: see src-tauri/src/msix.rs, point 5. -->
   </Capabilities>
 </Package>

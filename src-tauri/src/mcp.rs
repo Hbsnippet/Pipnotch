@@ -559,8 +559,10 @@ pub fn mcp_set(who: String, on: bool) -> Result<Status, String> {
             // The chat app reads this file when it starts: the user restarts it (Settings says so).
             // Store build: the stable alias path (msix.rs), not the versioned package folder.
             let exe = crate::msix::exe_string();
-            for f in chat_files() {
-                chat_edit(&f, &exe, on)?;
+            // Two Claude apps can be installed (normal + Store): adding to one of them is enough.
+            let results: Vec<_> = chat_files().iter().map(|f| chat_edit(f, &exe, on)).collect();
+            if !(on && results.iter().any(|r| r.is_ok())) {
+                results.into_iter().collect::<Result<Vec<_>, _>>()?;
             }
         }
         _ => return Err("unknown agent".into()),
@@ -602,8 +604,20 @@ fn chat_files() -> Vec<PathBuf> {
 /// Add (on) or remove (off) our stdio entry in one chat config file. Ok(true) = changed.
 /// Same safety as claude_edit: only our "notchy" key, a broken file is left alone, backup first.
 pub(crate) fn chat_edit(file: &Path, exe: &str, on: bool) -> Result<bool, String> {
+    let packaged = crate::msix::packaged();
+    if packaged {
+        crate::msix::drop_private_copy(file);
+    }
+    chat_edit_as(file, exe, on, packaged)
+}
+
+/// `in_place` = the Store build: Windows lets it change this file but not create it (msix.rs, 5).
+fn chat_edit_as(file: &Path, exe: &str, on: bool, in_place: bool) -> Result<bool, String> {
     if !on && !file.exists() {
         return Ok(false);
+    }
+    if in_place && !file.exists() {
+        return Err("In the Claude app open Settings → Developer → Edit Config once, then try again".into());
     }
     let (mut root, existed) = load_json(file)?;
     let obj = root.as_object_mut().ok_or("claude_desktop_config.json isn't a JSON object, left alone")?;
@@ -622,7 +636,10 @@ pub(crate) fn chat_edit(file: &Path, exe: &str, on: bool) -> Result<bool, String
         let ours = servers.get(NAME).is_some_and(|v| v["args"].as_array().is_some_and(|a| a.iter().any(|x| x == STDIO_ARG)));
         ours && servers.remove(NAME).is_some()
     };
-    if changed {
+    if changed && in_place {
+        let text = serde_json::to_string_pretty(&root).map_err(|e| e.to_string())?;
+        crate::msix::edit_in_place(file, &(text + "\n"))?;
+    } else if changed {
         save_json(file, &root, existed)?;
     }
     Ok(changed)
@@ -915,6 +932,16 @@ mod tests {
         assert!(chat_edit(&f, "x", true).is_err());
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "{ oops");
         assert_eq!(chat_edit(&d.join("none.json"), "", false), Ok(false));
+        // The Store build changes the file where it is, and never makes a new one.
+        let e = chat_edit_as(&d.join("none.json"), "x", true, true).unwrap_err();
+        assert!(e.contains("Edit Config") && !d.join("none.json").exists());
+        std::fs::write(&f, original).unwrap();
+        assert_eq!(chat_edit_as(&f, "notchy.exe", true, true), Ok(true));
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!((&v["mcpServers"]["notchy"]["command"], &v["mcpServers"]["files"]["command"]), (&json!("notchy.exe"), &json!("npx")));
+        assert_eq!(chat_edit_as(&f, "", false, true), Ok(true));
+        assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&f).unwrap()).unwrap(), serde_json::from_str::<Value>(original).unwrap());
+        assert!(!f.with_extension("json.notchy-tmp").exists());
     }
 
     #[test]

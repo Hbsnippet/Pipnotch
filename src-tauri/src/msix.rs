@@ -20,8 +20,13 @@
 //!    HKCU Run key (autostart plugin) does nothing. We use the package's StartupTask instead.
 //! 4. **Codex download.** Store policy may not like apps that download programs, so the
 //!    packaged app opens the official download page instead (codex_setup.rs).
+//! 5. **Other apps' files in AppData.** From a package, a file we CREATE in AppData goes to a
+//!    private copy only Pipnotch sees; a file that already EXISTS there is changed for real
+//!    (Windows 10 1903 and later). The one such file is the Claude chat app's config, so the
+//!    Store build only edits it in place and never creates it (`edit_in_place`). That way we
+//!    don't need the restricted capability `unvirtualizedResources` (Microsoft refused it, 2026-12-28).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// True when running from the MSIX package (checked once).
 pub fn packaged() -> bool {
@@ -63,6 +68,67 @@ pub fn exe_for_configs() -> Option<PathBuf> {
 /// Same, as a string ("" if unknown).
 pub fn exe_string() -> String {
     exe_for_configs().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+// ---------- Another app's file in AppData (packaged only) ----------
+
+/// Our package's folder under %LOCALAPPDATA%\Packages ("Hbsnippet.Notchy-…_<hash>").
+#[cfg(windows)]
+fn family_name() -> Option<String> {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFamilyName;
+    let mut buf = [0u16; 256];
+    let mut len = buf.len() as u32;
+    // SAFETY: `len` says how big `buf` is; Windows writes at most that much.
+    let r = unsafe { GetCurrentPackageFamilyName(&mut len, Some(PWSTR(buf.as_mut_ptr()))) };
+    (r == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&buf[..(len as usize).saturating_sub(1)]))
+}
+#[cfg(not(windows))]
+fn family_name() -> Option<String> {
+    None
+}
+
+/// Where Windows would keep OUR private copy of `file`, if it made one:
+/// %APPDATA%\x → <package>\LocalCache\Roaming\x, %LOCALAPPDATA%\x → <package>\LocalCache\Local\x.
+fn private_path(file: &Path, roaming: &Path, local: &Path, family: &str) -> Option<PathBuf> {
+    let cache = local.join("Packages").join(family).join("LocalCache");
+    if let Ok(rest) = file.strip_prefix(roaming) {
+        return Some(cache.join("Roaming").join(rest));
+    }
+    file.strip_prefix(local).ok().map(|rest| cache.join("Local").join(rest))
+}
+fn private_copy(file: &Path) -> Option<PathBuf> {
+    let (roaming, local) = (std::env::var_os("APPDATA")?, std::env::var_os("LOCALAPPDATA")?);
+    private_path(file, Path::new(&roaming), Path::new(&local), &family_name()?)
+}
+
+/// Throw away our private copy of another app's file, if there is one. It is useless (the other
+/// app never sees it) and it would hide the real file from us. True = there was one.
+pub fn drop_private_copy(file: &Path) -> bool {
+    private_copy(file).is_some_and(|p| p.is_file() && std::fs::remove_file(p).is_ok())
+}
+
+/// Change a file that is already there, without ever creating or renaming one (both would land
+/// in the private copy). If it goes wrong halfway, the old content is put back.
+pub fn edit_in_place(file: &Path, text: &str) -> Result<(), String> {
+    fn put(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().write(true).open(file)?; // fails if it doesn't exist
+        f.write_all(bytes)?;
+        f.set_len(bytes.len() as u64)?;
+        f.sync_all()
+    }
+    let old = std::fs::read(file).map_err(|e| e.to_string())?;
+    if let Err(e) = put(file, text.as_bytes()) {
+        let _ = put(file, &old);
+        return Err(e.to_string());
+    }
+    // Older Windows (before 1903) changes a private copy instead: say so, don't pretend.
+    if drop_private_copy(file) {
+        return Err("Windows doesn't let the Store version change this file".into());
+    }
+    Ok(())
 }
 
 // ---------- Antigravity's safety wrapper (packaged only) ----------
@@ -141,6 +207,28 @@ pub fn set_startup(_on: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn msix_private_copy_path() {
+        let (r, l) = (Path::new("/u/AppData/Roaming"), Path::new("/u/AppData/Local"));
+        let p = |f: &str| private_path(Path::new(f), r, l, "Us_1");
+        assert_eq!(p("/u/AppData/Roaming/Claude/c.json"), Some("/u/AppData/Local/Packages/Us_1/LocalCache/Roaming/Claude/c.json".into()));
+        assert_eq!(p("/u/AppData/Local/Packages/Claude_x/c.json"), Some("/u/AppData/Local/Packages/Us_1/LocalCache/Local/Packages/Claude_x/c.json".into()));
+        assert_eq!(p("/u/.claude.json"), None); // the home folder is never private
+    }
+
+    #[test]
+    fn msix_edit_in_place() {
+        let d = std::env::temp_dir().join(format!("notchy-place-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("a.json");
+        assert!(edit_in_place(&f, "new").is_err() && !f.exists()); // never creates
+        std::fs::write(&f, "a much longer old text").unwrap();
+        assert_eq!(edit_in_place(&f, "short"), Ok(()));
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "short"); // nothing of the old text left
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1); // no temp file, no backup
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn msix_not_packaged_in_tests() {
