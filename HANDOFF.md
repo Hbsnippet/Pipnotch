@@ -29,7 +29,39 @@ _Last updated 2026-12-28 (main = 0.1.15, approved by the owner and merged)_
   the request inside the Agents tab whenever the mouse is on the notch and the last tab was Agents. Fix: `askPopup` = the
   card came out of a CLOSED notch → it stays a card, and `approvalGone()` closes the notch after the last answer. A tab
   that was already open still stays / comes back. New `tests/approval.py` (fails on 0.1.13, passes now); all other UI tests pass.
-  Owner test (Windows): last tab = Agents or AI usage, let Codex ask → move to Allow → card must not change → click → notch closes.
+  Windows build of main: green, run 51922906097 (artifact `pipnotch-windows`). Not in the Store yet.
+  **Owner tested on Windows 11 (2026-12-26): works, no issue.** GitHub release v0.1.14 is live
+  (published by the owner; this kind of session may not create releases), .exe attached by CI. After the Store certification of 0.1.13: new submission
+  with 0.1.14 (MSIX = artifact `pipnotch-msix` of the same run) + the new launch film as trailer. X teaser post now, main post when the Store page is live.
+
+## Own skill "thirteen-clicks" + 13 s film (2026-12-27, session branch, NOT for main until "approve")
+- The owner wanted their own film skill, not a copy of cinetic / hyperframes / viral-hook-launch, strict 13 s, for any product
+  (also ones without access, e.g. "make one for Google AI, mock"). Format: one shape, 13 clicks with growing gaps, 780 frames at 60 fps,
+  music written by the clicks, tiny counter in a corner. It lives in its OWN GitHub repo (`thirteen-clicks`), not here.
+  Finished and tested from an empty folder (install, checks, draft render). Pushed 2026-12-27 to github.com/Hbsnippet/thirteen-clicks (main), install from GitHub tested.
+  Real test done 2026-12-27: an unofficial OpenAI concept film ("the dot": one white dot stays in the middle for 13 s and becomes the O).
+  Its files are in no repo (sent to the owner as mp4 + zip). First try was a drawn cartoon cart: the owner REJECTED it.
+  Look the owner wants for launch films: sleek product film like viral-hook-launch, one mark fixed in the centre, black + white + one
+  colour, real devices / textures / light. No cartoons, no flat bright illustration colours.
+  DONE 2026-12-27 (owner said yes): this look is now the skill's default (`references/look.md`, `kit/photo.js` = own rendered
+  deserts/water/rooms/clouds/skies, `kit/props.js` = phone, laptop, dials, voice bars; `pinned` mark checked by check.js) and the sample
+  film is now "Nil" (made-up noise app, one orange bar that becomes the i), pushed to the skill repo's main, version 1.1.0.
+  Lesson: a ": " inside the description line of SKILL.md breaks `npx skills add`; always test the install from GitHub after a push.
+  Owner still has to add the About text + topics on the skill's GitHub page (this session can't).
+  Owner's rules: commits there in the owner's name, no Claude lines; no Google film and no Pipnotch film in that repo.
+- Films made with it: Nil (the sample now; Tansy, the old drawn one, is gone from the repo), OpenAI concept, and Pipnotch (real screens). Sources of the second: `store/film13/`.
+- Not checked: how it sounds (measured only), and running the kit on Windows.
+
+## Launch film "Just look up." (2026-12-26, session branch, store/film/)
+- Owner asked for a "crazy launch video" made with the skills of github.com/Leonxlnx/cinetic (launch direction) and
+  github.com/heygen-com/hyperframes (motion rules, sounds). 32.2 s, 1080p60, 8 scenes, own music. Storyboard + rules: `store/film/BRIEF.md`.
+- `./make.sh` (all, ~7 min) · `./make.sh draft` (~30 s) · `./make.sh music files` (only those scenes again) → `store/out/film/pipnotch-film.mp4`.
+  freeze.js freezes the real app screens; engine.js + scenes/ = the film as a pure function of time; render.js = real motion blur;
+  music.py + mix.py = sound from the scenes' cue lists. Fonts, gsap, sharp and the Pixabay sounds are fetched, never committed.
+- 2026-12-26: final film rendered and sent to the owner in chat with a thumbnail (`pipnotch-film-thumbnail.png` = the frame at 31 s).
+- Checked here with stills, seam strips and measured loudness (-14 LUFS). Nobody has listened to it yet: the owner should.
+- The agent scene shows the real card, so the name "Claude" is visible; owner was asked whether that is fine.
+- Store: the submission in certification has the older 52 s trailer. Swap only in a NEW submission after this one is through.
 
 ## v0.1.13 (2026-12-24, merged to main): new name Pipnotch + ask before connecting
 - Owner chose **Pipnotch** (a free Mac app is already called Notchy). Renamed everywhere people see it, in the
@@ -53,11 +85,14 @@ _Last updated 2026-12-28 (main = 0.1.15, approved by the owner and merged)_
   whether the owner tested the 0.1.13 msix on their PC. If rejected: read the report, fix, new submission. While waiting:
   don't press "Cancel certification"; next = X post once the Store page is live.
 - **2026-12-28: first review FAILED, one reason only:** policy 10.6.3, the capability `unvirtualizedResources` was refused ("remove it and
-  resubmit"). Nothing else was criticised. **Fixed in 0.1.15** (approved by the owner, merged to main): capability and
+  resubmit"). Nothing else was criticised. **Fixed in 0.1.15** (approved 2026-12-28, merged to main without the film files): capability and
   `desktop6:FileSystemWriteVirtualization` are out of the manifest; msix.rs point 5 = the Store build edits the Claude chat app's config in
   place, never creates it (Windows 10 1903+ changes an existing AppData file for real; new files go to a private copy).
-  Verified: 102 tests, Windows clippy, green Windows build. NOT verified (needs a PC): the "Claude chat app" switch from the installed MSIX.
-  Next: owner puts the 0.1.15 msix into the draft submission (Packages; paste the new certification-notes.md) → "Resubmit for certification".
+  Verified here: 102 tests, Windows clippy. NOT verified (needs a PC): the "Claude chat app" switch from the installed MSIX.
+  Build: green, run 52245036552 (branch), artifact `pipnotch-msix`. The artifact itself couldn't be opened here (its host is blocked).
+  Next: owner tests `test\Install.cmd` if they want, then the
+  owner opens the draft submission: Packages (remove 0.1.13, add the 0.1.15 msix), Submission options (the capability box should be gone; paste
+  the new certification-notes.md), Properties (Website + Support filled in), nothing else (the trailer swap waits for a later update), then "Resubmit for certification".
 - 2026-12-26: owner didn't like the first pictures/trailer → NEW set in `store/media/` (scripts + sample art, in git):
   9 screenshots (4K), trailer (52 s, 1080p60, own music made by `music.py`), thumbnail, 16:9 banner. Look: flat pastel per
   feature, the icon's wave, our companions, big Inter headline, real app cutouts. `./render.sh pictures|trailer` → `store/out/media/out/`.
