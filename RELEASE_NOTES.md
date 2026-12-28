@@ -1,3 +1,18 @@
+# Pipnotch v0.1.15
+
+## Changed
+- The Microsoft Store version no longer asks Windows for a special permission (it was only there for the "Claude chat app" switch).
+- If the "Claude chat app" switch in Settings → Agents can't be turned on, the row now says why.
+
+---
+
+# Pipnotch v0.1.14
+
+## Fixed
+- The Allow/Deny card stays put when you move the mouse onto it, and the notch closes after your answer.
+
+---
+
 # Pipnotch v0.1.13
 
 ## Notchy is now Pipnotch

@@ -2,6 +2,14 @@
 
 _Last updated 2026-12-28 (main = 0.1.15, approved by the owner and merged)_
 
+## README rewrite (2026-12-28, session branch, main only after the owner's "approve")
+- Old one was a bare list. New: icon, notch-shaped download button, 18 s calm demo loop (cut from the Store trailer, `docs/readme/demo.webp`),
+  picture table, install with the "Windows protected your PC" steps, shortcuts, agents table, privacy, questions, build. Pictures = Store
+  screenshots at 1600 px in `docs/readme/`. The owner's launch film moved to the end, folded (it flashes and is 10 MB).
+  Rendered here in light, dark and phone width; no broken links. Checked against the code: shortcuts, 40 clips, 5 min approval limit, agents table.
+- GitHub release v0.1.15: this session may not create releases (403). The owner got a filled-in link; CI attaches the .exe after "Publish".
+- Small bug found: Settings → Agents → "Reply from the notch" says it works with Codex, but Codex cards have no reply box since 0.1.5. Fix the text.
+
 ## Launch film (2026-12-26, branch claude/vibrant-franklin-dqvvud, no app code changed)
 - Owner sent an 18 s reference clip and asked for the same design, timing and effects for Pipnotch. Made in `store/launch/`
   (README.md there = beat table, how to change words). 18.17 s, 1080p60, own words and pictures (nothing copied from the clips).
