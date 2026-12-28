@@ -265,7 +265,7 @@ document.getElementById("mcp-rows").addEventListener("click", async (e) => {
   } catch (err) {
     b.disabled = false;
     b.textContent = "Try again";
-    b.title = String(err);
+    b.closest(".row").querySelector("small").textContent = String(err); // say why, in the row itself
   }
 });
 document.getElementById("mcp-copy").addEventListener("click", (e) => {
