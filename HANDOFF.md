@@ -2,7 +2,7 @@
 
 _Last updated 2026-12-28 (main = 0.1.15, approved by the owner and merged)_
 
-## README rewrite (2026-12-28, session branch, main only after the owner's "approve")
+## README rewrite (2026-12-28, approved by the owner, merged to main)
 - Old one was a bare list. New: icon, notch-shaped download button, 18 s calm demo loop (cut from the Store trailer, `docs/readme/demo.webp`),
   picture table, install with the "Windows protected your PC" steps, shortcuts, agents table, privacy, questions, build. Pictures = Store
   screenshots at 1600 px in `docs/readme/`. The owner's launch film moved to the end, folded (it flashes and is 10 MB).
