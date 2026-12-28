@@ -2,15 +2,16 @@
 //   node render.js OUT_DIR              every frame as JPEG(s) (then ./render.sh puts them together)
 //   node render.js --at 1.5,12.7-13 OUT_DIR  only these seconds: a quick look (NOBLUR=1), or to redo a part
 //   node render.js --cues               the times of all sounds, as JSON (for sound.py)
-const T = require('./timeline.js'), fs = require('fs'), path = require('path'), http = require('http');
+// FILM=calm films the second version (folder calm/); without it, the first one.
+const FILM = process.env.FILM ? __dirname + '/' + process.env.FILM : __dirname, T = require(FILM + '/timeline.js'), fs = require('fs'), path = require('path'), http = require('http');
 const FPS = 60, WORKERS = +(process.env.WORKERS || 4), N = T.DUR * FPS;
-if (process.argv[2] === '--cues') { console.log(JSON.stringify({ dur: T.DUR, keys: T.LINES.flatMap((l) => l.paste ? [] : [...l.text].map((_, i) => T.typeAt(l, i))).filter((t) => t >= 0), paste: 15.5, wins: T.WINS.map((w) => ({ t: w.t, side: w.side, out: w.out + T.GULP })), pill: T.PILL_IN, clicks: T.CLICKS, floods: T.PAGES.filter((p) => p.t > 0 && !p.cut).map((p) => p.t), buddies: T.BUDDIES.map((_, i) => 26 + i * .25), photos: T.FLY.map((f) => f[0] + T.FLYDUR), drop: T.DRAG.drop, pdf: T.PDF, moves: T.CUR.moves.map((m) => m[0]) })); process.exit(); }
+if (process.argv[2] === '--cues') { if (T.cues) { console.log(JSON.stringify(T.cues())); process.exit(); } console.log(JSON.stringify({ dur: T.DUR, keys: T.LINES.flatMap((l) => l.paste ? [] : [...l.text].map((_, i) => T.typeAt(l, i))).filter((t) => t >= 0), paste: 15.5, wins: T.WINS.map((w) => ({ t: w.t, side: w.side, out: w.out + T.GULP })), pill: T.PILL_IN, clicks: T.CLICKS, floods: T.PAGES.filter((p) => p.t > 0 && !p.cut).map((p) => p.t), buddies: T.BUDDIES.map((_, i) => 26 + i * .25), photos: T.FLY.map((f) => f[0] + T.FLYDUR), drop: T.DRAG.drop, pdf: T.PDF, moves: T.CUR.moves.map((m) => m[0]) })); process.exit(); }
 const { chromium } = require('playwright'), ROOT = path.resolve(__dirname, '../..'), SRC = ROOT + '/src', A = ROOT + '/store/media/assets';
 const b64 = (f, m) => `data:${m};base64,` + fs.readFileSync(f).toString('base64'), cover = b64(A + '/cover.png', 'image/png');
 const cover2 = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><rect width="320" height="320" fill="#c23350"/><circle cx="160" cy="150" r="96" fill="#ffb27a"/><g fill="#7c1c46"><rect y="150" width="320" height="16"/><rect y="180" width="320" height="22"/><rect y="214" width="320" height="30"/><rect y="254" width="320" height="66"/></g></svg>').toString('base64');
 const qr = fs.readFileSync(A + '/qr.svg', 'utf8').replace(/<\?xml.*?\?>/, '').replace(/width="(\d+)" height="(\d+)"/, 'viewBox="0 0 $1 $2"');
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
-const srv = http.createServer((q, r) => { const u = path.normalize(decodeURIComponent(q.url.split('?')[0])); const f = u.startsWith('/c/') ? __dirname + u.slice(2) : u.startsWith('/w/') ? A + u.slice(2) : u === '/logo.svg' ? ROOT + '/design/logo/logo.svg' : u === '/phone.html' ? ROOT + '/src-tauri/src/phone.html' : SRC + u;
+const srv = http.createServer((q, r) => { const u = path.normalize(decodeURIComponent(q.url.split('?')[0])); const f = u.startsWith('/c/') ? FILM + u.slice(2) : u.startsWith('/a/') ? __dirname + '/assets' + u.slice(2) : u.startsWith('/w/') ? A + u.slice(2) : u === '/logo.svg' ? ROOT + '/design/logo/logo.svg' : u === '/phone.html' ? ROOT + '/src-tauri/src/phone.html' : SRC + u;
   fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': mime[path.extname(f)] || 'text/plain' }); r.end(e ? '' : b); }); });
 
 // What happens inside the app, and when: [second, code run in the app's page]
@@ -25,7 +26,7 @@ const ACT = [
   [24.98, () => fire('claude-alert', { kind: 'done', agent: 'Claude', key: 'Claude:1', project: 'my-website', message: '', detail: 'Fix the login bug' })],
   [25.98, () => { state.alert = null; fire('media', null); state.media = null; render(); }],
   ...T.FLY.map(([t], i) => [t + T.FLYDUR, new Function(`fire('phone-received', { kind: 'file', name: 'IMG_204${i + 1}.jpg', detail: '${['3.2', '2.8', '3.0'][i]} MB · Downloads › Pipnotch', output: 'x' })`)]),
-  ...T.BUDDIES.map((c, i) => [26 + i * .25 - .02, new Function(`fire('settings', { ...state.settings, companion: '${c}' })`)]),
+  ...T.BUDDIES.map((c, i) => [26 + i * (T.BUDDY_STEP || .25) - .02, new Function(`fire('settings', { ...state.settings, companion: '${c}' })`)]),
 ].sort((a, b) => a[0] - b[0]);
 
 async function film(browser, from, to, want, out) {

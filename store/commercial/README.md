@@ -31,3 +31,11 @@ in a frame on a virtual clock, with made-up sample data. The mouse really clicks
 - `pipnotch-commercial-no-music.mp4` has only the effects, to put your own song under. The film is 120 BPM: a beat every 0.5 s.
 
 The music was checked by measuring it, not by ear. No strobing: at most 2 light/dark changes back and forth per second.
+
+## Version 2: calm (`calm/`)
+The same story, clicks and 35 s, told quietly: one pale lilac world that only drifts between close neighbours, words that
+arrive violet and soft and then sharpen, split screens, one gliding camera, and click glows instead of colour floods.
+- Its own `calm/timeline.js`, `stage.html`, `stage.js`, `sound.py`; `render.js`, `join.py` and `render.sh` are shared.
+- `calm/tint.py` makes the paler, out-of-focus copies of the desktop windows.
+- Render: `FILM=calm ./render.sh` (or `FILM=calm ./render.sh sound`) -> `store/out/commercial-calm/`. Version 1 is not touched.
+- The music is original, slow and low (-17 LUFS instead of -14). The `-no-music` file is for putting another song under it.
