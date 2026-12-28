@@ -39,6 +39,5 @@ arrive violet and soft and then sharpen, split screens, one gliding camera, and 
 - `calm/tint.py` makes the paler, out-of-focus copies of the desktop windows.
 - Render: `FILM=calm ./render.sh` (or `FILM=calm ./render.sh sound`) -> `store/out/commercial-calm/`. Version 1 is not touched.
 - The music is original, slow and low (-17 LUFS instead of -14). The `-no-music` file is for putting another song under it.
-- Effects are version 1's little ticks and tuks, no whooshes (the owner found those noisy).
 - Your own song: `FILM=calm SONG=/path/song.mp3 SONG_AT=42.5 SONG_DB=-9 ./render.sh sound` (`SONG_AT` = second of the song to
   start at, a lower `SONG_DB` = quieter song). Keep the song file out of git.

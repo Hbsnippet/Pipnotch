@@ -8,8 +8,8 @@ _Last updated 2026-12-28 (main = 0.1.15, approved by the owner and merged)_
 - `./render.sh` (about 10 min) -> `store/out/commercial/pipnotch-commercial.mp4` + a version with effects only. Not in git.
 - Version 2, "calm" (`store/commercial/calm/`, `FILM=calm ./render.sh`): same story, one pale colour world, soft words, quiet
   original music. The owner likes version 1 and wants it kept as is; they also want a Playboi Carti "2024" track quietly under
-  version 2 (they linked youtube YG3EhWlBaoI): sound now has version 1's ticks and no whooshes, and `SONG=file SONG_AT=sec`
-  drops the song in. Waiting for the song file (never commit it, the repo is public; a public ad needs a licence).
+  version 2 (they linked youtube YG3EhWlBaoI): the sound stays as first delivered (a ticks-only try was
+  rejected and deleted), only the made-up music gets replaced: `SONG=file SONG_AT=sec` does that. Waiting for the song file (never commit it, the repo is public; a public ad needs a licence).
 - Music and effects are made by `sound.py` (120 BPM), so no rights problem. Checked by measuring only, NOT by ear.
   The owner disliked made-up music once before: if so, put their song under the no-music version.
 - Next: owner's notes; maybe a 9:16 cut. Last line says "Free for Windows 10 and 11" (same as the Store listing).

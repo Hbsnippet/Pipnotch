@@ -1,4 +1,4 @@
-"""Sound for the calm version: the small ticks and tuks of version 1 on top, music low underneath.
+"""Sound for the calm version: soft effects on top, music low underneath.
   FILM=calm node render.js --cues | python3 calm/sound.py OUT_DIR     -> film.wav (music + effects), effects.wav (effects only)
 The music is a slow bed made here, or your own song: SONG=/path/song.mp3 SONG_AT=42.5 (start at that second of the song),
 SONG_DB=-9 (how far the song sits under the normal level). Never put the song file in git.
@@ -40,14 +40,13 @@ def kick():
 def snap():
     t = T(.3); return filt(rng.normal(size=len(t)), 1100, 5200) * (np.exp(-t * 26) * .6 + np.exp(-t * 160))
 def hat(d): t = T(.14); return filt(rng.normal(size=len(t)), 7000, 12500) * np.exp(-t / d)
-def key():                                               # one keyboard key: a soft tick and a small thock (same as version 1, like the four below)
-    t = T(.07); f = rng.uniform(210, 290); return filt(rng.normal(size=len(t)), 1800, 6500) * np.exp(-t * 190) * .55 + np.sin(2 * np.pi * f * t) * np.exp(-t * 85) * .6
-def tick(f=1900):
-    t = T(.05); return np.sin(2 * np.pi * f * t) * np.exp(-t * 170) * .5 + filt(rng.normal(size=len(t)), 3000, 9000) * np.exp(-t * 330) * .7
-def pop(m):
-    t = T(.2); f = hz(m); return np.sin(2 * np.pi * (f * t + f * .5 * (1 - np.exp(-t * 45)) / 45)) * np.exp(-t * 24) * np.minimum(1, t / .002)
-def tuk(f=62, d=.3):
-    t = T(d); return np.tanh(1.8 * np.sin(2 * np.pi * (f * t + 3.2 * (1 - np.exp(-t * 28)))) * np.exp(-t * 13))
+def air(d, lo, hi, peak=.5):                             # a breath of moving air for the glides
+    n = int(d * SR); x = rng.normal(size=n); out = np.zeros(n); p = np.linspace(0, 1, n); K = 8
+    for k in range(K): c = lo * (hi / lo) ** (k / (K - 1)); out += filt(x, c * .7, c * 1.4) * np.exp(-((p * (K - 1) - k) / 1.6) ** 2)
+    return out * np.where(p < peak, p / peak, (1 - p) / (1 - peak)) ** 2
+def click(f=1500): t = T(.05); return np.sin(2 * np.pi * f * t) * np.exp(-t * 190) * .5 + filt(rng.normal(size=len(t)), 2200, 6500) * np.exp(-t * 300) * .5
+def drop(m): t = T(.25); f = hz(m); return np.sin(2 * np.pi * (f * t + f * .35 * (1 - np.exp(-t * 40)) / 40)) * np.exp(-t * 18) * np.minimum(1, t / .003)
+def soft(f=58, d=.45): t = T(d); return np.sin(2 * np.pi * (f * t + 1.6 * (1 - np.exp(-t * 24)))) * np.exp(-t * 9) * np.minimum(1, t / .003)
 
 # ---------- music: Dbmaj9, Bbm9, Gbmaj9, Ab6, two seconds each ----------
 CH = [(37, [56, 60, 63, 65]), (34, [56, 61, 60, 65]), (30, [58, 61, 65, 68]), (32, [56, 60, 63, 65])]
@@ -74,23 +73,20 @@ for i, t in enumerate(cue["buddies"]): put("mus", t, glass([77, 80, 82, 85][i], 
 for i, m in enumerate((37, 49, 56, 63, 65, 72)): put("mus", 31.72 + i * .02, sub(m, 2.6) if m < 50 else glass(m, 3), .12 if m < 50 else .07, (i - 3) / 6, .7)
 for t, m in ((32.25, 77), (32.5, 80), (32.75, 84)): put("mus", t, glass(m, 2.2), .035, .2, .9)
 
-# ---------- effects: only short, dry little sounds. No whooshes. ----------
-for i, t in enumerate(cue["words"]):                     # every word is "typed" with three quick keys
-    for k in range(3): put("fx", t + k * .055 + rng.uniform(0, .012), key(), .24 * rng.uniform(.7, 1.05), rng.uniform(-.15, .15), .05)
-for w in cue["wins"]:                                    # a window arrives: tick + tuk. It leaves into the notch: pop
-    p = {"l": -.6, "r": .6}.get(w["side"][-1], 0); put("fx", w["t"] + .06, tuk(), .22, p * .4, .06); put("fx", w["t"] + .06, tick(900), .22, p)
-    put("fx", w["out"] - .02, pop(60), .2, p * .3, .1); put("fx", w["out"], tick(1300), .12, p * .3)
-put("fx", cue["pill"], tuk(52, .5), .42, 0, .15); put("fx", cue["pill"], tick(700), .34, 0, .15)
-for i, t in enumerate(cue["chips"]): put("fx", t + .05, tick(1200 + 120 * i), .16, (-.5, -.3, -.4, .5, .3, .4)[i], .1)
-for t in cue["clicks"]: put("fx", t, tick(2100), .42, 0, .05); put("fx", t + .075, tick(1500), .20, 0, .05)
-put("fx", 10.96, pop(67), .16, 0, .15)                   # the notch opens
-put("fx", cue["paste"], tuk(95, .2), .28, .4, .08); put("fx", cue["paste"], pop(72), .18, .4, .15)
-for i, t in enumerate(cue["photos"]): put("fx", t, pop((72, 76, 79)[i]), .30, -.2, .2); put("fx", t, tick(1500), .16, -.2)
-put("fx", cue["drop"], tuk(80, .22), .30, .3, .08); put("fx", cue["drop"], pop(64), .22, .3)
-put("fx", cue["pdf"], tick(1700), .3, .2, .1); put("fx", cue["pdf"] + .09, pop(76), .2, -.2, .2)
-for t, m in ((23.14, 72), (23.3, 77), (25, 77), (25.14, 84)): put("fx", t, pop(m), .2, 0, .3)            # "needs you" and "finished"
-for i, t in enumerate(cue["buddies"]): put("fx", t, tick(1100 + 200 * i), .3, 0, .1); put("fx", t, pop((67, 71, 74, 79)[i]), .14, 0, .15)
-put("fx", 31.72, tuk(50, .5), .4, 0, .2); put("fx", 31.72, tick(700), .3, 0, .15)
+# ---------- effects ----------
+for w in cue["wins"]:
+    p = {"l": -.6, "r": .6}.get(w["side"][-1], 0); put("fx", w["t"] - .1, air(.45, 350, 1500, .3), .17, p, .2); put("fx", w["t"] + .1, soft(), .15, p * .4, .15)
+    put("fx", w["out"] - .4, air(.45, 400, 2600, .8), .12, p * .5, .25); put("fx", w["out"], drop(61), .07, 0, .3)
+put("fx", cue["pill"], soft(50, .6), .32, 0, .3); put("fx", cue["pill"], click(800), .12, 0, .3)
+for t in cue["glides"]: put("fx", t - .05, air(1.0, 220, 1300, .35), .2, 0, .3)
+for i, t in enumerate(cue["chips"]): put("fx", t + .05, drop(68 + i * 2), .055, (-.5, -.3, -.4, .5, .3, .4)[i], .4)
+for t in cue["clicks"]: put("fx", t, click(1700), .3, 0, .08); put("fx", t + .08, click(1250), .14, 0, .08)
+put("fx", cue["paste"], drop(65), .16, .4, .3); put("fx", cue["paste"], soft(80, .25), .15, .3, .1)
+for i, t in enumerate(cue["photos"]): put("fx", t - .5, air(.55, 500, 2400, .75), .15, .4, .2); put("fx", t, drop((68, 72, 75)[i]), .17, -.2, .35)
+put("fx", cue["drop"], soft(75, .3), .2, .3, .1); put("fx", cue["drop"], drop(61), .12, .3, .3)
+put("fx", cue["pdf"], glass(80, 1.4), .07, .2, .6); put("fx", cue["pdf"], air(.6, 700, 2600, .4), .13, -.1, .2)
+for t, m in ((23.14, 72), (23.3, 77), (25, 77), (25.14, 84)): put("fx", t, glass(m, 1.4), .07, 0, .6)    # "needs you" and "finished"
+put("fx", 31.7, soft(48, .8), .3, 0, .4)
 
 # ---------- mix ----------
 def room(x):
