@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
+_Last updated 2026-12-28 (main = 0.1.15, approved by the owner and merged)_
 
 ## Launch film (2026-12-26, branch claude/vibrant-franklin-dqvvud, no app code changed)
 - Owner sent an 18 s reference clip and asked for the same design, timing and effects for Pipnotch. Made in `store/launch/`
@@ -44,6 +44,12 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
   "In certification" (publishes by itself when it passes; result comes by email, up to 3 business days). Not confirmed:
   whether the owner tested the 0.1.13 msix on their PC. If rejected: read the report, fix, new submission. While waiting:
   don't press "Cancel certification"; next = X post once the Store page is live.
+- **2026-12-28: first review FAILED, one reason only:** policy 10.6.3, the capability `unvirtualizedResources` was refused ("remove it and
+  resubmit"). Nothing else was criticised. **Fixed in 0.1.15** (approved by the owner, merged to main): capability and
+  `desktop6:FileSystemWriteVirtualization` are out of the manifest; msix.rs point 5 = the Store build edits the Claude chat app's config in
+  place, never creates it (Windows 10 1903+ changes an existing AppData file for real; new files go to a private copy).
+  Verified: 102 tests, Windows clippy, green Windows build. NOT verified (needs a PC): the "Claude chat app" switch from the installed MSIX.
+  Next: owner puts the 0.1.15 msix into the draft submission (Packages; paste the new certification-notes.md) → "Resubmit for certification".
 - 2026-12-26: owner didn't like the first pictures/trailer → NEW set in `store/media/` (scripts + sample art, in git):
   9 screenshots (4K), trailer (52 s, 1080p60, own music made by `music.py`), thumbnail, 16:9 banner. Look: flat pastel per
   feature, the icon's wave, our companions, big Inter headline, real app cutouts. `./render.sh pictures|trailer` → `store/out/media/out/`.
