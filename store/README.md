@@ -15,7 +15,7 @@ Files here:
 | `test-install/` | Copied into the artifact's `test/` folder. |
 | `listing.md` | Store listing text to paste. |
 | `privacy-policy.md` | Privacy policy (needs a public URL, see below). |
-| `capability-justification.md` | Text for the two restricted capabilities. |
+| `capability-justification.md` | Text for the restricted capability (runFullTrust). |
 | `certification-notes.md` | Notes for Microsoft's testers. |
 
 What is different when Pipnotch runs from the package: `src-tauri/src/msix.rs` (top comment).
@@ -51,7 +51,7 @@ agents?" is answered with Connect. The privacy policy says so: keep code and pol
    Newer trailer (the launch film "Just look up.", 32 s, also for X): `film/make.sh` → `store/out/film/pipnotch-film.mp4`, storyboard in `film/BRIEF.md`.
    Store logos: 9:16 = `pipnotch-poster-9x16.png`, 1:1 = `pipnotch-box-1x1.png`; Store display images = `pipnotch-tile-300/150/71.png`.
 7. **Submission options** → "Restricted capabilities": paste `capability-justification.md`
-   (runFullTrust + unvirtualizedResources). "Notes for certification": the "Additional Testing Information" link, paste `certification-notes.md`.
+   (only runFullTrust; unvirtualizedResources was refused on 2026-12-28 and is gone since 0.1.15). "Notes for certification": the "Additional Testing Information" link, paste `certification-notes.md`.
 8. Submit. Certification usually takes 1–3 days.
 Next versions: bump the version in `tauri.conf.json` (+ Cargo.toml), push to main, upload the
 new `.msix` in a new submission. The Store version must always go up.
