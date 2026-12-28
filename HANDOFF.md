@@ -81,9 +81,10 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
   `desktop6:FileSystemWriteVirtualization` are out of the manifest; msix.rs point 5 = the Store build edits the Claude chat app's config in
   place, never creates it (Windows 10 1903+ changes an existing AppData file for real; new files go to a private copy).
   Verified here: 102 tests, Windows clippy. NOT verified (needs a PC): the "Claude chat app" switch from the installed MSIX.
+  Build: green, run 52245036552 (branch), artifact `pipnotch-msix`. The artifact itself couldn't be opened here (its host is blocked).
   Next: owner tests `test\Install.cmd` of the new artifact → approve → merge ONLY the fix commit to main (not the film files) →
   owner opens the draft submission: Packages (remove 0.1.13, add the 0.1.15 msix), Submission options (the capability box should be gone; paste
-  the new certification-notes.md), Properties (Website + Support filled in), new trailer, then "Resubmit for certification".
+  the new certification-notes.md), Properties (Website + Support filled in), nothing else (the trailer swap waits for a later update), then "Resubmit for certification".
 - 2026-12-26: owner didn't like the first pictures/trailer → NEW set in `store/media/` (scripts + sample art, in git):
   9 screenshots (4K), trailer (52 s, 1080p60, own music made by `music.py`), thumbnail, 16:9 banner. Look: flat pastel per
   feature, the icon's wave, our companions, big Inter headline, real app cutouts. `./render.sh pictures|trailer` → `store/out/media/out/`.
