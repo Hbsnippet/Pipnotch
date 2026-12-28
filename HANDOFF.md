@@ -63,6 +63,8 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
   "In certification" (publishes by itself when it passes; result comes by email, up to 3 business days). Not confirmed:
   whether the owner tested the 0.1.13 msix on their PC. If rejected: read the report, fix, new submission. While waiting:
   don't press "Cancel certification"; next = X post once the Store page is live.
+- **2026-12-28: NOT approved yet.** Microsoft's mail says "Action required" (0.1.13 needs attention). The mail gives no reason; it stands only in the
+  report in Partner Center (owner's login). Next: owner sends a screenshot of the report → fix → new submission, then best with 0.1.14 + the new trailer.
 - 2026-12-26: owner didn't like the first pictures/trailer → NEW set in `store/media/` (scripts + sample art, in git):
   9 screenshots (4K), trailer (52 s, 1080p60, own music made by `music.py`), thumbnail, 16:9 banner. Look: flat pastel per
   feature, the icon's wave, our companions, big Inter headline, real app cutouts. `./render.sh pictures|trailer` → `store/out/media/out/`.
