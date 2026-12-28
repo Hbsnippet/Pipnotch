@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
+_Last updated 2026-12-28 (main = 0.1.15, approved by the owner and merged)_
 
 ## Launch film (2026-12-26, branch claude/vibrant-franklin-dqvvud, no app code changed)
 - Owner sent an 18 s reference clip and asked for the same design, timing and effects for Pipnotch. Made in `store/launch/`
@@ -77,12 +77,12 @@ _Last updated 2026-12-26 (main = 0.1.14, approved by the owner and merged)_
   whether the owner tested the 0.1.13 msix on their PC. If rejected: read the report, fix, new submission. While waiting:
   don't press "Cancel certification"; next = X post once the Store page is live.
 - **2026-12-28: first review FAILED, one reason only:** policy 10.6.3, the capability `unvirtualizedResources` was refused ("remove it and
-  resubmit"). Nothing else was criticised. **Fixed in 0.1.15** (session branch, main only after "Approve v0.1.15"): capability and
+  resubmit"). Nothing else was criticised. **Fixed in 0.1.15** (approved 2026-12-28, merged to main without the film files): capability and
   `desktop6:FileSystemWriteVirtualization` are out of the manifest; msix.rs point 5 = the Store build edits the Claude chat app's config in
   place, never creates it (Windows 10 1903+ changes an existing AppData file for real; new files go to a private copy).
   Verified here: 102 tests, Windows clippy. NOT verified (needs a PC): the "Claude chat app" switch from the installed MSIX.
   Build: green, run 52245036552 (branch), artifact `pipnotch-msix`. The artifact itself couldn't be opened here (its host is blocked).
-  Next: owner tests `test\Install.cmd` of the new artifact → approve → merge ONLY the fix commit to main (not the film files) →
+  Next: owner tests `test\Install.cmd` if they want, then the
   owner opens the draft submission: Packages (remove 0.1.13, add the 0.1.15 msix), Submission options (the capability box should be gone; paste
   the new certification-notes.md), Properties (Website + Support filled in), nothing else (the trailer swap waits for a later update), then "Resubmit for certification".
 - 2026-12-26: owner didn't like the first pictures/trailer → NEW set in `store/media/` (scripts + sample art, in git):
