@@ -1,7 +1,7 @@
 """Sound for the calm version: soft effects on top, music low underneath.
   FILM=calm node render.js --cues | python3 calm/sound.py OUT_DIR     -> film.wav (music + effects), effects.wav (effects only)
 The music is a slow bed made here, or your own song: SONG=/path/song.mp3 SONG_AT=42.5 (start at that second of the song),
-SONG_DB=-9 (how far the song sits under the normal level). Never put the song file in git.
+SONG_DB=-12 (how far the song sits under the normal level). Never put the song file in git.
 120 BPM felt at half speed: the kick on 1, the snap on 3. Needs numpy + scipy."""
 import json, os, subprocess, sys
 import numpy as np
@@ -92,11 +92,11 @@ put("fx", 31.7, soft(48, .8), .3, 0, .4)
 def room(x):
     t = T(2.6); ir = filt(rng.normal(size=(len(t), 2)), 250, 3800) * np.exp(-t * 2.6)[:, None]; ir /= np.sqrt((ir ** 2).sum(0)); return np.stack([fftconvolve(x[:, c], ir[:, c])[:N] for c in (0, 1)], 1)
 tt = np.arange(N) / SR
-if os.environ.get("SONG"):                               # your song, cut from SONG_AT, brought to a set level, a touch quieter under the lonely line and the request
+if os.environ.get("SONG"):                               # your song, cut from SONG_AT, brought to a set level, a touch up before the notch lands (6 s) and down under the request
     raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", os.environ.get("SONG_AT", "0"), "-t", str(DUR), "-i", os.environ["SONG"], "-f", "f32le", "-ac", "2", "-ar", str(SR), "-"], stdout=subprocess.PIPE, check=True).stdout
     song = np.frombuffer(raw, np.float32).reshape(-1, 2)[:N]; assert len(song) > N * .98, "the song ends before the film does: choose an earlier SONG_AT"
-    song = np.pad(song.astype(float), ((0, N - len(song)), (0, 0))); song *= 10 ** ((float(os.environ.get("SONG_DB", "-9")) - 14) / 20) / np.sqrt((song ** 2).mean())
-    music = 2 * song * np.interp(tt, [0, 4, 4.3, 5.7, 6.1, 22.9, 23.2, 24.4, 24.7], [1, 1, .7, .7, 1, 1, .75, .75, 1])[:, None]
+    song = np.pad(song.astype(float), ((0, N - len(song)), (0, 0))); song *= 10 ** ((float(os.environ.get("SONG_DB", "-12")) - 14) / 20) / np.sqrt((song ** 2).mean())
+    music = 2 * song * np.interp(tt, [5.6, 5.9, 22.9, 23.2, 24.4, 24.7], [1.4, 1, 1, .75, .75, 1])[:, None]
 else:
     hush = np.interp(tt, [0, 3.9, 4.15, 5.6, 6.6, 22.9, 23.2, 24, 24.6], [1, 1, .4, .4, 1, 1, .7, .7, 1])[:, None]
     music = filt((bus["mus"] + bus["drum"] + room(bus["mroom"]) * .45), None, 7500) * hush

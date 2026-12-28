@@ -4,7 +4,7 @@
 #   FILM=calm ./render.sh   version 2 (pale, one colour world) -> store/out/commercial-calm/pipnotch-commercial-calm.mp4
 #   ./render.sh          everything            ./render.sh sound    only the sound, put under the pictures again
 set -e; cd "$(dirname "$0")"; O=../out/commercial${FILM:+-$FILM}; NAME=pipnotch-commercial${FILM:+-$FILM}; PY=${PY:-python3}
-LOUD=-14; [ "$FILM" = calm ] && LOUD=-17   # the calm film is mixed quieter
+LOUD=-14; [ "$FILM" = calm ] && LOUD=${LOUD_CALM:--17}   # the calm film is mixed quieter
 mkdir -p $O assets/win
 if [ "$1" != sound ]; then
   (cd ../launch/art && node render-art.js w01 w02 w03 w04 w05 w06 w09 w10); cp ../launch/assets/win/w*.png assets/win/   # the made-up desktop windows
