@@ -8,7 +8,8 @@ _Last updated 2027-01-02 (main = 0.1.15, live in the Microsoft Store)_
 - The owner merged the working branch into main (pull request 4), so the film files (`store/film*`) are on main now.
 - README has the Store button + Store install steps (2027-01-02, owner's OK). Uninstalling the Store version can't clean the agents'
   files (msix.rs point 2), so the README tells people to turn the agents off first.
-- Next: GitHub release v0.1.15 is still not published (latest = 0.1.14); X launch post; new trailer as a Store update.
+- GitHub release v0.1.15 is published by the owner (2027-01-02), .exe attached by CI and downloads fine.
+- Next: owner opens the Store page once and installs from there; X launch post; new trailer as a Store update.
 
 ## README rewrite (2026-12-28, approved by the owner, merged to main)
 - Old one was a bare list. New: icon, notch-shaped download button, 18 s calm demo loop (cut from the Store trailer, `docs/readme/demo.webp`),
