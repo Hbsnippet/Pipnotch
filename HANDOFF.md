@@ -3,8 +3,10 @@
 _Last updated 2027-01-02 (main = 0.1.15, live in the Microsoft Store)_
 
 ## Launch film "Inside the icon" (2027-01-02, branch claude/project-thread-93cgfk, no app code changed)
-- New 25 s film in wide and tall, `store/inside/` (README.md there = beat table, how to change words). Real app pages, own music.
+- 25 s film in wide and tall, `store/inside/` (README.md there = beat table, how to change words). Real app pages, own music.
   `./render.sh` -> `store/out/inside/` (not in git; the owner got the files in the project).
+- Version 2 (same day): the owner found the first background boring. Now a tunnel of spinning lime frames, pink ribbons and
+  flying shapes (`tunnel.js`), taken from their "motion work" reference.
 - It ends with "On the Microsoft Store". Next: owner's notes (the music has not been checked by ear), then the launch posts.
 
 ## Microsoft Store: PASSED (2026-12-28)
