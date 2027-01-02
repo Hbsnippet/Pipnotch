@@ -1,14 +1,14 @@
 # Handoff
 
-_Last updated 2027-01-02 (main = 0.1.15, live in the Microsoft Store; 0.1.16 on the working branch, waits for "approve")_
+_Last updated 2027-01-02 (main = 0.1.15, live in the Microsoft Store; 0.1.16 approved and merged, Store update to be submitted by the owner)_
 
-## v0.1.16 (2027-01-02, working branch, NOT on main until the owner says "approve"): AI usage tab without Codex
+## v0.1.16 (2027-01-02, approved by the owner, merged to main): AI usage tab without Codex
 - Owner installed 0.1.15 from the Store (works). Bug in the screenshot: Claude "Connected · live %" but no numbers, because the
   connect screen stayed while Codex wasn't signed in; and Codex (not on that PC, only an old `~/.codex`) asked for a ~200 MB download.
 - Fix: `usageSetup()` (main.js) shows only while NO account is live. `codex_left_over()` (usage.rs): sign-in not live + no use in
   2 days + no Codex program = no row. Store build: `Offer.page` = button "Get Codex" opens OpenAI's page, no size. Tab dot only with the connect screen.
 - New `tests/usage.py`. Windows check clean. **Owner must test on the PC**: AI usage tab shows Claude's 5h + week %, no Codex row.
-- After approve: merge → CI → `pipnotch-msix` → Partner Center "Start update" → Packages: new .msix in, old one out → submit. GitHub release v0.1.16 = owner.
+- Next (owner): CI run of main → `pipnotch-msix` → Partner Center "Start update" → Packages: new .msix in, old one out → submit. GitHub release v0.1.16 = owner.
 
 ## Microsoft Store: PASSED (2026-12-28)
 - Microsoft's mail of 2026-12-28 says the resubmitted package (0.1.15) is processed; the age rating is live too. Product ID 9NJDVL89B0TQ,
