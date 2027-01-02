@@ -1,7 +1,9 @@
 # Launch film, version 3 (25 s, 60 fps, wide 1920x1080 and tall 1080x1920)
 
 The notch stays in the centre of white paper covered in dots. The dots stream out of it, and waves of pink, ink and yellow run through them in a
-shape that melts into a new one about every second (star, gear, flower, square). Ribbons, bubbles and shape-shifting bits fly round it.
+shape that melts into a new one about every second (star, gear, flower, square). Ribbons, bubbles and shape-shifting bits fly round it. A pink ball drops in, becomes the
+record, then the timer. At the end the notch opens into the app icon and the ball lights up on Pip's antenna.
+All code. The notch pages are photographs of the REAL app with sample data.
 
 Older versions are in git: version 1 (night sky and waves) is commit 844d392, version 2 (lime frame tunnel) is commit 3d3e50c.
 
