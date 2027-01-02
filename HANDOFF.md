@@ -8,7 +8,7 @@ _Last updated 2027-01-02 (main = 0.1.16; the Microsoft Store still has 0.1.15 un
 - Fix: `usageSetup()` (main.js) shows only while NO account is live. `codex_left_over()` (usage.rs): sign-in not live + no use in
   2 days + no Codex program = no row. Store build: `Offer.page` = button "Get Codex" opens OpenAI's page, no size. Tab dot only with the connect screen.
 - New `tests/usage.py`. Windows check clean. **Owner must test on the PC**: AI usage tab shows Claude's 5h + week %, no Codex row.
-- Next (owner): CI run of main → `pipnotch-msix` → Partner Center "Start update" → Packages: new .msix in, old one out → submit. GitHub release v0.1.16 = owner.
+- CI on main green: run 53298096122 (`pipnotch-msix` + `pipnotch-windows`). Next (owner): `pipnotch-msix` → Partner Center "Start update" → Packages: new .msix in, old one out → submit. GitHub release v0.1.16 = owner.
 
 ## Microsoft Store: PASSED (2026-12-28)
 - Microsoft's mail of 2026-12-28 says the resubmitted package (0.1.15) is processed; the age rating is live too. Product ID 9NJDVL89B0TQ,
