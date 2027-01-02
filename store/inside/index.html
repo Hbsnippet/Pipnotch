@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><title>Pipnotch launch film</title><style>@font-face{font-family:Gab;src:url(fonts/gabarito.woff2);font-weight:400 900}body{margin:0;background:#111}canvas{display:block;height:100vh}</style><canvas></canvas><script src="film.js"></script><script>
+// index.html#play = live preview (serve the folder: npx http-server). ?f=tall = the 9:16 version.
+if (location.hash === '#play') ready.then(() => { const s = performance.now(); (function f(n) { draw(((n - s) / 1000) % DUR); requestAnimationFrame(f); })(s); });
+</script>

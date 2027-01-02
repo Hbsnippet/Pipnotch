@@ -2,6 +2,11 @@
 
 _Last updated 2027-01-02 (main = 0.1.15, live in the Microsoft Store)_
 
+## Launch film "Inside the icon" (2027-01-02, branch claude/project-thread-93cgfk, no app code changed)
+- New 25 s film in wide and tall, `store/inside/` (README.md there = beat table, how to change words). Real app pages, own music.
+  `./render.sh` -> `store/out/inside/` (not in git; the owner got the files in the project).
+- It ends with "On the Microsoft Store". Next: owner's notes (the music has not been checked by ear), then the launch posts.
+
 ## Microsoft Store: PASSED (2026-12-28)
 - Microsoft's mail of 2026-12-28 says the resubmitted package (0.1.15) is processed; the age rating is live too. Product ID 9NJDVL89B0TQ,
   page: https://apps.microsoft.com/detail/9NJDVL89B0TQ (not opened from here, that host is blocked; the owner checks it).
