@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated 2027-01-02 (main = 0.1.15, live in the Microsoft Store; 0.1.16 approved and merged, Store update to be submitted by the owner)_
+_Last updated 2027-01-02 (main = 0.1.16; the Microsoft Store still has 0.1.15 until the owner submits the update)_
 
 ## v0.1.16 (2027-01-02, approved by the owner, merged to main): AI usage tab without Codex
 - Owner installed 0.1.15 from the Store (works). Bug in the screenshot: Claude "Connected · live %" but no numbers, because the
