@@ -1,3 +1,12 @@
+# Pipnotch v0.1.16
+
+## Fixed
+- AI usage tab: a connected account shows its limits at once. Before, Claude's numbers stayed hidden until Codex was connected too.
+- No Codex on this PC? Then the tab no longer asks you to connect or download it.
+- Microsoft Store version: "Get Codex" opens OpenAI's page. It no longer shows a download size first.
+
+---
+
 # Pipnotch v0.1.15
 
 ## Changed

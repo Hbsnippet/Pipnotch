@@ -185,7 +185,9 @@ function codexExtra(r) {
   if (!r.on || !r.fix) return full + tip;
   const f = codexFlow || {};
   let body;
-  if (f.ask) body = `<small>Codex's own terminal app shows the approve screen. Download it from OpenAI on GitHub (${esc(f.ask.version)}, about ${f.ask.size_mb} MB)?</small>
+  if (f.ask?.page) body = `<small>Codex's own terminal app shows the approve screen, and it isn't on this PC.</small>
+      <span class="btns"><button type="button" class="ghost main" data-codex="download">Get Codex</button><button type="button" class="ghost" data-codex="cancel">Not now</button></span>`;
+  else if (f.ask) body = `<small>Codex's own terminal app shows the approve screen. Download it from OpenAI on GitHub (${esc(f.ask.version)}, about ${f.ask.size_mb} MB)?</small>
       <span class="btns"><button type="button" class="ghost main" data-codex="download">Download</button><button type="button" class="ghost" data-codex="cancel">Not now</button></span>`;
   else if (f.busy) body = `<span class="btns"><button type="button" class="ghost main" disabled>${esc(f.busy)}</button></span>`;
   else body = `${f.opened ? `<small class="ok">Codex is open: pick “Trust all and continue”, then come back here.</small>` : ""}${f.err ? `<small class="warn">${esc(f.err)}</small>` : ""}

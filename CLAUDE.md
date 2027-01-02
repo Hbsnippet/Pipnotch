@@ -119,6 +119,7 @@ black pill is drawn and clickable.
 - `agent_setup.rs`: Settings → Agents → "AI agents" switches (hooks + MCP per agent, `agent_hooks_off`),
   `--unhook-all` (uninstaller, hooks.nsh) removes only Pipnotch's entries. MCP also has `add_tasks`.
 - `usage.rs`: AI usage tab (`usage_read`): reads Claude Code/Codex/OpenCode log files. `cargo test usage`.
+  One live account = bars show (no connect screen); leftover `~/.codex` without Codex = no row. Test: `python tests/usage.py`.
 - `hotkeys.rs`: global keyboard shortcuts (tauri-plugin-global-shortcut), `Settings.shortcuts`
   action → keys; emits `hotkey`, handled at "Keyboard shortcuts" in main.js.
 - `src/companions.js` (13 inline SVGs from design/companions/) + `src/companion.js` (mood classes

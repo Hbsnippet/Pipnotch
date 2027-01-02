@@ -34,6 +34,8 @@ const LATEST_API: &str = "https://api.github.com/repos/openai/codex/releases/lat
 pub struct Offer {
     pub version: String,
     pub size_mb: u64,
+    /// Store build: no download by Pipnotch, the button opens OpenAI's page instead.
+    pub page: bool,
 }
 
 /// Reply to the button: Codex was opened, or a download is needed first.
@@ -201,7 +203,7 @@ fn download(dir: &Path) -> Result<PathBuf, String> {
     // official download page in the browser instead (the user installs Codex themselves).
     if crate::msix::packaged() {
         let _ = std::process::Command::new("explorer.exe").arg(PAGE_URL).spawn();
-        return Err("Opened the official Codex download page in your browser. Install Codex, then try again.".into());
+        return Err("Install Codex from the page, then try again".into()); // must fit on one row of the tab
     }
     let a = latest_asset()?;
     let parent = dir.parent().ok_or("No app-data folder")?;
@@ -250,7 +252,10 @@ fn download(_dir: &Path) -> Result<PathBuf, String> {
 
 /// Size of the official Codex download (Settings button + usage tab's Connect).
 pub fn latest_offer() -> Result<Offer, String> {
-    latest_asset().map(|a| Offer { version: a.version, size_mb: a.size.div_ceil(1_000_000) })
+    if crate::msix::packaged() {
+        return Ok(Offer { version: String::new(), size_mb: 0, page: true });
+    }
+    latest_asset().map(|a| Offer { version: a.version, size_mb: a.size.div_ceil(1_000_000), page: false })
 }
 
 /// Usage tab, Connect Codex with no Codex on this PC: "How big is the download?" (button

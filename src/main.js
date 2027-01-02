@@ -1771,18 +1771,19 @@ function usageAccounts() {
 function usageSettled() {
   return !!usage.data && usageAccounts().every((a) => a.st !== "checking");
 }
-// The "connect your accounts" screen shows (instead of the bars) the first time an
-// account needs connecting, until everything is live or the user picks "Use estimates".
+// The "connect your accounts" screen shows (instead of the bars) while NO account is live
+// yet, until the user picks "Use estimates". One live account = show its bars; the other
+// one keeps a small Connect button on its row (it must never hide numbers we have).
 const SETUP_SKIP = "notchy.connectSkipped";
 function usageSetup() {
   const acc = usageAccounts();
-  if (!acc.some((a) => a.st === "connect")) return null;
+  if (!acc.some((a) => a.st === "connect") || acc.some((a) => a.st === "live")) return null;
   if (localStorage.getItem(SETUP_SKIP) === "1") return null;
   return acc;
 }
-// Small dot on the AI usage tab icon while an account still needs connecting.
+// Small dot on the AI usage tab icon while the setup screen waits there.
 function usageNeedsDot() {
-  return !!state.settings.limits_ok && usageAccounts().some((a) => a.st === "connect");
+  return !!state.settings.limits_ok && !!usageSetup();
 }
 // What the status line under an account says on the setup screen.
 function connText(t, st, d) {
@@ -1809,6 +1810,7 @@ function connButton(t, st, d) {
   // Codex not on this PC: offer OpenAI's OFFICIAL Codex CLI (codex_setup.rs; it's also what
   // "Approve in Codex" needs). Size is shown first; nothing downloads before the click.
   if (c && c.kind === "offer") {
+    if (c.page) return `<button class="us-link" data-get="${t.id}" title="Opens OpenAI's official Codex page in your browser">Get Codex</button>`;
     return `<button class="us-link" data-get="${t.id}" title="Downloads the official Codex CLI from OpenAI (GitHub), checks it, then opens your browser">Download${c.mb ? ` · ${c.mb} MB` : ""}</button>`;
   }
   if (c && c.kind === "dl") return `<button class="us-link" disabled title="${escapeHtml(c.text)}">${c.pct >= 0 && c.pct < 100 ? c.pct + "%" : "Wait…"}</button>`;
@@ -1834,7 +1836,7 @@ $(".view.usage").addEventListener("click", async (e) => {
   const g = e.target.closest("[data-get]");
   if (g) {
     const who = g.dataset.get;
-    showConn(who, "dl", "Downloading Codex's official sign-in tool…");
+    if (!usage.conn[who]?.page) showConn(who, "dl", "Downloading Codex's official sign-in tool…");
     usage.conn[who].pct = -1;
     try {
       await invoke("codex_download");
@@ -1880,8 +1882,10 @@ $(".view.usage").addEventListener("click", async (e) => {
     } else if (where === "nocli") {
       // Codex: ask GitHub how big the official CLI is (no download yet).
       const offer = await invoke("codex_offer");
-      showConn(who, "offer", "Needs its sign-in tool (once)");
+      // Store version: no download by Pipnotch, only a button to OpenAI's page.
+      showConn(who, "offer", offer.page ? "Codex isn't on this PC" : "Needs its sign-in tool (once)");
       usage.conn[who].mb = offer.size_mb;
+      usage.conn[who].page = offer.page;
       usage.drawnAt = -1;
       render();
     } else {
@@ -1983,7 +1987,7 @@ function renderUsage(m) {
     .map((t) => {
       const live = t.last_active && nowSec - t.last_active < 180;
       let sub;
-      if (!t.week_tokens) sub = "No use in the last 7 days";
+      if (!t.week_tokens) sub = connState(t, d) === "connect" ? "Not signed in" : "No use in the last 7 days"; // (short: a button sits next to it)
       else {
         sub = `${shortNum(t.week_tokens)} tokens · 7d`;
         if (t.week_cost) sub += ` · $${t.week_cost.toFixed(2)}`;
@@ -2026,6 +2030,8 @@ function renderUsage(m) {
             ? `${shortNum(t.block_tokens)} tokens this 5h` + (left > 0 ? ` · ${shortTime(left)} left` : "")
             : "Idle";
         }
+        // Connect was clicked on this row: say how it's going (the button alone doesn't).
+        if (usage.conn[t.id]?.text && connState(t, d) === "connect") txt = usage.conn[t.id].text;
         const hint = t.id === "claude" ? `<div class="us-hint">Learning your limit after a few sessions…</div>` : "";
         meters = `<div class="us-none" title="Claude doesn't save its real limit on your PC. After a few sessions Pipnotch can estimate it.">${escapeHtml(txt)}${hint}</div>`;
       }

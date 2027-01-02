@@ -79,6 +79,7 @@ pub async fn usage_read(app: tauri::AppHandle) -> Usage {
     // tab. Show the log numbers now; when a check is done, "claude-limits" makes the tab
     // read again.
     if crate::claude_login::due(now()) || crate::codex_login::due(now()) {
+        let app = app.clone();
         std::thread::spawn(move || {
             crate::claude_login::refresh(&claude_dir(&home_dir()), now());
             crate::codex_login::refresh(&home_dir(), now());
@@ -86,14 +87,21 @@ pub async fn usage_read(app: tauri::AppHandle) -> Usage {
         });
     }
     // File reading can take a moment: keep it off the UI thread.
-    tauri::async_runtime::spawn_blocking(|| {
+    tauri::async_runtime::spawn_blocking(move || {
         // Not allowed to use the saved sign-ins (yet): "none" = the tab offers Connect.
         let (login, codex_login) = if crate::claude_login::allowed() {
             (crate::claude_login::last().as_str(), crate::codex_login::status())
         } else {
             ("none", "none")
         };
-        Usage { login, codex_login, ..read_all(&home_dir(), now()) }
+        let mut u = Usage { login, codex_login, ..read_all(&home_dir(), now()) };
+        // Old Codex files but no Codex: no row, no "Connect", no download offer.
+        let has_cli = || crate::cli_login::find("codex").is_some() || crate::codex_setup::downloaded(&app).is_some();
+        let now = u.now;
+        for t in u.tools.iter_mut().filter(|t| t.id == "codex") {
+            t.found = t.found && !codex_left_over(codex_login, t.last_active, now, has_cli);
+        }
+        u
     })
     .await
     .unwrap_or(Usage { now: now(), tools: vec![], login: "", codex_login: "" })
@@ -282,6 +290,13 @@ fn codex(home: &Path, now: i64) -> Tool {
         put_real(&mut t, label, pct, reset_at, now);
     }
     t
+}
+
+/// `~/.codex` stays behind when Codex is removed (or was only tried once). It counts as left
+/// over when nothing says Codex is still in use here: its sign-in doesn't work, no use in the
+/// last 2 days, and no Codex program on this PC (`has_cli`, asked last: it's the slow one).
+fn codex_left_over(login: &str, last_active: Option<i64>, now: i64, has_cli: impl FnOnce() -> bool) -> bool {
+    login != "live" && last_active.is_none_or(|at| now - at > 2 * DAY) && !has_cli()
 }
 
 /// A tool's own real limit % replaces our guess for that window (same label),
@@ -585,6 +600,18 @@ mod tests {
         assert_eq!(o.meters.iter().map(|m| m.label.as_str()).collect::<Vec<_>>(), ["5h", "week"]);
         assert_eq!(x.meters.iter().map(|m| m.label.as_str()).collect::<Vec<_>>(), ["5h", "week"]);
         assert!(x.meters[0].real && o.meters[0].kind == "time");
+    }
+    // Owner's bug (Store version, 0.1.15): an old ~/.codex made the tab ask for a 200 MB download.
+    #[test]
+    fn usage_codex_left_over() {
+        let (now, old, recent) = (100 * DAY, Some(97 * DAY), Some(99 * DAY));
+        assert!(codex_left_over("none", old, now, || false));
+        assert!(codex_left_over("expired", None, now, || false));
+        assert!(codex_left_over("", None, now, || false)); // no row popping up during the first check
+        // Any one of these means Codex is really here:
+        assert!(!codex_left_over("live", None, now, || unreachable!()));
+        assert!(!codex_left_over("none", recent, now, || unreachable!()));
+        assert!(!codex_left_over("none", old, now, || true));
     }
     // Only one session ever: no bar (it used to say "~100%"), just tokens.
     #[test]
