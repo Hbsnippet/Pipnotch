@@ -1,10 +1,9 @@
-# Launch film, version 2 (25 s, 60 fps, wide 1920x1080 and tall 1080x1920)
+# Launch film, version 3 (25 s, 60 fps, wide 1920x1080 and tall 1080x1920)
 
-The notch stays in the centre and a tunnel of spinning lime frames keeps flowing out of it, with pink ribbons, bubbles and
-small shapes flying around it. The look comes from the owner's "motion work" reference. A pink ball drops in, becomes the
-record, then the timer. At the end the notch opens into the app icon and the ball lights up on Pip's antenna.
-All code. The notch pages are photographs of the REAL app with sample data.
-Version 1 (night sky and waves, "Inside the icon") is in git: commit 844d392.
+The notch stays in the centre of white paper covered in dots. The dots stream out of it, and waves of pink, ink and yellow run through them in a
+shape that melts into a new one about every second (star, gear, flower, square). Ribbons, bubbles and shape-shifting bits fly round it.
+
+Older versions are in git: version 1 (night sky and waves) is commit 844d392, version 2 (lime frame tunnel) is commit 3d3e50c.
 
 | Time | Shown | Words |
 |---|---|---|
@@ -26,5 +25,5 @@ Version 1 (night sky and waves, "Inside the icon") is in git: commit 844d392.
 - Everything: `./render.sh` (about 11 minutes) -> `store/out/inside/`. Only sound: `./render.sh sound`.
 - Music and effects are made in `sound.py`, no samples, so there is nothing to license. Font: Gabarito (OFL, `fonts/`).
 
-Checked by measuring: -14 LUFS, and never more than 3 big flashes in a second. Check again after making the tunnel faster
+Checked by measuring: -14 LUFS, and never more than 3 big flashes in a second. Check again after making the dots faster (average over tiles bigger than a dot)
 (`RUSH`, `MOODS`). The sound was not checked by ear.

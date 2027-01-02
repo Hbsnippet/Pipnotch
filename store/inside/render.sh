@@ -8,4 +8,4 @@ if [ "$1" != sound ]; then for F in ${FORMATS:-wide tall}; do FORMAT=$F node ren
 loud() { M=$(ffmpeg -nostdin -hide_banner -i "$O/$1.wav" -af loudnorm=I=$2:TP=-1.5:print_format=json -f null - 2>&1 | grep -A12 '^{'); v() { echo "$M" | grep "\"$1\"" | cut -d'"' -f4; }; echo "loudnorm=I=$2:TP=-1.5:LRA=11:measured_I=$(v input_i):measured_TP=$(v input_tp):measured_LRA=$(v input_lra):measured_thresh=$(v input_thresh):offset=$(v target_offset):linear=true"; }
 A=$(loud film -14); B=$(loud effects -22)
 mux() { ffmpeg -nostdin -v error -y -i "$O/$1.mp4" -i "$O/$2.wav" -map 0:v -map 1:a -c:v copy -af "$3" -c:a aac -b:a 320k -ar 48000 -shortest -movflags +faststart "$O/$4.mp4"; }
-for F in ${FORMATS:-wide tall}; do mux $F film "$A" pipnotch-launch-v2-$F; mux $F effects "$B" pipnotch-launch-v2-$F-no-music; done
+for F in ${FORMATS:-wide tall}; do mux $F film "$A" pipnotch-launch-v3-$F; mux $F effects "$B" pipnotch-launch-v3-$F-no-music; done
