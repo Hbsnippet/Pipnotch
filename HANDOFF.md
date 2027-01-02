@@ -1,13 +1,14 @@
 # Handoff
 
-_Last updated 2026-12-28 (main = 0.1.15, approved by the owner and merged)_
+_Last updated 2027-01-02 (main = 0.1.15, live in the Microsoft Store)_
 
 ## Microsoft Store: PASSED (2026-12-28)
 - Microsoft's mail of 2026-12-28 says the resubmitted package (0.1.15) is processed; the age rating is live too. Product ID 9NJDVL89B0TQ,
   page: https://apps.microsoft.com/detail/9NJDVL89B0TQ (not opened from here, that host is blocked; the owner checks it).
 - The owner merged the working branch into main (pull request 4), so the film files (`store/film*`) are on main now.
-- Next: README still says "coming soon to the Microsoft Store" → Store link (main only after the owner's OK); GitHub release v0.1.15 is
-  still not published (latest = 0.1.14); X launch post; new trailer as a Store update.
+- README has the Store button + Store install steps (2027-01-02, owner's OK). Uninstalling the Store version can't clean the agents'
+  files (msix.rs point 2), so the README tells people to turn the agents off first.
+- Next: GitHub release v0.1.15 is still not published (latest = 0.1.14); X launch post; new trailer as a Store update.
 
 ## README rewrite (2026-12-28, approved by the owner, merged to main)
 - Old one was a bare list. New: icon, notch-shaped download button, 18 s calm demo loop (cut from the Store trailer, `docs/readme/demo.webp`),

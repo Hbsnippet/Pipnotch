@@ -9,9 +9,11 @@
 Music, timers, clipboard, files from your phone, PDF tools and your AI coding agents, in one small place.<br>
 Free. No account, no ads, no tracking.
 
-<a href="https://github.com/Hbsnippet/Pipnotch/releases/latest"><img src="docs/readme/download.png" width="286" alt="Download Pipnotch for Windows"></a>
+<a href="https://apps.microsoft.com/detail/9NJDVL89B0TQ"><img src="docs/readme/store.png" height="52" alt="Get Pipnotch from the Microsoft Store"></a>
+&nbsp;
+<a href="https://github.com/Hbsnippet/Pipnotch/releases/latest"><img src="docs/readme/download.png" height="52" alt="Download the Pipnotch .exe"></a>
 
-Windows 10 and 11 · about 4 MB · coming soon to the Microsoft Store
+Windows 10 and 11 · about 5 MB
 
 <img src="docs/readme/demo.webp" width="860" alt="The closed notch shows a small companion and the time. The mouse moves onto it and it opens: music with live lyrics, then an AI agent asking to run a command.">
 
@@ -55,19 +57,24 @@ It hides by itself while a game or video is in full screen, and clicking it does
 
 ## Install
 
-1. Download the `.exe` from the [latest release](https://github.com/Hbsnippet/Pipnotch/releases/latest).
-2. Run it. The notch appears at the top of your main screen.
-3. Hover the notch. For Settings, click the gear in the open notch or the tray icon near the clock.
+**From the Microsoft Store (easiest).** [Open Pipnotch in the Store](https://apps.microsoft.com/detail/9NJDVL89B0TQ) and install it.
+Microsoft signs and checks this version, and the Store keeps it up to date.
+
+**With the .exe.** Download it from the [latest release](https://github.com/Hbsnippet/Pipnotch/releases/latest) and run it.
 
 > [!NOTE]
-> **Windows may say "Windows protected your PC".** The installer isn't code-signed yet, so Windows doesn't know it.
-> Click **More info**, then **Run anyway**. If you would rather not, wait for the Microsoft Store version, which Microsoft signs.
+> **With the .exe, Windows may say "Windows protected your PC".** That installer isn't code-signed yet, so Windows doesn't know it.
+> Click **More info**, then **Run anyway**. The Store version doesn't show this.
+
+The notch appears at the top of your main screen. Hover it to open it. For Settings, click the gear in the open notch or the
+tray icon near the clock. Install only one of the two versions, otherwise you get two notches.
 
 **You need** Windows 10 (version 1809 or newer) or Windows 11, 64-bit.
 
-**Update:** download the new version and run it over the old one. Your settings stay. Pipnotch doesn't update itself yet.
+**Update:** the Store does it for you. With the .exe, download the new version and run it over the old one. Your settings stay.
 
-**Uninstall:** Windows Settings → Apps → Pipnotch. This also takes out everything Pipnotch added to your AI tools.
+**Uninstall:** Windows Settings → Apps → Pipnotch. The .exe version also takes out everything it added to your AI tools. With the
+Store version, first turn your agents off in Settings → Agents.
 
 ## Good to know on day one
 
